@@ -7,7 +7,7 @@ Herramienta web para que un jugador de League of Legends vea qué tan bien jugó
 ### Jugadores
 
 **Perfil**:
-Una cuenta de Riot, identificada por su Riot ID (Nombre#TAG) y su región.
+Una cuenta de Riot. Se busca por su Riot ID (Nombre#TAG) y región, pero su identidad es la de la cuenta: si cambia el Riot ID o la región, sigue siendo el mismo Perfil.
 _Avoid_: cuenta, usuario, invocador
 
 **Rol**:

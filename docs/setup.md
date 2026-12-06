@@ -53,8 +53,17 @@ Plan gratis (Free). Por ahora solo hay entorno dev; prod se crea cuando la web e
 
 1. Crear el proyecto `genlol` (región cercana a la de Render).
 2. Usar el branch `main` para dev (prod será otro branch cuando haga falta).
-3. Crear dos roles: `genlol_app` (lectura/escritura, lo usa la app) y `genlol_migrations` (dueño del esquema, solo para migraciones a partir de KAN-11).
-4. Tomar el connection string y pasarlo a JDBC: `jdbc:postgresql://<host>/<db>?sslmode=require`.
+3. Tomar el connection string y pasarlo a JDBC: `jdbc:postgresql://<host>/<db>?sslmode=require`.
+4. Separar roles (antes del primer despliegue con migraciones):
+   - Migraciones y copia de seguridad: el rol dueño (`neondb_owner`) → `DB_MIGRATIONS_USERNAME` / `DB_MIGRATIONS_PASSWORD`.
+   - App: un rol solo de datos, creado **por SQL** en el SQL Editor de Neon como `neondb_owner`
+     (los roles creados desde la consola de Neon heredan `neon_superuser`, con más permisos de los necesarios):
+     ```sql
+     CREATE ROLE genlol_app LOGIN PASSWORD '<clave-larga-aleatoria>';
+     ```
+     → `DB_USERNAME=genlol_app` / `DB_PASSWORD`.
+   - La migración `V3__permisos_app.sql` le da a `genlol_app` SELECT/INSERT/UPDATE/DELETE sobre las tablas (sin DDL ni TRUNCATE), también para las que creen migraciones futuras. Si el rol no existe, la migración falla y la app no arranca.
+   - Si `DB_MIGRATIONS_*` no se define, todo corre con `DB_USERNAME` (sirve en local, no en Render).
 
 ## Render (una vez)
 

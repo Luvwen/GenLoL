@@ -110,13 +110,14 @@ class ModeloDatosIT {
 
     @Test
     void unaPartidaNoSePuedeInsertarDosVeces() {
+        partidaConParticipantesSinCantidadFija();
         jdbc.update("""
                 INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, version_juego)
-                VALUES ('LA2_DUP', 'la2', 450, now(), 1200, '16.1')""");
+                VALUES ('LA2_DUP', 'la2', ?, now(), 1200, '16.1')""", COLA_SIN_CANTIDAD_FIJA);
 
         assertThatThrownBy(() -> jdbc.update("""
                 INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, version_juego)
-                VALUES ('LA2_DUP', 'la2', 450, now(), 1200, '16.1')"""))
+                VALUES ('LA2_DUP', 'la2', ?, now(), 1200, '16.1')""", COLA_SIN_CANTIDAD_FIJA))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -208,10 +209,10 @@ class ModeloDatosIT {
                 "INSERT INTO evaluacion (participante_id, formula_version_id, nota, puesto) VALUES (?, ?, 10.5, 1)",
                 jugador, version)).isInstanceOf(DataIntegrityViolationException.class);
 
-        jdbc.update("INSERT INTO evaluacion (participante_id, formula_version_id, nota, puesto) VALUES (?, ?, NULL, 10)",
+        jdbc.update("INSERT INTO evaluacion (participante_id, formula_version_id, nota, puesto) VALUES (?, ?, NULL, 2)",
                 abandono, version);
         assertThat(jdbc.queryForObject("SELECT puesto FROM evaluacion WHERE participante_id = ?", Short.class, abandono))
-                .isEqualTo((short) 10);
+                .isEqualTo((short) 2);
     }
 
     @Test
@@ -234,5 +235,98 @@ class ModeloDatosIT {
 
         assertThat(jdbc.queryForObject("SELECT marcada FROM partida_estado WHERE partida_id = ?", Boolean.class, conAbandono)).isTrue();
         assertThat(jdbc.queryForObject("SELECT marcada FROM partida_estado WHERE partida_id = ?", Boolean.class, sinAbandono)).isFalse();
+    }
+
+    @Test
+    void unaPartida5v5SinParticipantesNoSeConfirma() {
+        assertThatThrownBy(() -> partida(420)).hasMessageContaining("exige 10");
+    }
+
+    @Test
+    void cambiarLaColaAUna5v5RevalidaLaCantidad() {
+        long partida = partidaConParticipantesSinCantidadFija();
+        participante(partida, perfil(), false);
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE partida SET cola_id = 420 WHERE id = ?", partida))
+                .hasMessageContaining("exige 10");
+    }
+
+    @Test
+    void moverUnParticipanteRevalidaLaPartidaDeOrigen() {
+        long origen = tx.execute(status -> {
+            long id = partida(420);
+            for (int i = 0; i < 10; i++) {
+                participante(id, perfil(), false);
+            }
+            return id;
+        });
+        long destino = partidaConParticipantesSinCantidadFija();
+
+        assertThatThrownBy(() -> jdbc.update(
+                "UPDATE participante SET partida_id = ? WHERE id = (SELECT min(id) FROM participante WHERE partida_id = ?)",
+                destino, origen)).hasMessageContaining("tiene 9");
+    }
+
+    @Test
+    void unaPartidaDeArenaLlevaDieciseisParticipantes() {
+        tx.executeWithoutResult(status -> {
+            long id = partida(1700);
+            for (int i = 0; i < 16; i++) {
+                participante(id, perfil(), false);
+            }
+        });
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+            long id = partida(1700);
+            for (int i = 0; i < 10; i++) {
+                participante(id, perfil(), false);
+            }
+        })).hasMessageContaining("exige 16");
+    }
+
+    @Test
+    void elPuestoNoSuperaLaCantidadDeParticipantes() {
+        short version = formulaVersion("t-puesto", false);
+        long partida = partidaConParticipantesSinCantidadFija();
+        long jugador = participante(partida, perfil(), false);
+        participante(partida, perfil(), false);
+
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO evaluacion (participante_id, formula_version_id, nota, puesto) VALUES (?, ?, 5, 3)",
+                jugador, version)).hasMessageContaining("mayor que los 2");
+    }
+
+    @Test
+    void unRolInexistenteSeRechaza() {
+        long partida = partidaConParticipantesSinCantidadFija();
+        long participante = participante(partida, perfil(), false);
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE participante SET rol = 'MID' WHERE id = ?", participante))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    // --- rol de la app -----------------------------------------------------
+
+    private void comoRolApp(String sql, Object... args) {
+        tx.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL ROLE genlol_test_app");
+            jdbc.update(sql, args);
+        });
+    }
+
+    @Test
+    void elRolDeLaAppLeeYEscribeDatos() {
+        comoRolApp("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) VALUES ('app-rol', 'la2', 'a', 'b')");
+        comoRolApp("UPDATE perfil SET etiqueta = 'c' WHERE puuid = 'app-rol'");
+
+        assertThat(jdbc.queryForObject("SELECT etiqueta FROM perfil WHERE puuid = 'app-rol'", String.class)).isEqualTo("c");
+    }
+
+    @Test
+    void elRolDeLaAppNoPuedeCambiarElEsquema() {
+        assertThatThrownBy(() -> comoRolApp("CREATE TABLE intrusa (id int)")).rootCause().hasMessageContaining("permission denied");
+        assertThatThrownBy(() -> comoRolApp("DROP TABLE metrica")).rootCause().hasMessageContaining("must be owner");
+        assertThatThrownBy(() -> comoRolApp("TRUNCATE partida CASCADE")).rootCause().hasMessageContaining("permission denied");
+        assertThatThrownBy(() -> comoRolApp("DELETE FROM flyway_schema_history")).rootCause().hasMessageContaining("permission denied");
     }
 }

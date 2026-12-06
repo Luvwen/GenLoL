@@ -25,6 +25,13 @@ INSERT INTO cola (id, nombre, evaluable, jugadores) VALUES
     (490,  'Quickplay',         false, 10),
     (1700, 'Arena',             false, 16);
 
+INSERT INTO rol (codigo, nombre) VALUES
+    ('TOP',     'Top'),
+    ('JUNGLE',  'Jungla'),
+    ('MIDDLE',  'Mid'),
+    ('BOTTOM',  'ADC'),
+    ('UTILITY', 'Support');
+
 INSERT INTO metrica (codigo, nombre) VALUES
     ('KDA',                 'KDA'),
     ('PARTICIPACION_KILLS', 'Participación en kills'),

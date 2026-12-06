@@ -7,6 +7,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 
 /** Una Métrica del Desglose de una Evaluación. La diferencia se calcula: valor - referencia. */
 @Entity
@@ -32,7 +34,7 @@ public class Desglose {
     @Column(nullable = false, precision = 12, scale = 4)
     private BigDecimal referencia;
 
-    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Enumerated(EnumType.STRING)
     @Column(length = 12)
     private Clasificacion clasificacion;
 

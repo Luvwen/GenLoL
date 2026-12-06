@@ -18,6 +18,11 @@ CREATE TABLE cola (
     jugadores  smallint    CHECK (jugadores > 0)     -- cantidad esperada de Participantes, si es fija
 );
 
+CREATE TABLE rol (
+    codigo  varchar(8)  PRIMARY KEY,                 -- teamPosition de Riot
+    nombre  varchar(32) NOT NULL
+);
+
 CREATE TABLE metrica (
     codigo  varchar(32) PRIMARY KEY,
     nombre  varchar(64) NOT NULL
@@ -62,7 +67,7 @@ CREATE TABLE participante (
     partida_id         bigint      NOT NULL REFERENCES partida (id) ON DELETE CASCADE,
     perfil_id          bigint      NOT NULL REFERENCES perfil (id),
     equipo             smallint    NOT NULL,
-    rol                varchar(8)  CHECK (rol IN ('TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY')),
+    rol                varchar(8)  REFERENCES rol (codigo),  -- nulo si Riot no informa el Rol
     campeon_id         integer     NOT NULL,
     gano               boolean     NOT NULL,
     abandono           boolean     NOT NULL DEFAULT false,
@@ -85,27 +90,49 @@ CREATE TABLE participante (
 CREATE INDEX participante_perfil_idx ON participante (perfil_id);
 
 -- Una Partida de una cola con cantidad fija de jugadores debe tener exactamente esa cantidad
--- de Participantes. Se verifica al confirmar la transacción (la importación inserta todos juntos).
-CREATE FUNCTION verificar_participantes() RETURNS trigger
+-- de Participantes. Se verifica al confirmar la transacción (la importación inserta todo junto),
+-- tanto si cambian los Participantes como si se crea la Partida o cambia su cola.
+CREATE FUNCTION verificar_cantidad_participantes(p_partida bigint) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
-    v_partida   bigint := COALESCE(NEW.partida_id, OLD.partida_id);
     v_esperado  smallint;
     v_actual    integer;
 BEGIN
     SELECT c.jugadores INTO v_esperado
       FROM partida p JOIN cola c ON c.id = p.cola_id
-     WHERE p.id = v_partida;
+     WHERE p.id = p_partida;
 
     IF v_esperado IS NULL THEN       -- cola sin cantidad fija o Partida ya eliminada
-        RETURN NULL;
+        RETURN;
     END IF;
 
-    SELECT count(*) INTO v_actual FROM participante WHERE partida_id = v_partida;
+    SELECT count(*) INTO v_actual FROM participante WHERE partida_id = p_partida;
     IF v_actual <> v_esperado THEN
-        RAISE EXCEPTION 'La Partida % tiene % Participantes y su cola exige %', v_partida, v_actual, v_esperado
+        RAISE EXCEPTION 'La Partida % tiene % Participantes y su cola exige %', p_partida, v_actual, v_esperado
             USING ERRCODE = 'check_violation';
     END IF;
+END;
+$$;
+
+CREATE FUNCTION participante_verificar_cantidad() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        PERFORM verificar_cantidad_participantes(NEW.partida_id);
+    ELSIF TG_OP = 'DELETE' THEN
+        PERFORM verificar_cantidad_participantes(OLD.partida_id);
+    ELSE                              -- UPDATE de partida_id: revisar la de origen y la de destino
+        PERFORM verificar_cantidad_participantes(OLD.partida_id);
+        PERFORM verificar_cantidad_participantes(NEW.partida_id);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+CREATE FUNCTION partida_verificar_cantidad() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM verificar_cantidad_participantes(NEW.id);
     RETURN NULL;
 END;
 $$;
@@ -113,7 +140,12 @@ $$;
 CREATE CONSTRAINT TRIGGER participante_cantidad
     AFTER INSERT OR DELETE OR UPDATE OF partida_id ON participante
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION verificar_participantes();
+    FOR EACH ROW EXECUTE FUNCTION participante_verificar_cantidad();
+
+CREATE CONSTRAINT TRIGGER partida_cantidad
+    AFTER INSERT OR UPDATE OF cola_id ON partida
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION partida_verificar_cantidad();
 
 -- Partida marcada: se deriva de los Participantes, no se guarda (evita inconsistencias).
 CREATE VIEW partida_estado AS
@@ -137,7 +169,7 @@ CREATE UNIQUE INDEX formula_version_vigente_idx ON formula_version (vigente) WHE
 
 CREATE TABLE formula_peso (
     formula_version_id  smallint     NOT NULL REFERENCES formula_version (id),
-    rol                 varchar(8)   NOT NULL CHECK (rol IN ('TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY')),
+    rol                 varchar(8)   NOT NULL REFERENCES rol (codigo),
     metrica_codigo      varchar(32)  NOT NULL REFERENCES metrica (codigo),
     peso                numeric(5,2) NOT NULL CHECK (peso >= 0 AND peso <= 100),
     PRIMARY KEY (formula_version_id, rol, metrica_codigo)
@@ -149,12 +181,34 @@ CREATE TABLE evaluacion (
     participante_id     bigint       NOT NULL REFERENCES participante (id) ON DELETE CASCADE,
     formula_version_id  smallint     NOT NULL REFERENCES formula_version (id),
     nota                numeric(4,2) CHECK (nota >= 0 AND nota <= 10),
-    puesto              smallint     NOT NULL CHECK (puesto BETWEEN 1 AND 10),
+    puesto              smallint     NOT NULL CHECK (puesto >= 1),  -- tope: Participantes de la Partida (ver verificar_puesto)
     calculada_en        timestamptz  NOT NULL DEFAULT now(),
     PRIMARY KEY (participante_id, formula_version_id)
 );
 
 CREATE INDEX evaluacion_formula_version_idx ON evaluacion (formula_version_id);
+
+-- El Puesto no puede superar la cantidad de Participantes de la Partida (10 en 5v5, 16 en Arena).
+CREATE FUNCTION verificar_puesto() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_total integer;
+BEGIN
+    SELECT count(*) INTO v_total
+      FROM participante x
+     WHERE x.partida_id = (SELECT partida_id FROM participante WHERE id = NEW.participante_id);
+    IF NEW.puesto > v_total THEN
+        RAISE EXCEPTION 'Puesto % mayor que los % Participantes de la Partida', NEW.puesto, v_total
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+CREATE CONSTRAINT TRIGGER evaluacion_puesto
+    AFTER INSERT OR UPDATE OF puesto, participante_id ON evaluacion
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION verificar_puesto();
 
 CREATE TABLE desglose (
     participante_id     bigint        NOT NULL,

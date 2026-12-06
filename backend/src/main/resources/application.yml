@@ -15,6 +15,9 @@ spring:
     # Rol dueño del esquema para migrar; si no se define, usa el de la app.
     user: ${DB_MIGRATIONS_USERNAME:${DB_USERNAME}}
     password: ${DB_MIGRATIONS_PASSWORD:${DB_PASSWORD}}
+    placeholders:
+      # Rol de la app al que V3 le da permisos de datos (sin DDL).
+      app_role: ${DB_USERNAME}
     # Nunca limpiar la base desde la app (borrado = consultar al usuario).
     clean-disabled: true
 
