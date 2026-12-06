@@ -1,0 +1,64 @@
+# GenLoL
+
+Herramienta web para que un jugador de League of Legends vea qué tan bien jugó cada partida y si mejora con el tiempo.
+
+## Language
+
+### Jugadores
+
+**Perfil**:
+Una cuenta de Riot, identificada por su Riot ID (Nombre#TAG) y su región.
+_Avoid_: cuenta, usuario, invocador
+
+**Perfil activo**:
+Un Perfil consultado en los últimos 30 días.
+
+**Rol**:
+La posición que el jugador realmente ocupó en una Partida, aunque difiera de la asignada en la selección.
+_Avoid_: línea, posición asignada
+
+### Partidas
+
+**Partida**:
+Un juego de League of Legends en el que participó un Perfil.
+_Avoid_: game, match
+
+**Partida evaluable**:
+Una Partida de Ranked Solo/Duo, Ranked Flex o Normal Draft; son las únicas que llevan Nota.
+_Avoid_: partida rankeada
+
+**Remake**:
+Una Partida terminada anticipadamente por remake; nunca lleva Nota.
+
+**Abandono**:
+Un jugador marcado por Riot como AFK o leaver, o desconectado más del 25% de la Partida.
+_Avoid_: AFK, leaver, desconexión
+
+**Partida marcada**:
+Una Partida evaluable con al menos un Abandono.
+
+### Evaluación
+
+**Nota**:
+El valor de 0 a 10 que mide qué tan bien jugó un Perfil en una Partida evaluable. Un Abandono no lleva Nota.
+_Avoid_: score, rating, MVP
+
+**Puesto**:
+La posición del 1° al 10° de un jugador dentro de su Partida según su Nota. Los Abandonos quedan últimos y, entre ellos, el que se fue antes queda más abajo.
+_Avoid_: ranking, MVP, ACE
+
+**Desglose**:
+La explicación de una Nota, métrica por métrica, frente a los otros jugadores de la Partida.
+
+**Fortaleza**:
+Una métrica del Desglose en la que el jugador se destacó.
+
+**Punto débil**:
+Una métrica del Desglose en la que el jugador quedó por debajo.
+_Avoid_: error, falla
+
+**Fórmula**:
+La regla versionada que convierte las métricas de una Partida en una Nota, con pesos por Rol.
+
+**Etapa de evaluación**:
+Contra qué se compara una Nota: contra la Partida (v1), contra pares de mismo Rol, campeón y rango (v2), o contra el propio promedio del Perfil (v3).
