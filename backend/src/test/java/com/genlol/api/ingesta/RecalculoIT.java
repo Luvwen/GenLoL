@@ -1,0 +1,230 @@
+package com.genlol.api.ingesta;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import com.genlol.api.TestcontainersConfiguration;
+import com.genlol.api.evaluacion.EvaluacionService;
+import com.genlol.api.evaluacion.RecalculoService;
+import com.genlol.api.riot.Plataforma;
+import com.genlol.api.riot.RiotId;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/** Recálculo de Notas al publicar una Fórmula nueva (KAN-19). */
+@Testcontainers(disabledWithoutDocker = true)
+@Import(TestcontainersConfiguration.class)
+@ActiveProfiles("test")
+@SpringBootTest
+class RecalculoIT {
+
+    @RegisterExtension
+    static WireMockExtension riot = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
+
+    @DynamicPropertySource
+    static void propiedades(DynamicPropertyRegistry registro) {
+        registro.add("genlol.riot.cliente.url-base", riot::baseUrl);
+        registro.add("genlol.riot.cliente.limites[0].solicitudes", () -> "1000");
+        registro.add("genlol.riot.cliente.limites[0].ventana", () -> "1s");
+        // Lotes chicos: el recálculo tiene que recorrer varios.
+        registro.add("genlol.evaluacion.recalculo.lote", () -> "2");
+    }
+
+    @Autowired
+    ImportacionService importacion;
+
+    @Autowired
+    EvaluacionService evaluacion;
+
+    @Autowired
+    RecalculoService recalculo;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private static int perfiles;
+
+    /** Importa las Partidas de un Perfil nuevo. Cada id = (riotId, cola, índice de quien abandona o -1). */
+    private void importar(Object[]... partidas) {
+        String nombre = "Recalc" + (++perfiles);
+        String puuid = "puuid-recalc-" + perfiles;
+        riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-riot-id/" + nombre + "/LAS"))
+                .willReturn(okJson("{\"puuid\":\"" + puuid + "\",\"gameName\":\"" + nombre + "\",\"tagLine\":\"LAS\"}")));
+        String ids = java.util.Arrays.stream(partidas).map(p -> "\"" + p[0] + "\"").collect(Collectors.joining(","));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids?start=0&count=20"))
+                .willReturn(okJson("[" + ids + "]")));
+        for (Object[] p : partidas) {
+            riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + p[0])).willReturn(
+                    okJson(PartidasDePrueba.jsonVariado((String) p[0], puuid, (Integer) p[1], (Integer) p[2]))));
+        }
+        importacion.importarPrimeraVez(RiotId.parsear(nombre + "#LAS"), Plataforma.LA2);
+    }
+
+    private static Object[] partida(String id, int cola, int abandona) {
+        return new Object[] {id, cola, abandona};
+    }
+
+    /** Publica v2 en caliente: mismos pesos que v1 salvo que todo el peso va al KDA. */
+    @BeforeEach
+    void publicarV2() {
+        jdbc.update("INSERT INTO formula_version (codigo) VALUES ('v2-test') ON CONFLICT (codigo) DO NOTHING");
+        jdbc.update("""
+                INSERT INTO formula_peso (formula_version_id, rol, metrica_codigo, peso)
+                SELECT v2.id, p.rol, p.metrica_codigo, CASE WHEN p.metrica_codigo = 'KDA' THEN 100 ELSE 0 END
+                  FROM formula_peso p JOIN formula_version v1 ON v1.id = p.formula_version_id AND v1.codigo = 'v1'
+                 CROSS JOIN formula_version v2 WHERE v2.codigo = 'v2-test'
+                ON CONFLICT DO NOTHING""");
+    }
+
+    private void cambiarVigenteA(String codigo) {
+        jdbc.update("UPDATE formula_version SET vigente = false WHERE vigente");
+        jdbc.update("UPDATE formula_version SET vigente = true, recalculada_en = NULL WHERE codigo = ?", codigo);
+        evaluacion.invalidarFormula();
+    }
+
+    @AfterEach
+    void volverAV1() {
+        jdbc.update("UPDATE formula_version SET vigente = false WHERE vigente");
+        jdbc.update("UPDATE formula_version SET vigente = true, recalculada_en = now() WHERE codigo = 'v1'");
+        evaluacion.invalidarFormula();
+    }
+
+    private long sinV2() {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM evaluacion e1 JOIN formula_version v1 ON v1.id = e1.formula_version_id AND v1.codigo = 'v1'
+                 WHERE NOT EXISTS (SELECT 1 FROM evaluacion e2 JOIN formula_version v2 ON v2.id = e2.formula_version_id
+                                    WHERE v2.codigo = 'v2-test' AND e2.participante_id = e1.participante_id)""", Long.class);
+    }
+
+    private List<Map<String, Object>> notas(String partidaId, String version) {
+        return jdbc.queryForList("""
+                SELECT x.id, e.nota, e.puesto FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                  JOIN partida p ON p.id = x.partida_id JOIN formula_version v ON v.id = e.formula_version_id
+                 WHERE p.riot_id = ? AND v.codigo = ? ORDER BY x.id""", partidaId, version);
+    }
+
+    private long filas(String tabla, String partidaId, String version) {
+        return jdbc.queryForObject("SELECT count(*) FROM " + tabla + " t JOIN participante x ON x.id = t.participante_id"
+                + " JOIN partida p ON p.id = x.partida_id JOIN formula_version v ON v.id = t.formula_version_id"
+                + " WHERE p.riot_id = ? AND v.codigo = ?", Long.class, partidaId, version);
+    }
+
+    private String versionDeLectura() {
+        return jdbc.queryForObject("""
+                SELECT codigo FROM formula_version WHERE recalculada_en IS NOT NULL
+                 ORDER BY recalculada_en DESC, id DESC LIMIT 1""", String.class);
+    }
+
+    @Test
+    void trasRecalcularTodasLasNotasTienenLaVersionNuevaConPuestoYDesglose() {
+        importar(partida("LA2_71000", 420, -1), partida("LA2_71001", 420, 3), partida("LA2_71002", 450, -1),
+                partida("LA2_71003", 420, -1), partida("LA2_71004", 440, -1));
+        cambiarVigenteA("v2-test");
+
+        var resultado = recalculo.recalcular().orElseThrow();
+
+        assertThat(resultado.completo()).isTrue();
+        assertThat(resultado.recalculadas()).isGreaterThanOrEqualTo(4);
+        assertThat(sinV2()).isZero();
+        assertThat(versionDeLectura()).isEqualTo("v2-test");
+        // Puestos y Desglose recalculados; la versión anterior se conserva (ADR 0002).
+        assertThat(notas("LA2_71000", "v2-test")).hasSize(10).extracting(f -> f.get("puesto"))
+                .containsExactlyInAnyOrder(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        assertThat(filas("desglose", "LA2_71000", "v2-test")).isEqualTo(70);
+        assertThat(filas("desglose", "LA2_71001", "v2-test")).isEqualTo(63);
+        assertThat(notas("LA2_71000", "v1")).hasSize(10);
+        // Con todo el peso al KDA las Notas cambian.
+        assertThat(notas("LA2_71000", "v2-test")).isNotEqualTo(notas("LA2_71000", "v1"));
+        // La Partida de ARAM sigue sin Nota.
+        assertThat(filas("evaluacion", "LA2_71002", "v2-test")).isZero();
+    }
+
+    @Test
+    void recalcularDosVecesDaLoMismo() {
+        importar(partida("LA2_72000", 420, -1), partida("LA2_72001", 420, 5));
+        cambiarVigenteA("v2-test");
+        recalculo.recalcular();
+        var notas = notas("LA2_72000", "v2-test");
+        var desglose = jdbc.queryForList("""
+                SELECT d.participante_id, d.metrica_codigo, d.valor, d.referencia FROM desglose d
+                  JOIN participante x ON x.id = d.participante_id JOIN partida p ON p.id = x.partida_id
+                 WHERE p.riot_id = 'LA2_72001' ORDER BY 1, 2""");
+
+        var segunda = recalculo.recalcular().orElseThrow();
+
+        assertThat(segunda).isEqualTo(new RecalculoService.Resultado("v2-test", 0, 0, 0, true));
+        assertThat(notas("LA2_72000", "v2-test")).isEqualTo(notas);
+        assertThat(jdbc.queryForList("""
+                SELECT d.participante_id, d.metrica_codigo, d.valor, d.referencia FROM desglose d
+                  JOIN participante x ON x.id = d.participante_id JOIN partida p ON p.id = x.partida_id
+                 WHERE p.riot_id = 'LA2_72001' ORDER BY 1, 2""")).isEqualTo(desglose);
+    }
+
+    @Test
+    void retomaSinReprocesarLasPartidasYaRecalculadas() {
+        importar(partida("LA2_73000", 420, -1), partida("LA2_73001", 420, -1), partida("LA2_73002", 420, -1));
+        cambiarVigenteA("v2-test");
+        long pendientes = jdbc.queryForObject("""
+                SELECT count(*) FROM partida p JOIN cola c ON c.id = p.cola_id WHERE c.evaluable AND NOT p.es_remake
+                   AND NOT EXISTS (SELECT 1 FROM participante x JOIN evaluacion e ON e.participante_id = x.id
+                                    JOIN formula_version v ON v.id = e.formula_version_id
+                                   WHERE x.partida_id = p.id AND v.codigo = 'v2-test')""", Long.class);
+        // Una corrida anterior se cortó después de recalcular la primera Partida.
+        long primera = jdbc.queryForObject("SELECT id FROM partida WHERE riot_id = 'LA2_73000'", Long.class);
+        short v2 = jdbc.queryForObject("SELECT id FROM formula_version WHERE codigo = 'v2-test'", Short.class);
+        var calculadaEn = jdbc.queryForObject("""
+                SELECT max(e.calculada_en) FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                 WHERE x.partida_id = ? AND e.formula_version_id = ?""", java.sql.Timestamp.class,
+                recalcularAMano(primera, v2), v2);
+
+        var resultado = recalculo.recalcular().orElseThrow();
+
+        assertThat(resultado.pendientes()).isEqualTo(pendientes - 1);
+        assertThat(resultado.recalculadas()).isEqualTo((int) (pendientes - 1));
+        assertThat(resultado.completo()).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT max(e.calculada_en) FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                 WHERE x.partida_id = ? AND e.formula_version_id = ?""", java.sql.Timestamp.class, primera, v2))
+                .isEqualTo(calculadaEn);
+    }
+
+    private long recalcularAMano(long partidaId, short version) {
+        evaluacion.invalidarFormula();
+        jdbc.update("""
+                INSERT INTO evaluacion (participante_id, formula_version_id, nota, puesto)
+                SELECT x.id, ?, NULL, row_number() OVER (ORDER BY x.id) FROM participante x WHERE x.partida_id = ?""",
+                version, partidaId);
+        return partidaId;
+    }
+
+    @Test
+    void mientrasDuraElRecalculoLasPartidasNuevasSeEvaluanConAmbasVersiones() {
+        cambiarVigenteA("v2-test");
+
+        importar(partida("LA2_74000", 420, -1));
+
+        assertThat(versionDeLectura()).isEqualTo("v1");
+        assertThat(notas("LA2_74000", "v1")).hasSize(10);
+        assertThat(notas("LA2_74000", "v2-test")).hasSize(10);
+        assertThat(filas("desglose", "LA2_74000", "v1")).isEqualTo(70);
+    }
+}

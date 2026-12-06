@@ -159,6 +159,26 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
 - **Puesto**: por Nota descendente; empate → mayor % de daño, luego menor id de Participante.
   Después los Abandonos: quien se fue antes queda más abajo (sin dato de salida, último).
 
+### Recálculo al cambiar la Fórmula (KAN-19)
+
+- **Cómo se publica una versión**: con una migración que inserta la versión y sus pesos y la marca
+  vigente. Al arrancar, la API recalcula en segundo plano, sin worker ni scheduler (ADR 0004).
+- **Qué hace**: busca las Partidas evaluables sin Evaluación con la versión vigente y las recorre por
+  lotes (`genlol.evaluacion.recalculo.lote`, con una pausa entre lotes). Cada Partida se evalúa en
+  su propia transacción y recalcula Nota, Puesto y Desglose. Loguea el progreso (procesadas/total),
+  sin datos de jugadores.
+- **Reanudable e idempotente**: si se corta, el próximo arranque sigue con las que faltan; las ya
+  recalculadas no se tocan. Repetir no cambia nada (upsert).
+- **Lectura sin mezclas**: `formula_version.recalculada_en` (V7) marca las versiones completas. Las
+  Notas se leen con la **versión de lectura**, la recalculada más reciente. La vigente pasa a ser
+  la de lectura recién cuando no queda ninguna Partida pendiente. Mientras tanto, una Partida
+  nueva se evalúa con las dos versiones. La API de lectura (KAN-20) tiene que filtrar por esta
+  versión.
+- **Volver atrás**: marcar vigente una versión anterior y desplegar; se completan las Partidas que
+  le falten y vuelve a ser la de lectura. Las Evaluaciones viejas se conservan (ADR 0002).
+- **Límite**: supone una sola instancia de la API (dev en Render). Con varias, dos recálculos
+  harían trabajo repetido pero inocuo (upsert).
+
 ## Cambios futuros
 
 - Todo cambio de esquema es una migración nueva `V<n>__<descripcion>.sql`; las aplicadas no se
