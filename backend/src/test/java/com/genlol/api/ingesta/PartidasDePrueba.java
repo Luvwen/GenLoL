@@ -58,4 +58,35 @@ final class PartidasDePrueba {
         }
         return sb.append("]}}").toString();
     }
+
+    /**
+     * Partida con estadísticas distintas por jugador (el i-ésimo hace más que el anterior) y Roles
+     * reales. {@code abandona} = índice del jugador que juega solo 10 de 30 minutos, o -1.
+     */
+    static String jsonVariado(String id, String puuidBuscado, int cola, int abandona) {
+        String[] roles = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"};
+        String prefijo = id.toLowerCase().replace('_', '-');
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"metadata\":{\"matchId\":\"").append(id).append("\",\"participants\":[]},")
+                .append("\"info\":{\"platformId\":\"LA2\",\"queueId\":").append(cola)
+                .append(",\"gameStartTimestamp\":1767225600000,\"gameDuration\":1800,\"gameVersion\":\"16.1.1\",")
+                .append("\"participants\":[");
+        for (int i = 0; i < 10; i++) {
+            String puuid = i == 0 ? puuidBuscado : prefijo + "-j" + i;
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append("{\"puuid\":\"").append(puuid).append("\",\"riotIdGameName\":\"J").append(i)
+                    .append("\",\"riotIdTagline\":\"LAS\",\"teamId\":").append(i < 5 ? 100 : 200)
+                    .append(",\"teamPosition\":\"").append(roles[i % 5]).append("\",\"championId\":1,\"win\":").append(i < 5)
+                    .append(",\"gameEndedInEarlySurrender\":false,\"timePlayed\":").append(i == abandona ? 600 : 1800)
+                    .append(",\"kills\":").append(i).append(",\"deaths\":").append(10 - i)
+                    .append(",\"assists\":").append(i).append(",\"totalMinionsKilled\":").append(100 + 10 * i)
+                    .append(",\"neutralMinionsKilled\":0,\"goldEarned\":").append(8000 + 500 * i)
+                    .append(",\"totalDamageDealtToChampions\":").append(10000 + 2000 * i)
+                    .append(",\"visionScore\":").append(10 + 3 * i).append(",\"damageDealtToObjectives\":").append(1000 + 700 * i)
+                    .append(",\"turretKills\":0,\"dragonKills\":0,\"baronKills\":0}");
+        }
+        return sb.append("]}}").toString();
+    }
 }

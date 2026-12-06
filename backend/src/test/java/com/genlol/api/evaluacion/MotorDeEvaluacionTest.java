@@ -1,0 +1,240 @@
+package com.genlol.api.evaluacion;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.function.UnaryOperator;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+class MotorDeEvaluacionTest {
+
+    private static final String[] ROLES = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"};
+
+    /** Pesos v1 (los mismos que la migración V6). */
+    static final Formula V1 = new Formula((short) 1, "v1", Map.of(
+            "TOP", pesos(15, 10, 20, 12.5, 12.5, 10, 20),
+            "JUNGLE", pesos(15, 20, 10, 7.5, 7.5, 10, 30),
+            "MIDDLE", pesos(15, 15, 25, 12.5, 12.5, 5, 15),
+            "BOTTOM", pesos(15, 10, 30, 15, 15, 5, 10),
+            "UTILITY", pesos(15, 25, 5, 2.5, 2.5, 35, 15)));
+
+    private static Map<Metrica, Double> pesos(double... valores) {
+        Map<Metrica, Double> m = new EnumMap<>(Metrica.class);
+        for (int i = 0; i < valores.length; i++) {
+            m.put(Metrica.values()[i], valores[i]);
+        }
+        return m;
+    }
+
+    /** Participante "promedio": todos iguales salvo lo que cambie el test. */
+    private static DatosPartida.Participante jugador(long id) {
+        return new DatosPartida.Participante(id, (short) (id <= 5 ? 100 : 200), ROLES[(int) ((id - 1) % 5)], false, null,
+                3, 3, 6, 180, 10000, 15000, 25, 5000);
+    }
+
+    private static List<DatosPartida.Participante> diez(Map<Long, UnaryOperator<DatosPartida.Participante>> cambios) {
+        List<DatosPartida.Participante> lista = new ArrayList<>();
+        for (long id = 1; id <= 10; id++) {
+            lista.add(cambios.getOrDefault(id, UnaryOperator.identity()).apply(jugador(id)));
+        }
+        return lista;
+    }
+
+    private static DatosPartida partida(List<DatosPartida.Participante> jugadores) {
+        return new DatosPartida(1, true, false, 1800, jugadores);
+    }
+
+    private static Map<Long, MotorDeEvaluacion.Evaluacion> porId(List<MotorDeEvaluacion.Evaluacion> evaluaciones) {
+        Map<Long, MotorDeEvaluacion.Evaluacion> m = new HashMap<>();
+        evaluaciones.forEach(e -> m.put(e.participanteId(), e));
+        return m;
+    }
+
+    private static DatosPartida.Participante con(DatosPartida.Participante p, String rol, int vision) {
+        return new DatosPartida.Participante(p.id(), p.equipo(), rol, p.abandono(), p.segundoSalida(), p.asesinatos(),
+                p.muertes(), p.asistencias(), p.cs(), p.oro(), p.danoCampeones(), vision, p.danoObjetivos());
+    }
+
+    private static DatosPartida.Participante abandono(DatosPartida.Participante p, Integer salida) {
+        return new DatosPartida.Participante(p.id(), p.equipo(), p.rol(), true, salida, 0, 1, 0, 20, 2000, 1000, 2, 0);
+    }
+
+    private static DatosPartida.Participante escalado(DatosPartida.Participante p, int factor) {
+        return new DatosPartida.Participante(p.id(), p.equipo(), p.rol(), false, null, p.asesinatos() * factor,
+                p.muertes(), p.asistencias() * factor, p.cs() * factor, p.oro() * factor, p.danoCampeones() * factor,
+                p.puntajeVision() * factor, p.danoObjetivos() * factor);
+    }
+
+    private static DatosPartida.Participante enCero(DatosPartida.Participante p) {
+        return new DatosPartida.Participante(p.id(), p.equipo(), p.rol(), false, null, 0, 5, 0, 0, 0, 0, 0, 0);
+    }
+
+    // --- Nota --------------------------------------------------------------
+
+    @Test
+    void elPromedioEnTodoDaCinco() {
+        assertThat(MotorDeEvaluacion.evaluar(partida(diez(Map.of())), V1))
+                .allSatisfy(e -> assertThat(e.nota()).isEqualByComparingTo("5.00"));
+    }
+
+    @Test
+    void duplicarAlPromedioEnTodoDaDiezYNoMas() {
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> escalado(p, 10)))), V1));
+
+        assertThat(notas.get(1L).nota()).isEqualByComparingTo("10.00");
+        assertThat(notas.get(1L).puesto()).isEqualTo(1);
+    }
+
+    @Test
+    void ceroEnTodoDaCero() {
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(10L, MotorDeEvaluacionTest::enCero))), V1));
+
+        assertThat(notas.get(10L).nota()).isEqualByComparingTo("0.00");
+        assertThat(notas.get(10L).puesto()).isEqualTo(10);
+    }
+
+    @ParameterizedTest(name = "{0}: doble de visión → {1}")
+    @CsvSource({"TOP, 5.50", "JUNGLE, 5.50", "MIDDLE, 5.25", "BOTTOM, 5.25", "UTILITY, 6.75"})
+    void cadaRolPonderaSegunSusPesos(String rol, String esperada) {
+        // Con visión 2,25× la de los otros 9, queda en el doble del promedio de los 10: puntaje 1.
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> con(p, rol, 25 * 9 / 4)))), V1));
+
+        // Visión 56 (no 56,25): el puntaje queda apenas debajo de 1.
+        assertThat(notas.get(1L).nota().doubleValue()).isCloseTo(Double.parseDouble(esperada), org.assertj.core.data.Offset.offset(0.02));
+    }
+
+    @Test
+    void sinRolUsaElPromedioDeLosPesos() {
+        // Promedio de los pesos de visión: (10 + 10 + 5 + 5 + 35) / 5 = 13 → 5 + 5 × 0,13.
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> con(p, null, 225)))), V1));
+
+        assertThat(notas.get(1L).nota().doubleValue()).isCloseTo(5.65, org.assertj.core.data.Offset.offset(0.02));
+    }
+
+    @Test
+    void todasLasMetricasEnCeroNoDanErrorNiNaN() {
+        List<DatosPartida.Participante> jugadores = diez(Map.of()).stream().map(MotorDeEvaluacionTest::enCero).toList();
+
+        assertThat(MotorDeEvaluacion.evaluar(new DatosPartida(1, true, false, 0, jugadores), V1))
+                .hasSize(10).allSatisfy(e -> assertThat(e.nota()).isEqualByComparingTo("5.00"));
+    }
+
+    @Test
+    void cerosMuertesYPartidaCortaNoRompen() {
+        var jugadores = diez(Map.of(1L, p -> new DatosPartida.Participante(p.id(), p.equipo(), p.rol(), false, null,
+                30, 0, 0, 0, 0, 0, 0, 0)));
+
+        assertThat(MotorDeEvaluacion.evaluar(new DatosPartida(1, true, false, 0, jugadores), V1))
+                .allSatisfy(e -> assertThat(e.nota()).isBetween(BigDecimal.ZERO, BigDecimal.TEN));
+    }
+
+    @Test
+    void laNotaSiempreEstaEntre0y10YLosPuestosRespetanLaNota() {
+        Random azar = new Random(42);
+        for (int vuelta = 0; vuelta < 300; vuelta++) {
+            List<DatosPartida.Participante> jugadores = new ArrayList<>();
+            for (long id = 1; id <= 10; id++) {
+                boolean abandona = azar.nextInt(10) == 0;
+                jugadores.add(new DatosPartida.Participante(id, (short) (id <= 5 ? 100 : 200),
+                        azar.nextInt(6) == 0 ? null : ROLES[azar.nextInt(5)], abandona,
+                        abandona && azar.nextBoolean() ? azar.nextInt(2000) : null, azar.nextInt(25), azar.nextInt(15),
+                        azar.nextInt(30), azar.nextInt(400), azar.nextInt(25000), azar.nextInt(80000), azar.nextInt(120),
+                        azar.nextInt(40000)));
+            }
+            var evaluaciones = MotorDeEvaluacion.evaluar(new DatosPartida(1, true, false, azar.nextInt(3000), jugadores), V1);
+
+            assertThat(evaluaciones).extracting(MotorDeEvaluacion.Evaluacion::puesto)
+                    .containsExactlyInAnyOrder(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+            evaluaciones.stream().filter(e -> e.nota() != null)
+                    .forEach(e -> assertThat(e.nota()).isBetween(BigDecimal.ZERO, new BigDecimal("10.00")));
+            List<MotorDeEvaluacion.Evaluacion> orden = evaluaciones.stream()
+                    .sorted((a, b) -> Integer.compare(a.puesto(), b.puesto())).toList();
+            for (int i = 1; i < orden.size(); i++) {
+                var anterior = orden.get(i - 1);
+                var actual = orden.get(i);
+                if (actual.nota() != null) {
+                    // Nadie con Nota queda detrás de uno con menor Nota ni de un Abandono.
+                    assertThat(anterior.nota()).isNotNull();
+                    assertThat(anterior.nota()).isGreaterThanOrEqualTo(actual.nota());
+                }
+            }
+        }
+    }
+
+    @Test
+    void esDeterministaAunqueCambieElOrdenDeLosParticipantes() {
+        var jugadores = new ArrayList<>(diez(Map.of(3L, p -> escalado(p, 2), 7L, MotorDeEvaluacionTest::enCero)));
+        var primera = MotorDeEvaluacion.evaluar(partida(jugadores), V1);
+        Collections.shuffle(jugadores, new Random(7));
+
+        var segunda = MotorDeEvaluacion.evaluar(partida(jugadores), V1);
+
+        assertThat(porId(segunda)).isEqualTo(porId(primera));
+    }
+
+    // --- casos sin Nota -----------------------------------------------------
+
+    @Test
+    void unRemakeNoSeEvalua() {
+        assertThat(MotorDeEvaluacion.evaluar(new DatosPartida(1, true, true, 200, diez(Map.of())), V1)).isEmpty();
+    }
+
+    @Test
+    void unaColaNoEvaluableNoSeEvalua() {
+        assertThat(MotorDeEvaluacion.evaluar(new DatosPartida(1, false, false, 1200, diez(Map.of())), V1)).isEmpty();
+    }
+
+    @Test
+    void quienAbandonaNoTieneNotaQuedaUltimoYNoCuentaEnElPromedio() {
+        // Mismas kills y daño que el resto (no cambia los % de su equipo), pero oro, CS, visión y
+        // objetivos enormes: si contara en el promedio, bajaría la Nota de los otros 9.
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(4L, p -> new DatosPartida.Participante(
+                p.id(), p.equipo(), p.rol(), true, 600, p.asesinatos(), p.muertes(), p.asistencias(), p.cs() * 10,
+                p.oro() * 10, p.danoCampeones(), p.puntajeVision() * 10, p.danoObjetivos() * 10)))), V1));
+
+        assertThat(notas.get(4L).nota()).isNull();
+        assertThat(notas.get(4L).puesto()).isEqualTo(10);
+        notas.values().stream().filter(e -> e.participanteId() != 4L)
+                .forEach(e -> assertThat(e.nota()).isEqualByComparingTo("5.00"));
+    }
+
+    // --- Puesto -------------------------------------------------------------
+
+    @Test
+    void entreDosAbandonosElQueSeFueAntesQuedaMasAbajo() {
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(
+                2L, p -> abandono(p, 900), 8L, p -> abandono(p, 300), 5L, p -> abandono(p, null)))), V1));
+
+        assertThat(notas.get(2L).puesto()).isEqualTo(8);
+        assertThat(notas.get(8L).puesto()).isEqualTo(9);
+        assertThat(notas.get(5L).puesto()).isEqualTo(10); // sin dato de salida: último
+    }
+
+    @Test
+    void elPuestoVaPorNotaYElEmpateSeDesempataPorDanoYLuegoPorId() {
+        // Todos iguales (Nota 5): desempata el % de daño (igual) y después el menor id.
+        var iguales = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of())), V1));
+        for (long id = 1; id <= 10; id++) {
+            assertThat(iguales.get(id).puesto()).isEqualTo((int) id);
+        }
+
+        var conMejor = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(9L, p -> escalado(p, 2)))), V1));
+        assertThat(conMejor.get(9L).puesto()).isEqualTo(1);
+    }
+
+    @Test
+    void misPesosV1SumanCienEnCadaRol() {
+        V1.pesosPorRol().forEach((rol, pesos) ->
+                assertThat(pesos.values().stream().mapToDouble(Double::doubleValue).sum()).as(rol).isEqualTo(100.0));
+    }
+}

@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.riot.CuentaRiot;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotClient;
@@ -45,7 +46,7 @@ class ImportacionServiceTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void preparar() {
-        servicio = new ImportacionService(riot, repositorio, tx,
+        servicio = new ImportacionService(riot, repositorio, mock(EvaluacionService.class), tx,
                 new IngestaProperties(20, 2, Duration.ofSeconds(1), Duration.ofMinutes(5), Duration.ofMinutes(5),
                         Duration.ofMinutes(1), 10));
         when(riot.cuentaPorRiotId(any(), any())).thenReturn(new CuentaRiot("puuid-x", "Equis", "LAS"));
@@ -78,7 +79,7 @@ class ImportacionServiceTest {
     void unErrorTransitorioAlGuardarSeReintentaUnaVez() {
         when(repositorio.guardarPartida(any()))
                 .thenThrow(new CannotAcquireLockException("deadlock"))
-                .thenReturn(true);
+                .thenReturn(Optional.of(1L));
 
         var resultado = servicio.importarPrimeraVez(id(), Plataforma.LA2);
 
@@ -98,7 +99,7 @@ class ImportacionServiceTest {
 
     @Test
     void guardaElRiotIdCanonicoDeRiot() {
-        when(repositorio.guardarPartida(any())).thenReturn(true);
+        when(repositorio.guardarPartida(any())).thenReturn(Optional.of(1L));
 
         servicio.importarPrimeraVez(RiotId.parsear("equis#las"), Plataforma.LA2);
 

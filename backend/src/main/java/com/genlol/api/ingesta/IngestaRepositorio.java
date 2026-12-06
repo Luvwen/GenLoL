@@ -123,7 +123,8 @@ class IngestaRepositorio {
      *
      * @return false si ya estaba guardada (otra importación la guardó antes)
      */
-    boolean guardarPartida(PartidaImportada p) {
+    /** @return el id de la Partida si es nueva; vacío si ya estaba guardada */
+    Optional<Long> guardarPartida(PartidaImportada p) {
         // Colas que el catálogo no conoce: se agregan como no evaluables.
         jdbc.sql("""
                         INSERT INTO cola (id, nombre, evaluable, jugadores)
@@ -140,7 +141,7 @@ class IngestaRepositorio {
                 .param("version", p.versionJuego()).param("remake", p.esRemake())
                 .query(Long.class).optional();
         if (partidaId.isEmpty()) {
-            return false;
+            return Optional.empty();
         }
 
         // Perfiles en orden de PUUID: dos importaciones que comparten jugadores toman los locks en
@@ -166,7 +167,7 @@ class IngestaRepositorio {
                     .param("torres", j.torres()).param("dragones", j.dragones()).param("barones", j.barones())
                     .update();
         }
-        return true;
+        return partidaId;
     }
 
     /**
