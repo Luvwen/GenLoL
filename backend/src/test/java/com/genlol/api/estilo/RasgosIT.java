@@ -19,6 +19,10 @@ import com.genlol.api.ingesta.ImportacionService;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotId;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -29,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -37,6 +42,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Medias por personaje y Rol y clasificación de los rasgos de punta a punta (KAN-29). Cada test usa
@@ -45,8 +52,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers(disabledWithoutDocker = true)
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles("test")
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class RasgosIT {
+
+    @LocalServerPort
+    int port;
 
     @RegisterExtension
     static WireMockExtension riot = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
@@ -328,6 +338,51 @@ class RasgosIT {
         assertThat(r.partidasUsadas()).isEqualTo(5);
         assertThat(r.fortalezas()).isNotEmpty().hasSizeLessThanOrEqualTo(3);
         assertThat(rasgos.dePersonaje(perfil("puuid-pj5"), 722)).isEqualTo(RasgosDePersonaje.INSUFICIENTES);
+    }
+
+    @Test
+    void porHttpConMasDeVeintePartidasUsaSoloLasUltimasVeinteConValores() throws Exception {
+        // 5 Partidas propias y 20 de otro Perfil donde también juega: 25 con el personaje 731 en TOP.
+        // Farmea el doble que los otros 731 TOP de esas Partidas, que arman la media.
+        var propias = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < 5; i++) {
+            String id = "LA2_97301" + i;
+            propias.put(id, partida(id, 420, false, diez(id, new J("puuid-mucho", 731, "TOP", 2, 6, 1800),
+                    new J("mucho-otro-" + i, 731, "TOP"))));
+        }
+        importar("Mucho", "puuid-mucho", enOrden(propias));
+        var ajenas = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < 20; i++) {
+            String id = "LA2_9732" + (10 + i);
+            ajenas.put(id, partida(id, 420, false, diez(id, new J("puuid-mucho-a", 732, "JUNGLE"),
+                    new J("puuid-mucho", 731, "TOP", 2, 6, 1800), new J("mucho-otra-" + i, 731, "TOP"))));
+        }
+        importar("MuchoA", "puuid-mucho-a", enOrden(ajenas));
+        // Dos sin ningún valor (como las anteriores a V8): no ocupan lugar en las 20.
+        String sinValores = Arrays.stream(Rasgo.values()).map(r -> r.columna() + " = NULL").collect(Collectors.joining(", "));
+        assertThat(jdbc.update("UPDATE participante SET " + sinValores
+                + " WHERE perfil_id = ? AND partida_id IN (SELECT id FROM partida WHERE riot_id IN ('LA2_973010', 'LA2_973210'))",
+                perfil("puuid-mucho"))).isEqualTo(2);
+
+        var respuesta = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/perfiles/la2/Mucho-LAS/personajes/731/rasgos")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(respuesta.statusCode()).as(respuesta.body()).isEqualTo(200);
+        JsonNode r = JsonMapper.builder().build().readTree(respuesta.body());
+        assertThat(r.get("estado").asString()).isEqualTo("OK");
+        assertThat(r.get("campeonId").asInt()).isEqualTo(731);
+        assertThat(r.get("rol").asString()).isEqualTo("TOP");
+        assertThat(r.get("partidasUsadas").asInt()).isEqualTo(20);
+        assertThat(r.get("fortalezas").size()).isBetween(1, 3);
+        assertThat(r.get("puntosDebiles").isArray()).isTrue();
+        for (JsonNode rasgo : r.get("fortalezas")) {
+            assertThat(rasgo.get("rasgo").asString()).isIn(Arrays.stream(Rasgo.values()).map(Rasgo::name).toArray());
+            assertThat(rasgo.get("valor").isNumber() && rasgo.get("media").isNumber()).isTrue();
+            assertThat(rasgo.get("diferenciaPorcentual").asDouble()).isGreaterThanOrEqualTo(30.0);
+            assertThat(rasgo.get("muestra").asLong()).isGreaterThanOrEqualTo(10);
+        }
+        assertThat(respuesta.body()).doesNotContain("puuid").doesNotContain("perfilId");
     }
 
     /** Inicios distintos según el orden del mapa: la primera es la más reciente (un día entre cada una). */

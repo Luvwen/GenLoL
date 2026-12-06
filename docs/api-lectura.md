@@ -27,7 +27,11 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `fortalezas` y `puntosDebiles` tienen hasta 3 elementos cada una. Cada elemento trae `rasgo`, `valor`, `media`, `diferenciaPorcentual` y `muestra` (cuántas Partidas forman la media).
   - `diferenciaPorcentual` viene orientada: positiva es mejor. En `MUERTES` ("muere poco"), −92 se lee "muere un 92 % más que la media".
   - Se calculan con dos consultas por Partida, sin importar cuántos Participantes tenga.
-- **Rasgos por personaje** (KAN-32): se miran las últimas 20 Partidas del jugador con ese personaje, solo del Rol que más jugó con él (a igual cantidad, el de la Partida más reciente) y solo las clasificables (cola evaluable, sin Remake ni Abandono, con Rol). Por rasgo, el valor es el promedio de esas Partidas y cuenta con al menos 5; se compara contra la media del personaje y Rol con las mismas reglas que en el detalle. Solo el estado actual, sin evolución.
+- **Rasgos por personaje** (KAN-32): se miran las últimas 20 Partidas del jugador con ese personaje,
+  solo del Rol que más jugó con él (a igual cantidad, el de la Partida más reciente) y solo las
+  clasificables (cola evaluable, sin Remake ni Abandono, con Rol). Por rasgo, el valor es el
+  promedio de esas Partidas y cuenta con al menos 5; se compara contra la media del personaje y Rol
+  con las mismas reglas que en el detalle. Solo el estado actual, sin evolución.
   - `estado` vale `OK` (con `rol`, `partidasUsadas` y las listas, que pueden venir vacías) o `DATOS_INSUFICIENTES` (menos de 5 Partidas o sin media con qué comparar).
   - Con `DATOS_INSUFICIENTES` la respuesta tiene siempre la misma forma: `rol` null, `partidasUsadas` 0 y listas vacías, para no revelar cuánto jugó.
   - `campeonId` es el id numérico de Riot (1 a 99999); otro valor da 400.

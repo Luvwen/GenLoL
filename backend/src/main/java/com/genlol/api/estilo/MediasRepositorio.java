@@ -101,23 +101,29 @@ class MediasRepositorio {
     /**
      * Las últimas {@code limite} Partidas clasificables de un Perfil con un personaje, solo del Rol
      * que más jugó con él (a igual cantidad, el de la Partida más reciente). Clasificable = cola
-     * evaluable, sin Remake ni Abandono y con Rol. Una consulta, acotada al Perfil y al personaje.
+     * evaluable, sin Remake ni Abandono, con Rol y con algún valor de rasgo (las anteriores a V8 no
+     * tienen): así el tope se aplica sobre Partidas útiles. Una consulta, acotada al Perfil y al
+     * personaje por el índice {@code participante_perfil_campeon_idx} (V10).
      */
     List<Participante> ultimasDelPersonaje(long perfilId, int campeonId, int limite) {
         return lectura.sql("""
                         WITH elegibles AS (
                         %s
                          WHERE x.perfil_id = :perfil AND x.campeon_id = :campeon AND x.rol IS NOT NULL
-                           AND c.evaluable AND NOT p.es_remake AND NOT x.abandono
+                           AND c.evaluable AND NOT p.es_remake AND NOT x.abandono AND COALESCE(%s) IS NOT NULL
                         ), rol AS (
                             SELECT rol FROM elegibles GROUP BY rol ORDER BY count(*) DESC, max(inicio) DESC LIMIT 1
                         )
                         SELECT e.* FROM elegibles e JOIN rol r ON r.rol = e.rol ORDER BY e.inicio DESC, e.id DESC LIMIT :limite"""
-                        .formatted(PARTICIPANTES))
+                        .formatted(PARTICIPANTES, ALGUN_VALOR))
                 .param("perfil", perfilId).param("campeon", campeonId).param("limite", limite)
                 .query((rs, n) -> participante(rs))
                 .list();
     }
+
+    /** Columnas de todos los rasgos, para pedir que al menos una tenga valor. */
+    private static final String ALGUN_VALOR =
+            Arrays.stream(Rasgo.values()).map(r -> "x." + r.columna()).collect(Collectors.joining(", "));
 
     private static Participante participante(ResultSet rs) throws SQLException {
         Map<Rasgo, Double> valores = new EnumMap<>(Rasgo.class);

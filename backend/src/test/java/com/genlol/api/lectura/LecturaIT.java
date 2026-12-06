@@ -299,6 +299,34 @@ class LecturaIT {
     }
 
     @Test
+    void entradasMaliciosasEnLosRasgosPorPersonajeSeRechazanSinEcoNiDetallesInternos() throws Exception {
+        String[] campeones = {"1%27%20OR%20%271%27%3D%271", "1%3BDROP%20TABLE%20perfil", "..%2F..%2Fetc",
+                "1%00", "%3Cscript%3E"};
+        for (String campeon : campeones) {
+            sinEcoNiInternos("/perfiles/la2/Malicioso-LAS/personajes/" + campeon + "/rasgos", "DROP", "script", "etc");
+        }
+        String[] riotIds = {"%27%20OR%201%3D1--LAS", "..%2F..%2Fadmin-LAS", "%3Cscript%3E-LAS"};
+        for (String riotId : riotIds) {
+            sinEcoNiInternos("/perfiles/la2/" + riotId + "/personajes/1/rasgos", "OR 1=1", "admin", "script");
+        }
+        // Un Perfil que no existe: 404 sin repetir el Riot ID pedido.
+        sinEcoNiInternos("/perfiles/la2/NadieAca-LAS/personajes/1/rasgos", "NadieAca");
+        assertThat(problema("/perfiles/la2/NadieAca-LAS/personajes/1/rasgos", 404).get("codigo").asString())
+                .isEqualTo("PERFIL_NO_ENCONTRADO");
+    }
+
+    /** 400 o 404 (si el servidor ni siquiera enruta), sin eco de la entrada ni stacktrace ni datos internos. */
+    private void sinEcoNiInternos(String ruta, String... sinEco) throws Exception {
+        var respuesta = pedir(ruta);
+        assertThat(respuesta.statusCode()).as(ruta).isIn(400, 404);
+        assertThat(respuesta.body()).as(ruta).doesNotContain("Exception").doesNotContain("at com.")
+                .doesNotContain("puuid").doesNotContain("SELECT");
+        for (String texto : sinEco) {
+            assertThat(respuesta.body()).as(ruta).doesNotContainIgnoringCase(texto);
+        }
+    }
+
+    @Test
     void marcadaRemakeYAramSeIdentificanConSuEstado() throws Exception {
         enRiot("Marcas", "puuid-marcas", partida("LA2_85000", 420, 3, false), partida("LA2_85001", 420, -1, true),
                 partida("LA2_85002", 450, -1, false));

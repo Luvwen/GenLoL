@@ -43,8 +43,8 @@ class LecturaController {
             RasgosService rasgos) {
         this.repositorio = repositorio;
         this.detalle = detalle;
-        this.rasgos = rasgos;
         this.importacion = importacion;
+        this.rasgos = rasgos;
     }
 
     /**
