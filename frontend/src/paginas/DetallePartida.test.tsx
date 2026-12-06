@@ -64,7 +64,7 @@ describe('detalle de Partida', () => {
 
   it('sin rasgos (o con una API anterior) la tarjeta dice que no hay datos suficientes', async () => {
     const { rasgos: _sinRasgos, ...anterior } = participante(1)
-    responder(200, detalle({ participantes: [anterior as never, ...detalle().participantes.slice(1)] }))
+    responder(200, detalle({ participantes: [anterior, ...detalle().participantes.slice(1)] }))
     renderizar(rutas, { ruta: URL_DETALLE })
 
     const tarjeta = await screen.findByRole('region', { name: 'Jugador Uno#LAS' })

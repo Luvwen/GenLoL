@@ -59,7 +59,7 @@ function ItemRasgo({ rasgo: r }: { rasgo: Rasgo }) {
   const cuanto = formatoPorcentaje(Math.abs(r.diferenciaPorcentual) / 100, idioma)
   return (
     <li className="rasgos__item">
-      <span className="rasgos__nombre">{conocido ? t(`rasgo.${r.rasgo}` as Clave) : r.rasgo}</span>
+      <span className="rasgos__nombre">{t(conocido ? (`rasgo.${r.rasgo}` as Clave) : 'rasgo.desconocido')}</span>
       <span className="rasgos__diferencia">{t(claveDiferencia(r, conocido)).replace('{valor}', cuanto)}</span>
     </li>
   )
@@ -68,7 +68,7 @@ function ItemRasgo({ rasgo: r }: { rasgo: Rasgo }) {
 /**
  * La diferencia llega orientada (positiva = mejor). Se describe por el valor crudo: en "muere poco"
  * mejor es morir menos, así que −92 se lee "muere un 92 % más que la media". Un rasgo desconocido
- * (versión nueva del servidor) usa "mejor/peor" para no adivinar el sentido.
+ * (versión nueva del servidor) se nombra con un texto genérico y usa "mejor/peor" para no adivinar el sentido.
  */
 function claveDiferencia(r: Rasgo, conocido: boolean): Clave {
   const mejor = r.diferenciaPorcentual >= 0

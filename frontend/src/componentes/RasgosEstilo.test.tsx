@@ -57,9 +57,10 @@ describe('rasgos de estilo', () => {
     expect(screen.getByText('Datos insuficientes para mostrar rasgos.')).toBeInTheDocument()
   })
 
-  it('un rasgo desconocido no rompe la vista ni se interpreta como HTML', () => {
+  it('un rasgo desconocido se nombra con un texto local, sin mostrar lo que manda el servidor', () => {
     renderizar(<RasgosEstilo rasgos={clasificado([rasgo('<img src=x onerror=alert(1)>', 35)], [])} />)
-    expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
+    expect(screen.getByText('Otro rasgo')).toBeInTheDocument()
+    expect(screen.queryByText(/onerror/)).not.toBeInTheDocument()
     expect(screen.getByText('35 % mejor que la media')).toBeInTheDocument()
     expect(document.querySelector('img')).toBeNull()
   })
@@ -78,11 +79,19 @@ describe('rasgos de estilo', () => {
     expect(screen.getByText('dies 92% more than average')).toBeInTheDocument()
   })
 
-  it('los lados se distinguen por texto e icono, no solo por color, y pasa axe', async () => {
-    const { container } = renderizar(<RasgosEstilo rasgos={clasificado([rasgo('CS_10', 50)], [rasgo('MUERTES', -40)])} />)
+  it('los lados se distinguen por texto e icono, no solo por color', () => {
+    renderizar(<RasgosEstilo rasgos={clasificado([rasgo('CS_10', 50)], [rasgo('MUERTES', -40)])} />)
 
-    expect(screen.getByRole('heading', { name: /Fortalezas/ })).toHaveTextContent('▲')
-    expect(screen.getByRole('heading', { name: /Puntos débiles/ })).toHaveTextContent('▼')
+    expect(screen.getByRole('heading', { name: 'Fortalezas' })).toHaveTextContent('▲')
+    expect(screen.getByRole('heading', { name: 'Puntos débiles' })).toHaveTextContent('▼')
+    // El texto completo llega al lector de pantalla: nombre y diferencia, sin depender del color.
+    expect(screen.getByText('Muere poco')).toBeInTheDocument()
+    expect(screen.getByText('muere un 40 % más que la media')).toBeInTheDocument()
+  })
+
+  it('pasa axe con los dos lados', async () => {
+    // El contraste no se mide en jsdom: lo cubre el axe de Playwright (E2E) sobre el navegador real.
+    const { container } = renderizar(<RasgosEstilo rasgos={clasificado([rasgo('CS_10', 50)], [rasgo('MUERTES', -40)])} />)
     const resultado = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(resultado.violations).toEqual([])
   })

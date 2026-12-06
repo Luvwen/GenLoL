@@ -39,7 +39,8 @@ export type Participante = {
   puesto: number | null
   estado: EstadoNota
   desglose: MetricaDesglose[]
-  rasgos: Rasgos
+  /** Desde KAN-31; una API anterior no lo manda. */
+  rasgos?: Rasgos
 }
 
 export type Partida = {
