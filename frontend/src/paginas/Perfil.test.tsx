@@ -169,11 +169,11 @@ describe('pantalla de Perfil', () => {
     )
     renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?pagina=3', '/perfil/la2/Jugador%20Uno-LAS?pagina=2')
     expect(await screen.findByText('Página 4')).toBeInTheDocument()
+    // La página 1+ se pide al llegar el Perfil: 'Página N' puede verse antes que la lista.
     expect(await screen.findByRole('link')).toHaveAttribute('href', '/partida/LA2_3')
 
     await userEvent.click(screen.getByRole('button', { name: 'ir' }))
 
-    // La navegación de react-router es una transición: se espera, no se asume síncrona.
     expect(await screen.findByText('Página 3')).toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     expect(screen.getByText('Cargando…')).toBeInTheDocument()
