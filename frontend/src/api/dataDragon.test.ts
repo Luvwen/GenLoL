@@ -86,6 +86,17 @@ describe('catálogo de Data Dragon', () => {
     expect(catalogo.get(62)?.imagen).toContain('/cdn/26.23.1/')
   })
 
+  it('revalida la caché local con las mismas reglas que la descarga', async () => {
+    localStorage.setItem(
+      'genlol.ddragon.es',
+      JSON.stringify({ version: '26.23.1', guardado: Date.now(), campeones: [[-1, 'Annie', 'Annie'], [2, 'Olaf', '   '], [62, 'MonkeyKing', 'Wukong']] }),
+    )
+    const fetchMock = simular()
+    const catalogo = await cargarCatalogo('es')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect([...catalogo.keys()]).toEqual([62])
+  })
+
   it.each([['../evil'], ['1.0.0"><script>'], [42], ['']])('rechaza una versión inválida (%s)', async (version) => {
     const fetchMock = simular({ versiones: [version] })
     await expect(cargarCatalogo('es')).rejects.toThrow()

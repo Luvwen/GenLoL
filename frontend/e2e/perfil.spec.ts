@@ -21,6 +21,8 @@ const fila = (id: string, cambios: Record<string, unknown> = {}) => ({
 })
 
 async function simularApi(page: Page) {
+  // Data Dragon se corta: el E2E no depende de la red externa (queda "Campeón {id}").
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
   await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
   await page.route('**/perfiles/la2/**', (r) =>
     r.fulfill({

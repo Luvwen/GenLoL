@@ -53,7 +53,7 @@ describe('campeón', () => {
     expect(screen.getByText('Campeón 999')).toBeInTheDocument()
   })
 
-  it('si la imagen no carga, se quita y queda el nombre', async () => {
+  it('si la imagen no carga, queda un marcador y el nombre', async () => {
     renderizar(
       <ProveedorCampeones cargar={async () => catalogo()}>
         <Campeon id={62} />
@@ -63,6 +63,7 @@ describe('campeón', () => {
     await screen.findByText('Wukong')
     fireEvent.error(document.querySelector('img')!)
     expect(document.querySelector('img')).toBeNull()
+    expect(screen.getByTestId('campeon-marcador')).toBeInTheDocument()
     expect(screen.getByText('Wukong')).toBeInTheDocument()
   })
 
@@ -90,6 +91,20 @@ describe('campeón', () => {
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(await screen.findByText('Wukong EN')).toBeInTheDocument()
     expect(cargar).toHaveBeenLastCalledWith('en')
+  })
+
+  it('si el catálogo del idioma nuevo falla, vuelve al texto de respaldo (no deja el idioma anterior)', async () => {
+    const cargar = vi.fn(async (idioma: string) => (idioma === 'en' ? Promise.reject(new Error('caído')) : catalogo()))
+    renderizar(
+      <ProveedorCampeones cargar={cargar}>
+        <SelectorIdioma />
+        <Campeon id={62} />
+      </ProveedorCampeones>,
+    )
+
+    await screen.findByText('Wukong')
+    await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
+    expect(await screen.findByText('Champion 62')).toBeInTheDocument()
   })
 
   it('la fila del historial muestra el nombre del campeón', async () => {

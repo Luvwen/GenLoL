@@ -70,20 +70,24 @@ async function pedirJson(url: string): Promise<unknown> {
   return respuesta.json()
 }
 
+/** Entrada válida del catálogo: clave numérica, id alfanumérico (va en la URL) y nombre corto. */
+function valida(clave: unknown, id: unknown, nombre: unknown): [number, string, string] | null {
+  const textoClave = typeof clave === 'number' ? String(clave) : clave
+  if (typeof textoClave !== 'string' || !CLAVE.test(textoClave)) return null
+  if (typeof id !== 'string' || !ID.test(id)) return null
+  if (typeof nombre !== 'string' || nombre.trim() === '' || nombre.length > MAX_NOMBRE) return null
+  return [Number(textoClave), id, nombre]
+}
+
 /** Toma solo las entradas bien formadas; las demás se ignoran (quedan con el texto de respaldo). */
 function extraer(datos: unknown): [number, string, string][] {
   const data = (datos as { data?: unknown } | null)?.data
   if (!data || typeof data !== 'object') return []
-  const salida: [number, string, string][] = []
-  for (const valor of Object.values(data as Record<string, unknown>)) {
-    const entrada = valor as { key?: unknown; id?: unknown; name?: unknown } | null
-    const { key, id, name } = entrada ?? {}
-    if (typeof key !== 'string' || !CLAVE.test(key)) continue
-    if (typeof id !== 'string' || !ID.test(id)) continue
-    if (typeof name !== 'string' || name.trim() === '' || name.length > MAX_NOMBRE) continue
-    salida.push([Number(key), id, name])
-  }
-  return salida
+  return Object.values(data as Record<string, unknown>).flatMap((valor) => {
+    const { key, id, name } = (valor ?? {}) as { key?: unknown; id?: unknown; name?: unknown }
+    const entrada = valida(key, id, name)
+    return entrada ? [entrada] : []
+  })
 }
 
 function armar(version: string, campeones: [number, string, string][]): Catalogo {
@@ -99,16 +103,10 @@ function leerCache(idioma: Idioma, ahora: number): Catalogo | null {
     if (typeof guardado.guardado !== 'number' || ahora - guardado.guardado > VIGENCIA_MS || guardado.guardado > ahora) return null
     if (typeof version !== 'string' || !VERSION.test(version) || !Array.isArray(campeones)) return null
     // Se revalida: localStorage lo puede tocar cualquier script del mismo origen.
-    const validos = campeones.filter(
-      (c): c is [number, string, string] =>
-        Array.isArray(c) &&
-        Number.isInteger(c[0]) &&
-        typeof c[1] === 'string' &&
-        ID.test(c[1]) &&
-        typeof c[2] === 'string' &&
-        c[2].length > 0 &&
-        c[2].length <= MAX_NOMBRE,
-    )
+    const validos = campeones.flatMap((c) => {
+      const entrada = Array.isArray(c) ? valida(c[0], c[1], c[2]) : null
+      return entrada ? [entrada] : []
+    })
     return validos.length > 0 ? armar(version, validos) : null
   } catch {
     return null

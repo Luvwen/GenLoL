@@ -30,8 +30,9 @@ export function ProveedorCampeones({ children, cargar = cargarCatalogo }: Props)
     }
   }, [idioma, cargar])
 
-  // Al cambiar de idioma se sigue mostrando el catálogo anterior hasta que llegue el nuevo.
-  return <ContextoCatalogo.Provider value={estado?.catalogo ?? null}>{children}</ContextoCatalogo.Provider>
+  // Solo el catálogo del idioma activo: mientras llega (o si falla) queda el texto de respaldo.
+  const catalogo = estado?.idioma === idioma ? estado.catalogo : null
+  return <ContextoCatalogo.Provider value={catalogo}>{children}</ContextoCatalogo.Provider>
 }
 
 /** Nombre del campeón con su imagen; "Campeón {id}" si no está en el catálogo. */
@@ -43,7 +44,10 @@ export function Campeon({ id }: { id: number }) {
   if (!campeon) return <span className="campeon">{t('partida.campeon').replace('{id}', String(id))}</span>
   return (
     <span className="campeon">
-      {imagenRota !== campeon.imagen && (
+      {imagenRota === campeon.imagen ? (
+        // Imagen rota: un marcador del mismo tamaño mantiene la alineación.
+        <span className="campeon__imagen" aria-hidden="true" data-testid="campeon-marcador" />
+      ) : (
         // Decorativa: el nombre va al lado como texto.
         <img
           className="campeon__imagen"
