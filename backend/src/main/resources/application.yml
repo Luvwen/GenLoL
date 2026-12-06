@@ -67,5 +67,8 @@ genlol:
     importaciones-simultaneas: 2
     espera-por-turno: 5s
     ttl-no-encontrado: 5m
+    cooldown: 5m
+    cooldown-fallo: 1m
+    actualizaciones-por-minuto: 10
   cors:
     allowed-origins: ${FRONTEND_ORIGINS:}

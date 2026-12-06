@@ -29,7 +29,7 @@ erDiagram
 | `rol` | Roles (teamPosition de Riot) | `codigo` |
 | `cola` | Colas de Riot; `evaluable` dice si llevan Nota, `jugadores` la cantidad fija | `id` (queueId) |
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
-| `perfil` | Un Perfil (cuenta de Riot) y su última Actualización | `puuid` |
+| `perfil` | Un Perfil (cuenta de Riot), su última Actualización y desde cuándo puede actualizarse (`actualizable_desde`) | `puuid` |
 | `partida` | Una Partida: cola, inicio, duración, versión, Remake | `riot_id` |
 | `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono | `(partida_id, perfil_id)` |
 | `formula_version` | Versiones de la Fórmula; a lo sumo una vigente | `codigo` |
@@ -104,6 +104,25 @@ erDiagram
   entran ~4 Perfiles nuevos cada 2 minutos; hay como mucho 2 importaciones en paralelo y los
   Riot ID inexistentes se recuerdan 5 minutos. El cupo y la deduplicación son por instancia de la
   API (en dev hay una). Los límites por IP van en KAN-25.
+
+### Actualización a demanda (KAN-14)
+
+`POST /perfiles/{región}/{Nombre-TAG}/actualizar` (`ActualizacionService`). Sin jobs ni workers:
+todo ocurre dentro de la petición.
+
+- **Solo Perfiles existentes**: se buscan por Riot ID y región en la base, sin distinguir
+  mayúsculas y sin llamar a Riot (404 si no hay). El Riot ID va en la ruta como `Nombre-TAG`.
+- **Cooldown en la base** (`perfil.actualizable_desde`, V5): la reserva es un `UPDATE ... WHERE
+  actualizable_desde <= now()`; entre peticiones simultáneas pasa una sola y el resto recibe 429
+  con `Retry-After`. Usa la hora de la base y sobrevive a reinicios. Éxito → 5 min (la
+  importación inicial también lo arranca); fallo → 1 min.
+- **Qué trae**: las Partidas que empezaron desde la última guardada (`startTime`, inclusivo: la
+  última vuelve y se omite), tope 20, con las mismas garantías y el mismo cupo que la importación
+  inicial. Si la importación inicial se había cortado, trae las 20 más nuevas.
+- **Tope global**: 10 Actualizaciones por minuto por instancia (el cooldown es por Perfil y no
+  frena a quien recorre muchos). Rechazar por el tope no consume el cooldown del Perfil.
+- **Errores**: problem+json con mensajes genéricos. 400 región o Riot ID inválidos, 404, 429,
+  502 si falla Riot, 503 si falla la base o está todo ocupado.
 
 ## Cambios futuros
 

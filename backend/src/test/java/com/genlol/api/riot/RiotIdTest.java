@@ -38,7 +38,21 @@ class RiotIdTest {
     }
 
     @Test
+    void parseaElRiotIdDeUnaRuta() {
+        RiotId id = RiotId.parsearRuta("Hide on bush-KR1");
+        assertThat(id.nombre()).isEqualTo("Hide on bush");
+        assertThat(id.etiqueta()).isEqualTo("KR1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SinTag", "Nombre-", "-LAS", "Uno-Dos-TRES", "Nombre-TAGLARGO", "..-LAS"})
+    void rechazaRutasInvalidas(String texto) {
+        assertThatThrownBy(() -> RiotId.parsearRuta(texto)).isInstanceOf(RiotIdInvalidoException.class);
+    }
+
+    @Test
     void rechazaNulo() {
         assertThatThrownBy(() -> RiotId.parsear(null)).isInstanceOf(RiotIdInvalidoException.class);
+        assertThatThrownBy(() -> RiotId.parsearRuta(null)).isInstanceOf(RiotIdInvalidoException.class);
     }
 }

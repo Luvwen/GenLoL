@@ -14,6 +14,9 @@ import org.springframework.validation.annotation.Validated;
  * @param importacionesSimultaneas tope de importaciones en paralelo (cuidan la cuota de Riot)
  * @param esperaPorTurno        cuánto espera una importación a que se libere un lugar antes de fallar
  * @param ttlNoEncontrado       cuánto se recuerda que un Riot ID no existe, para no volver a preguntar
+ * @param cooldown              tiempo mínimo entre Actualizaciones exitosas de un Perfil
+ * @param cooldownFallo         tiempo mínimo para reintentar tras una Actualización fallida
+ * @param actualizacionesPorMinuto tope global de Actualizaciones por minuto (cuida la cuota de Riot)
  */
 @Validated
 @ConfigurationProperties("genlol.ingesta")
@@ -21,5 +24,8 @@ public record IngestaProperties(
         @Min(1) @Max(100) int partidasIniciales,
         @Min(1) @Max(10) int importacionesSimultaneas,
         @NotNull Duration esperaPorTurno,
-        @NotNull Duration ttlNoEncontrado) {
+        @NotNull Duration ttlNoEncontrado,
+        @NotNull Duration cooldown,
+        @NotNull Duration cooldownFallo,
+        @Min(1) @Max(100) int actualizacionesPorMinuto) {
 }
