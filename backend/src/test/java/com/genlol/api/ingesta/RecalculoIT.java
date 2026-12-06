@@ -187,7 +187,7 @@ class RecalculoIT {
 
     /** La Fórmula tal como está en la base, para recalcular una Partida igual que lo haría el servicio. */
     private Formula formula(String codigo) {
-        var pesos = new HashMap<String, java.util.Map<Metrica, Double>>();
+        var pesos = new HashMap<String, Map<Metrica, Double>>();
         short[] id = new short[1];
         jdbc.query("""
                 SELECT v.id, p.rol, p.metrica_codigo, p.peso FROM formula_peso p

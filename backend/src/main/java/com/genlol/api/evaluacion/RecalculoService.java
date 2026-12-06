@@ -31,7 +31,10 @@ public class RecalculoService {
 
     private static final Logger log = LoggerFactory.getLogger(RecalculoService.class);
 
-    /** Resultado de una corrida: {@code completo} indica que la versión quedó publicada para lectura. */
+    /**
+     * Resultado de una corrida: {@code recalculadas} suma todas las pasadas, {@code fallidas} es de la
+     * última, y {@code completo} indica que la versión quedó publicada para lectura.
+     */
     public record Resultado(String version, long pendientes, int recalculadas, int fallidas, boolean completo) {
     }
 
@@ -111,6 +114,7 @@ public class RecalculoService {
         boolean completo = false;
         for (int pasada = 1; pasada <= PASADAS && !cortar(); pasada++) {
             fallidas = 0;
+            int enLaPasada = 0;
             long ultima = 0;
             while (!cortar()) {
                 List<Long> lote = repositorio.partidasSinEvaluar(version, ultima, props.lote());
@@ -129,9 +133,10 @@ public class RecalculoService {
                         log.warn("No se pudo recalcular la Partida {}: {}", partidaId, e.getClass().getSimpleName());
                     }
                     ultima = partidaId;
+                    enLaPasada++;
                 }
-                log.info("Recálculo {} (pasada {}): {}/{} Partidas ({} con error)", formula.codigo(), pasada,
-                        recalculadas + fallidas, pendientes, fallidas);
+                log.info("Recálculo {} (pasada {}): {} Partidas procesadas de {} pendientes al inicio ({} con error)",
+                        formula.codigo(), pasada, enLaPasada, pendientes, fallidas);
                 pausar(props.pausaEntreLotes());
             }
             if (cortar()) {
