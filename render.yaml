@@ -1,0 +1,65 @@
+# Blueprint de Render. Todo en plan gratis (ADR 0004): sin workers ni servicios pagos.
+# - Solo entorno dev; prod se crea cuando la web esté completa y lista para monetizar.
+# - dev se despliega solo al pasar la CI en develop.
+# - La API gratis se duerme tras 15 min sin tráfico; la primera petición tarda en despertar.
+# Los secretos NO están acá: van en el Environment Group genlol-dev
+# (DB_URL, DB_USERNAME, DB_PASSWORD, RIOT_API_KEY, FRONTEND_ORIGINS). Ver docs/setup.md.
+
+envVarGroups:
+  - name: genlol-dev
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: RIOT_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGINS
+        sync: false
+
+services:
+  - type: web
+    name: genlol-api-dev
+    runtime: docker
+    plan: free
+    branch: develop
+    autoDeployTrigger: checksPass
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: genlol-dev
+
+  - type: web
+    name: genlol-web-dev
+    runtime: static
+    branch: develop
+    autoDeployTrigger: checksPass
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://genlol-api-dev.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; connect-src 'self' https://genlol-api-dev.onrender.com; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'"

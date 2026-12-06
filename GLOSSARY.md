@@ -10,9 +10,6 @@ Herramienta web para que un jugador de League of Legends vea qué tan bien jugó
 Una cuenta de Riot, identificada por su Riot ID (Nombre#TAG) y su región.
 _Avoid_: cuenta, usuario, invocador
 
-**Perfil activo**:
-Un Perfil consultado en los últimos 30 días.
-
 **Rol**:
 La posición que el jugador realmente ocupó en una Partida, aunque difiera de la asignada en la selección.
 _Avoid_: línea, posición asignada
@@ -36,6 +33,10 @@ _Avoid_: AFK, leaver, desconexión
 
 **Partida marcada**:
 Una Partida evaluable con al menos un Abandono.
+
+**Actualización**:
+La importación de las Partidas nuevas de un Perfil, disparada a demanda por quien lo consulta.
+_Avoid_: sync, refresh, sincronización
 
 ### Evaluación
 

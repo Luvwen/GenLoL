@@ -1,0 +1,5 @@
+genlol:
+  riot:
+    api-key: test-key
+  cors:
+    allowed-origins: http://localhost:5173

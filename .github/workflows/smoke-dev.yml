@@ -1,0 +1,32 @@
+name: Smoke dev
+
+# Smoke E2E contra el entorno dev desplegado en Render. Se lanza a mano tras un deploy.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: URL del frontend dev
+        required: true
+        default: https://genlol-web-dev.onrender.com
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          SMOKE_BASE_URL: ${{ inputs.base_url }}

@@ -1,0 +1,13 @@
+import { defineConfig } from '@playwright/test'
+
+// Smoke contra un entorno desplegado: SMOKE_BASE_URL=https://<frontend-dev>.onrender.com npm run e2e
+// Timeouts largos: la API en Render Free puede tardar ~1 min en despertar.
+export default defineConfig({
+  testDir: './e2e',
+  retries: 1,
+  timeout: 120_000,
+  expect: { timeout: 60_000 },
+  use: {
+    baseURL: process.env.SMOKE_BASE_URL ?? 'http://localhost:5173',
+  },
+})
