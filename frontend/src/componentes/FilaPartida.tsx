@@ -27,6 +27,7 @@ export function FilaPartida({ partida }: { partida: PartidaResumen }) {
             {partida.rol && ROLES.has(partida.rol) && <> · {t(`rol.${partida.rol}` as Clave)}</>}
           </span>
           <span className="fila-partida__kda">
+            <span className="solo-lector">{t('partida.kda')} </span>
             {partida.asesinatos} / {partida.muertes} / {partida.asistencias}
           </span>
         </div>
@@ -50,7 +51,8 @@ function Calificacion({ partida }: { partida: PartidaResumen }) {
     case 'EVALUADA':
       return partida.nota !== null && partida.puesto !== null ? (
         <span className="calificacion">
-          <span className="calificacion__nota" aria-label={`${t('partida.nota')} ${formatoNota(partida.nota, idioma)}`}>
+          <span className="calificacion__nota">
+            <span className="solo-lector">{t('partida.nota')} </span>
             {formatoNota(partida.nota, idioma)}
           </span>
           <span className="calificacion__puesto">{t('partida.puesto').replace('{puesto}', String(partida.puesto))}</span>
@@ -59,7 +61,15 @@ function Calificacion({ partida }: { partida: PartidaResumen }) {
         <span className="etiqueta">{t('partida.calculando')}</span>
       )
     case 'ABANDONO':
-      return <span className="etiqueta etiqueta--peligro">{t('partida.abandono')}</span>
+      // Sin Nota, pero con Puesto: queda último.
+      return (
+        <span className="calificacion">
+          <span className="etiqueta etiqueta--peligro">{t('partida.abandono')}</span>
+          {partida.puesto !== null && (
+            <span className="calificacion__puesto">{t('partida.puesto').replace('{puesto}', String(partida.puesto))}</span>
+          )}
+        </span>
+      )
     case 'REMAKE':
       return <span className="etiqueta">{t('partida.remake')}</span>
     case 'COLA_NO_EVALUABLE':

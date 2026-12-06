@@ -1,6 +1,6 @@
 import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotonActualizar } from '../componentes/BotonActualizar'
 import { FilaPartida } from '../componentes/FilaPartida'
@@ -25,10 +25,24 @@ function api(rutas: Record<string, Respuesta | (() => Respuesta)>) {
 
 const RUTA = '/perfiles/la2/Jugador%20Uno-LAS'
 
-function renderizarPerfil(url = '/perfil/la2/Jugador%20Uno-LAS') {
+/** Simula atrás/adelante del navegador: cambia la URL sin pasar por los botones de la pantalla. */
+function IrA({ url }: { url: string }) {
+  const navegar = useNavigate()
+  return <button onClick={() => navegar(url)}>ir</button>
+}
+
+function renderizarPerfil(url = '/perfil/la2/Jugador%20Uno-LAS', irA?: string) {
   return renderizar(
     <Routes>
-      <Route path="/perfil/:region/:riotId" element={<Perfil />} />
+      <Route
+        path="/perfil/:region/:riotId"
+        element={
+          <>
+            {irA && <IrA url={irA} />}
+            <Perfil />
+          </>
+        }
+      />
       <Route path="/partida/:id" element={<p>detalle</p>} />
     </Routes>,
     { ruta: url },
@@ -138,6 +152,35 @@ describe('pantalla de Perfil', () => {
     expect(await screen.findByText('Página 4')).toBeInTheDocument()
   })
 
+  it('si la URL cambia de página (atrás/adelante), no muestra filas de otra página mientras carga', async () => {
+    let liberar: () => void = () => {}
+    api({
+      [`GET ${RUTA}`]: { cuerpo: perfil() },
+      [`GET ${RUTA}/partidas?pagina=3&tamano=20`]: { cuerpo: { items: [partida({ id: 'LA2_3' })], pagina: 3, tamano: 20, hayMas: true } },
+    })
+    const fetchBase = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      String(url).includes('pagina=2')
+        ? new Promise<Response>((r) => {
+            liberar = () =>
+              r(new Response(JSON.stringify({ items: [partida({ id: 'LA2_2', gano: false })], pagina: 2, tamano: 20, hayMas: true })))
+          })
+        : fetchBase(url as string, init),
+    )
+    renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?pagina=3', '/perfil/la2/Jugador%20Uno-LAS?pagina=2')
+    expect(await screen.findByText('Página 4')).toBeInTheDocument()
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/partida/LA2_3')
+
+    await userEvent.click(screen.getByRole('button', { name: 'ir' }))
+
+    expect(screen.getByText('Página 3')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByText('Cargando…')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
+    liberar()
+    expect(await screen.findByRole('link')).toHaveAttribute('href', '/partida/LA2_2')
+  })
+
   it('Actualizar recarga el historial y avisa cuántas Partidas nuevas llegaron', async () => {
     let actualizado = false
     api({
@@ -155,7 +198,7 @@ describe('pantalla de Perfil', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Actualizar' }))
 
-    expect(await screen.findByText('Llegaron 1 Partidas nuevas.')).toBeInTheDocument()
+    expect(await screen.findByText('Llegó 1 Partida nueva.')).toBeInTheDocument()
     expect(await screen.findAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Actualizar' })).toBeDisabled()
   })

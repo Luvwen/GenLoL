@@ -248,6 +248,14 @@ p {
   font-size: var(--texto-sm);
 }
 
+.perfil__leyenda {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
 .perfil__origen {
   color: var(--texto-suave);
   font-size: var(--texto-xs);

@@ -29,40 +29,57 @@ export function Perfil() {
   return <PantallaPerfil key={`${region}/${riotId}`} region={region} riotId={id} />
 }
 
-type Carga =
+/** El Perfil se pide una vez por montaje y por cada recarga (Actualizar, reintento). */
+type CargaPerfil =
   | { tipo: 'cargando' }
-  | { tipo: 'listo'; perfil: DatosPerfil; historial: Pagina<PartidaResumen> }
+  | { tipo: 'listo'; perfil: DatosPerfil; recarga: number }
   | { tipo: 'noEncontrado' }
   | { tipo: 'error' }
+
+/** Páginas 1+ del historial. Cada resultado sabe de qué página y de qué recarga es. */
+type CargaPagina = { pagina: number; recarga: number } & (
+  | { tipo: 'listo'; datos: Pagina<PartidaResumen> }
+  | { tipo: 'error' }
+)
 
 function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: RiotId }) {
   const { t } = useIdioma()
   const [parametros, setParametros] = useSearchParams()
-  // La página vive en la URL: al volver del detalle se recupera la misma.
+  // La página vive en la URL: al volver del detalle (o con atrás/adelante) se recupera la misma.
   const pagina = paginaDe(parametros.get('pagina'))
-  const [carga, setCarga] = useState<Carga>({ tipo: 'cargando' })
-  const [recargas, setRecargas] = useState(0)
+  const [recarga, setRecarga] = useState(0)
+  const [cargaPerfil, setCargaPerfil] = useState<CargaPerfil>({ tipo: 'cargando' })
+  const [reintentosLista, setReintentosLista] = useState(0)
+  const [cargaPagina, setCargaPagina] = useState<CargaPagina | null>(null)
   const [nuevas, setNuevas] = useState<number | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    ;(async () => {
-      try {
-        const perfil = await obtenerPerfil(region, riotId, controller.signal)
-        const historial =
-          pagina === 0 ? perfil.historial : await obtenerHistorial(region, riotId, pagina, controller.signal)
-        setCarga({ tipo: 'listo', perfil, historial })
-      } catch (e) {
+    obtenerPerfil(region, riotId, controller.signal).then(
+      (perfil) => setCargaPerfil({ tipo: 'listo', perfil, recarga }),
+      (e: unknown) => {
         if (controller.signal.aborted) return
-        setCarga(e instanceof ApiError && e.codigo === 'PERFIL_NO_ENCONTRADO' ? { tipo: 'noEncontrado' } : { tipo: 'error' })
-      }
-    })()
+        setCargaPerfil(e instanceof ApiError && e.codigo === 'PERFIL_NO_ENCONTRADO' ? { tipo: 'noEncontrado' } : { tipo: 'error' })
+      },
+    )
     return () => controller.abort()
-  }, [region, riotId, pagina, recargas])
+  }, [region, riotId, recarga])
+
+  // La primera página llega con el Perfil; las demás se piden aparte (nunca importan).
+  useEffect(() => {
+    if (pagina === 0) return
+    const controller = new AbortController()
+    obtenerHistorial(region, riotId, pagina, controller.signal).then(
+      (datos) => setCargaPagina({ tipo: 'listo', pagina, recarga, datos }),
+      () => {
+        if (!controller.signal.aborted) setCargaPagina({ tipo: 'error', pagina, recarga })
+      },
+    )
+    return () => controller.abort()
+  }, [region, riotId, pagina, recarga, reintentosLista])
 
   const irAPagina = useCallback(
     (nueva: number) => {
-      setCarga({ tipo: 'cargando' })
       setParametros(nueva === 0 ? {} : { pagina: String(nueva) })
       window.scrollTo({ top: 0 })
     },
@@ -72,26 +89,37 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
   const alActualizar = useCallback(
     ({ partidasNuevas }: ResultadoActualizacion) => {
       setNuevas(partidasNuevas)
-      // Las nuevas aparecen arriba: se vuelve a la primera página y se recarga.
+      // Las nuevas aparecen arriba: primera página y Perfil recargado.
       if (pagina !== 0) irAPagina(0)
-      setRecargas((n) => n + 1)
+      setRecarga((n) => n + 1)
     },
     [pagina, irAPagina],
   )
 
-  if (carga.tipo === 'cargando') return <Cargando />
-  if (carga.tipo === 'noEncontrado') return <NoEncontrada />
-  if (carga.tipo === 'error')
+  if (cargaPerfil.tipo === 'cargando') return <Cargando />
+  if (cargaPerfil.tipo === 'noEncontrado') return <NoEncontrada />
+  if (cargaPerfil.tipo === 'error')
     return (
       <ErrorEstado
         onReintentar={() => {
-          setCarga({ tipo: 'cargando' })
-          setRecargas((n) => n + 1)
+          setCargaPerfil({ tipo: 'cargando' })
+          setRecarga((n) => n + 1)
         }}
       />
     )
 
-  const { perfil, historial } = carga
+  const { perfil } = cargaPerfil
+  const perfilAlDia = cargaPerfil.recarga === recarga
+  // Solo se muestran datos de la página y la recarga actuales: nunca filas de otra página.
+  const vigente = cargaPagina && cargaPagina.pagina === pagina && cargaPagina.recarga === recarga ? cargaPagina : null
+  const lista: { tipo: 'cargando' } | { tipo: 'error' } | { tipo: 'listo'; datos: Pagina<PartidaResumen> } =
+    pagina === 0
+      ? perfilAlDia
+        ? { tipo: 'listo', datos: perfil.historial }
+        : { tipo: 'cargando' }
+      : (vigente ?? { tipo: 'cargando' })
+  const hayMarcadas = lista.tipo === 'listo' && lista.datos.items.some((p) => p.marcada)
+
   return (
     <div className="perfil">
       <header className="perfil__cabecera">
@@ -110,30 +138,45 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
         />
       </header>
 
-      {nuevas !== null && (
-        <p className="perfil__aviso" role="status">
-          {nuevas === 0 ? t('actualizar.sinNuevas') : t('actualizar.nuevas').replace('{cantidad}', String(nuevas))}
+      {/* Siempre montado: los lectores anuncian el cambio de texto, no una región que aparece. */}
+      <p className={nuevas !== null && perfilAlDia ? 'perfil__aviso' : 'solo-lector'} role="status">
+        {nuevas !== null && perfilAlDia ? textoNuevas(nuevas, t) : ''}
+      </p>
+
+      <h2 className="perfil__subtitulo">{t('perfil.historial')}</h2>
+      {lista.tipo === 'cargando' && <Cargando />}
+      {lista.tipo === 'error' && <ErrorEstado onReintentar={() => setReintentosLista((n) => n + 1)} />}
+      {lista.tipo === 'listo' &&
+        (lista.datos.items.length === 0 ? (
+          <Vacio texto={pagina === 0 ? t('perfil.sinPartidas') : t('perfil.paginaVacia')} />
+        ) : (
+          <ol className="historial">
+            {lista.datos.items.map((partida) => (
+              <FilaPartida key={partida.id} partida={partida} />
+            ))}
+          </ol>
+        ))}
+
+      {hayMarcadas && (
+        <p className="perfil__leyenda">
+          <span className="marca" aria-hidden="true">
+            !
+          </span>
+          {t('partida.marcadaExplicacion')}
         </p>
       )}
 
-      <h2 className="perfil__subtitulo">{t('perfil.historial')}</h2>
-      {historial.items.length === 0 ? (
-        <Vacio texto={pagina === 0 ? t('perfil.sinPartidas') : t('perfil.paginaVacia')} />
-      ) : (
-        <ol className="historial">
-          {historial.items.map((partida) => (
-            <FilaPartida key={partida.id} partida={partida} />
-          ))}
-        </ol>
-      )}
-
-      {(pagina > 0 || historial.hayMas) && (
+      {(pagina > 0 || (lista.tipo === 'listo' && lista.datos.hayMas)) && (
         <nav className="paginacion" aria-label={t('perfil.paginacion')}>
           <Boton variante="secundario" disabled={pagina === 0} onClick={() => irAPagina(pagina - 1)}>
             {t('perfil.anterior')}
           </Boton>
           <span className="paginacion__actual">{t('perfil.pagina').replace('{pagina}', String(pagina + 1))}</span>
-          <Boton variante="secundario" disabled={!historial.hayMas} onClick={() => irAPagina(pagina + 1)}>
+          <Boton
+            variante="secundario"
+            disabled={!(lista.tipo === 'listo' && lista.datos.hayMas)}
+            onClick={() => irAPagina(pagina + 1)}
+          >
             {t('perfil.siguiente')}
           </Boton>
         </nav>
@@ -141,6 +184,12 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
       <p className="perfil__origen">{t('perfil.origen')}</p>
     </div>
   )
+}
+
+function textoNuevas(cantidad: number, t: ReturnType<typeof useIdioma>['t']): string {
+  if (cantidad === 0) return t('actualizar.sinNuevas')
+  if (cantidad === 1) return t('actualizar.nuevaUna')
+  return t('actualizar.nuevas').replace('{cantidad}', String(cantidad))
 }
 
 function paginaDe(valor: string | null): number {

@@ -16,7 +16,12 @@ type Props = {
   ahora?: () => number
 }
 
-const TOPE_ESPERA_MS = 60 * 60 * 1000
+/**
+ * Tope de la espera mostrada. El instante del servidor se compara con el reloj local: si el reloj
+ * del usuario va atrasado, el tope acota cuánto de más queda deshabilitado; si va adelantado, el
+ * botón se habilita antes y el 429 del servidor (Retry-After) corrige la espera.
+ */
+const TOPE_ESPERA_MS = 10 * 60 * 1000
 
 /** Botón "Actualizar" con carga, cooldown (tiempo restante del servidor) y error reintentable. */
 export function BotonActualizar({ region, riotId, proximaActualizacion, onActualizado, ahora = Date.now }: Props) {
@@ -26,6 +31,13 @@ export function BotonActualizar({ region, riotId, proximaActualizacion, onActual
   const [momento, setMomento] = useState(ahora)
   const [estado, setEstado] = useState<'listo' | 'cargando' | 'error'>('listo')
   const pedido = useRef<AbortController | null>(null)
+
+  // Si el servidor manda otra fecha (Perfil recargado), se vuelve a medir el reloj en ese render.
+  const [proximaVista, setProximaVista] = useState(proximaActualizacion)
+  if (proximaVista !== proximaActualizacion) {
+    setProximaVista(proximaActualizacion)
+    setMomento(ahora())
+  }
 
   const disponibleEn = Math.max(instante(proximaActualizacion), esperaLocal)
   const restanteMs = Math.min(Math.max(disponibleEn - momento, 0), TOPE_ESPERA_MS)
@@ -67,8 +79,10 @@ export function BotonActualizar({ region, riotId, proximaActualizacion, onActual
       <Boton variante="secundario" cargando={estado === 'cargando'} disabled={enEspera} onClick={() => void actualizar()}>
         {estado === 'cargando' ? t('actualizar.cargando') : t('actualizar.boton')}
       </Boton>
-      <p className="actualizar__estado" aria-live="polite">
-        {enEspera && t('actualizar.espera').replace('{tiempo}', formatoEspera(restanteMs))}
+      {/* La cuenta regresiva no se anuncia cada segundo: solo el paso a espera y a disponible. */}
+      <p className="actualizar__estado">{enEspera && t('actualizar.espera').replace('{tiempo}', formatoEspera(restanteMs))}</p>
+      <p className="solo-lector" role="status">
+        {enEspera ? t('actualizar.enEspera') : ''}
       </p>
       {estado === 'error' && !enEspera && (
         <p className="actualizar__error" role="alert">
