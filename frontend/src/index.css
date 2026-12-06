@@ -160,6 +160,67 @@ p {
   color: var(--texto-suave);
 }
 
+/* Búsqueda */
+.busqueda {
+  width: 100%;
+  max-width: 40rem;
+  margin-top: var(--espacio-5);
+  text-align: left;
+}
+
+.busqueda__campos {
+  display: grid;
+  gap: var(--espacio-3);
+  align-items: start;
+}
+
+@media (min-width: 40rem) {
+  .busqueda__campos {
+    grid-template-columns: 1fr 12rem auto;
+  }
+
+  /* Alinea el botón con los campos (debajo de la etiqueta). */
+  .busqueda__boton {
+    margin-top: calc(var(--texto-sm) * 1.5 + var(--espacio-1));
+  }
+}
+
+.busqueda__estado {
+  margin-top: var(--espacio-3);
+  min-height: 1.5rem;
+}
+
+.busqueda__avisos {
+  margin-top: var(--espacio-2);
+}
+
+.busqueda__nota {
+  font-size: var(--texto-sm);
+  color: var(--texto-suave);
+}
+
+.busqueda__aviso {
+  font-size: var(--texto-sm);
+  color: var(--alerta);
+}
+
+/* Perfil */
+.perfil__nombre {
+  font-size: var(--texto-xl);
+  font-weight: 650;
+}
+
+.perfil__etiqueta {
+  margin-left: var(--espacio-1);
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.perfil__nota {
+  margin-top: var(--espacio-2);
+  color: var(--texto-suave);
+}
+
 .pagina-centrada {
   display: grid;
   justify-items: center;
