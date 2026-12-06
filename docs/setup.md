@@ -93,6 +93,10 @@ Todo en plan gratis: sin tarjeta y sin servicios pagos (ADR 0004).
 4. La API gratis se duerme tras 15 min sin tráfico: la primera petición después tarda en responder.
 5. Verificar: `https://genlol-api-dev.onrender.com/health` → `{"status":"UP"}` y lanzar el workflow **Smoke dev**.
 
+Cabeceras del static site (`render.yaml`, las revisa un test del frontend):
+- **CSP**: `connect-src` e `img-src` abren solo `https://ddragon.leagueoflegends.com`, para los nombres e imágenes de campeones. El navegador los pide directo a Data Dragon, el CDN público de Riot (KAN-35), con la versión más reciente de `versions.json`, y los guarda 24 h en `localStorage`. Si Data Dragon falla, se ve "Campeón {id}". Esto envía la IP del visitante a Riot, y la política de privacidad (KAN-26) lo menciona.
+- **Referrer-Policy: no-referrer**: las rutas llevan el Riot ID y no deben llegar a terceros.
+
 ## GitHub
 
 El repo es público (ADR 0004): así la protección de ramas y GitHub Actions son gratis.

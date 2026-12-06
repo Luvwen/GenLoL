@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
+// Data Dragon se corta: el E2E no depende de la red externa.
+test.beforeEach(async ({ page }) => {
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+})
+
 for (const ancho of [360, 768, 1440]) {
   test(`sin scroll horizontal a ${ancho}px`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: 800 })

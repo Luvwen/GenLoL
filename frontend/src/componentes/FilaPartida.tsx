@@ -4,6 +4,7 @@ import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { formatoDuracion, formatoFecha, formatoNota } from '../formato'
 import type { RiotId } from '../riotId'
+import { Campeon } from './Campeon'
 import { rutaPartida } from '../rutas'
 
 const ROLES = new Set(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'])
@@ -24,7 +25,7 @@ export function FilaPartida({ partida, jugador }: { partida: PartidaResumen; jug
         </div>
         <div className="fila-partida__jugador">
           <span>
-            {t('partida.campeon').replace('{id}', String(partida.campeonId))}
+            <Campeon id={partida.campeonId} />
             {partida.rol && ROLES.has(partida.rol) && <> · {t(`rol.${partida.rol}` as Clave)}</>}
           </span>
           <span className="fila-partida__kda">

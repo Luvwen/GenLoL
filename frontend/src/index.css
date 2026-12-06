@@ -620,6 +620,21 @@ p {
   font-weight: 400;
 }
 
+.campeon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  min-width: 0;
+}
+
+.campeon__imagen {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--superficie-alta);
+}
+
 .participantes__campeon {
   display: block;
   color: var(--texto-suave);

@@ -45,7 +45,27 @@ const partida = (cambios: Record<string, unknown> = {}) => ({
   ...cambios,
 })
 
+// PNG de 1×1 para las imágenes de campeones.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
+
+/** Data Dragon simulado (KAN-35); sin él, sus pedidos se cortan y queda "Campeón {id}". */
+async function simularDataDragon(page: Page, disponible = true) {
+  const pedidos: { url: string; referer?: string; cookie?: string }[] = []
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => {
+    const req = r.request()
+    pedidos.push({ url: req.url(), referer: req.headers()['referer'], cookie: req.headers()['cookie'] })
+    if (!disponible) return r.abort()
+    const url = req.url()
+    if (url.endsWith('/api/versions.json')) return r.fulfill({ json: ['26.23.1'] })
+    if (url.endsWith('/champion.json'))
+      return r.fulfill({ json: { data: { Ahri: { key: '101', id: 'Ahri', name: 'Ahri' }, Annie: { key: '102', id: 'Annie', name: 'Annie' } } } })
+    return r.fulfill({ body: PNG, contentType: 'image/png' })
+  })
+  return pedidos
+}
+
 async function simularApi(page: Page, detalle = partida()) {
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
   await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
   await page.route('**/partidas/LA2_1', (r) => r.fulfill({ json: detalle }))
   await page.route('**/perfiles/la2/**', (r) =>
@@ -128,3 +148,40 @@ for (const ancho of [360, 1440]) {
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   })
 }
+
+test('el historial y el detalle muestran nombre e imagen del campeón desde Data Dragon, sin Referer', async ({ page }) => {
+  await simularApi(page)
+  const pedidos = await simularDataDragon(page)
+  await page.goto('/perfil/la2/Jugador%20Uno-LAS')
+
+  const fila = page.getByRole('link').filter({ hasText: 'Puesto 1' })
+  await expect(fila.getByText('Ahri')).toBeVisible()
+  await fila.click()
+
+  const filaAhri = page.getByRole('row').filter({ hasText: 'Jugador Uno' })
+  await expect(filaAhri.getByText('Ahri')).toBeVisible()
+  await expect(filaAhri.locator('img')).toHaveAttribute('src', /\/cdn\/26\.23\.1\/img\/champion\/Ahri\.png$/)
+  await expect(page.getByRole('row').filter({ hasText: 'Jugador 2' }).getByText('Annie')).toBeVisible()
+  // Sin catálogo para el id 103: texto de respaldo.
+  await expect(page.getByText('Campeón 103')).toBeVisible()
+
+  expect(pedidos.length).toBeGreaterThan(0)
+  for (const pedido of pedidos) {
+    expect(pedido.referer).toBeUndefined()
+    expect(pedido.cookie).toBeUndefined()
+  }
+  // Con imágenes, el detalle sigue sin desbordar a 360px y pasa axe.
+  await page.setViewportSize({ width: 360, height: 900 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+})
+
+test('con Data Dragon caído se ve "Campeón {id}" y la pantalla funciona', async ({ page }) => {
+  await simularApi(page)
+  await simularDataDragon(page, false)
+  await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS')
+
+  await expect(page.getByText('Desglose de la Nota')).toBeVisible()
+  await expect(page.getByText('Campeón 101')).toBeVisible()
+  await expect(page.locator('img')).toHaveCount(0)
+})

@@ -4,6 +4,8 @@ import { expect, test, type Page } from '@playwright/test'
 test.skip(!!process.env.SMOKE_BASE_URL, 'solo contra el build local')
 
 async function simularApi(page: Page, estado: number, cuerpo: unknown) {
+  // Data Dragon se corta: el E2E no depende de la red externa (queda "Campeón {id}").
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
   await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
   await page.route('**/perfiles/**', (r) =>
     r.fulfill({ status: estado, contentType: 'application/problem+json', body: JSON.stringify(cuerpo) }),
