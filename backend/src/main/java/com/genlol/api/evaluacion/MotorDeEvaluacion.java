@@ -43,7 +43,7 @@ public final class MotorDeEvaluacion {
         // Orden fijo de entrada: las sumas en double no dependen del orden en que llegan.
         List<DatosPartida.Participante> todos = partida.participantes().stream()
                 .sorted(Comparator.comparingLong(DatosPartida.Participante::id)).toList();
-        Map<Long, Map<Metrica, Double>> valores = valores(partida);
+        Map<Long, Map<Metrica, Double>> valores = valores(todos, partida.duracionSegundos());
         List<DatosPartida.Participante> evaluados = todos.stream().filter(p -> !p.abandono()).toList();
 
         Map<Metrica, Double> promedios = new EnumMap<>(Metrica.class);
@@ -83,18 +83,16 @@ public final class MotorDeEvaluacion {
     }
 
     /** Valor crudo de cada Métrica por Participante. Ninguna división puede dar NaN ni infinito. */
-    static Map<Long, Map<Metrica, Double>> valores(DatosPartida partida) {
-        double minutos = Math.max(partida.duracionSegundos(), 1) / 60.0;
+    private static Map<Long, Map<Metrica, Double>> valores(List<DatosPartida.Participante> todos, int duracionSegundos) {
+        double minutos = Math.max(duracionSegundos, 1) / 60.0;
         Map<Short, Integer> killsPorEquipo = new HashMap<>();
         Map<Short, Long> danoPorEquipo = new HashMap<>();
-        List<DatosPartida.Participante> todos = partida.participantes().stream()
-                .sorted(Comparator.comparingLong(DatosPartida.Participante::id)).toList();
         for (DatosPartida.Participante p : todos) {
             killsPorEquipo.merge(p.equipo(), p.asesinatos(), Integer::sum);
             danoPorEquipo.merge(p.equipo(), (long) p.danoCampeones(), Long::sum);
         }
         Map<Long, Map<Metrica, Double>> valores = new HashMap<>();
-        for (DatosPartida.Participante p : partida.participantes()) {
+        for (DatosPartida.Participante p : todos) {
             Map<Metrica, Double> v = new EnumMap<>(Metrica.class);
             v.put(Metrica.KDA, (p.asesinatos() + p.asistencias()) / (double) Math.max(p.muertes(), 1));
             v.put(Metrica.PARTICIPACION_KILLS, dividir(p.asesinatos() + p.asistencias(), killsPorEquipo.get(p.equipo())));

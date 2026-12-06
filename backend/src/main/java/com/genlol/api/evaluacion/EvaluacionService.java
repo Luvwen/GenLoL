@@ -26,8 +26,10 @@ public class EvaluacionService {
 
     private final EvaluacionRepositorio repositorio;
     private final Clock reloj;
-    private volatile Optional<Formula> formula = Optional.empty();
-    private volatile Instant leidaEn = Instant.MIN;
+    private record Cache(Optional<Formula> formula, Instant leidaEn) {
+    }
+
+    private volatile Cache cache = new Cache(Optional.empty(), Instant.MIN);
 
     @Autowired
     EvaluacionService(EvaluacionRepositorio repositorio) {
@@ -56,12 +58,18 @@ public class EvaluacionService {
         return evaluaciones.size();
     }
 
+    /** Olvida la Fórmula cacheada; lo usa quien cambia la versión vigente en caliente (KAN-19). */
+    public void invalidarFormula() {
+        cache = new Cache(Optional.empty(), Instant.MIN);
+    }
+
     private Optional<Formula> formulaVigente() {
+        Cache actual = cache;
         Instant ahora = reloj.instant();
-        if (formula.isEmpty() || ahora.isAfter(leidaEn.plus(VIGENCIA_CACHE))) {
-            formula = repositorio.formulaVigente();
-            leidaEn = ahora;
+        if (actual.formula().isEmpty() || ahora.isAfter(actual.leidaEn().plus(VIGENCIA_CACHE))) {
+            actual = new Cache(repositorio.formulaVigente(), ahora);
+            cache = actual;
         }
-        return formula;
+        return actual.formula();
     }
 }
