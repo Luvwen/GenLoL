@@ -11,6 +11,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.riot.CuentaRiot;
 import com.genlol.api.riot.PartidaRiot;
 import com.genlol.api.riot.Plataforma;
@@ -49,6 +50,7 @@ public class ImportacionService {
 
     private final RiotClient riot;
     private final IngestaRepositorio repositorio;
+    private final EvaluacionService evaluacion;
     private final TransactionTemplate tx;
     private final IngestaProperties props;
     private final Semaphore cupos;
@@ -57,15 +59,16 @@ public class ImportacionService {
     private final ConcurrentHashMap<String, CompletableFuture<Resultado>> enCurso = new ConcurrentHashMap<>();
 
     @Autowired
-    public ImportacionService(RiotClient riot, IngestaRepositorio repositorio, TransactionTemplate tx,
-            IngestaProperties props) {
-        this(riot, repositorio, tx, props, Clock.systemUTC());
+    public ImportacionService(RiotClient riot, IngestaRepositorio repositorio, EvaluacionService evaluacion,
+            TransactionTemplate tx, IngestaProperties props) {
+        this(riot, repositorio, evaluacion, tx, props, Clock.systemUTC());
     }
 
-    ImportacionService(RiotClient riot, IngestaRepositorio repositorio, TransactionTemplate tx,
-            IngestaProperties props, Clock reloj) {
+    ImportacionService(RiotClient riot, IngestaRepositorio repositorio, EvaluacionService evaluacion,
+            TransactionTemplate tx, IngestaProperties props, Clock reloj) {
         this.riot = riot;
         this.repositorio = repositorio;
+        this.evaluacion = evaluacion;
         this.tx = tx;
         this.props = props;
         this.cupos = new Semaphore(props.importacionesSimultaneas(), true);
@@ -198,7 +201,13 @@ public class ImportacionService {
     private boolean guardar(PartidaImportada partida) {
         for (int intento = 1; ; intento++) {
             try {
-                return Boolean.TRUE.equals(tx.execute(s -> repositorio.guardarPartida(partida)));
+                // Se evalúa en la misma transacción: no quedan Partidas guardadas sin su Nota.
+                return Boolean.TRUE.equals(tx.execute(s -> repositorio.guardarPartida(partida)
+                        .map(id -> {
+                            evaluacion.evaluar(id);
+                            return true;
+                        })
+                        .orElse(false)));
             } catch (DataIntegrityViolationException e) {
                 // La base rechazó la Partida (p. ej. cantidad de Participantes): se descarta entera.
                 log.warn("Partida {} descartada: no cumple las reglas del modelo", partida.riotId());

@@ -130,6 +130,29 @@ todo ocurre dentro de la petición.
 - **Errores**: problem+json con mensajes genéricos para todo (también 405 y 500). 400 región o
   Riot ID inválidos, 404, 429, 502 si falla Riot, 503 si falla la base o está todo ocupado.
 
+## Evaluación (Nota y Puesto)
+
+`MotorDeEvaluacion` (KAN-16, KAN-17) es puro: la misma Partida con la misma versión de la Fórmula
+da siempre la misma Nota y el mismo Puesto. `EvaluacionService` lo corre dentro de la transacción
+que guarda cada Partida, así no quedan Partidas evaluables sin Evaluación. Volver a evaluar con la
+misma versión reemplaza Nota y Puesto (upsert). Solo se evalúan las Partidas que se guardan
+desde V6: las anteriores (en dev no había ninguna al aplicarla) y el cambio de versión de la
+Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
+
+- **Fórmula v1** (V6): pesos por Rol validados por el usuario; cada Rol suma 100. "Oro/CS" reparte
+  su peso 50/50 entre oro/min y CS/min. Un Participante sin Rol usa el promedio de los 5 Roles.
+- **Métricas**: KDA = (K + A) / máx(muertes, 1); participación en kills = (K + A) / kills del
+  equipo; % de daño = daño / daño del equipo; oro/min y CS/min; visión; objetivos = daño a
+  objetivos. Ninguna división da NaN (denominador 0 → 0).
+- **Normalización vs promedio acotado** (decisión 2026-12-06): cada Métrica se divide por el
+  promedio de los Participantes evaluados. El promedio vale 0,5, el doble o más vale 1 y 0 vale
+  0; si el promedio es 0, vale 0,5 para todos. Nota = 10 × Σ peso × puntaje, a 2 decimales.
+- **Sin Nota**: Remake y colas no evaluables no tienen Evaluación. Quien abandonó tiene
+  Evaluación sin Nota (solo Puesto) y no cuenta en el promedio; la Partida queda marcada
+  (`partida_estado`).
+- **Puesto**: por Nota descendente; empate → mayor % de daño, luego menor id de Participante.
+  Después los Abandonos: quien se fue antes queda más abajo (sin dato de salida, último).
+
 ## Cambios futuros
 
 - Todo cambio de esquema es una migración nueva `V<n>__<descripcion>.sql`; las aplicadas no se

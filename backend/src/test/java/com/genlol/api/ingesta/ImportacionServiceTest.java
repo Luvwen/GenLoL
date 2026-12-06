@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.riot.CuentaRiot;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotClient;
@@ -29,6 +30,7 @@ import com.genlol.api.riot.RiotId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
@@ -40,12 +42,13 @@ class ImportacionServiceTest {
     private final RiotClient riot = mock(RiotClient.class);
     private final IngestaRepositorio repositorio = mock(IngestaRepositorio.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
+    private final EvaluacionService evaluacion = mock(EvaluacionService.class);
     private ImportacionService servicio;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
     void preparar() {
-        servicio = new ImportacionService(riot, repositorio, tx,
+        servicio = new ImportacionService(riot, repositorio, evaluacion, tx,
                 new IngestaProperties(20, 2, Duration.ofSeconds(1), Duration.ofMinutes(5), Duration.ofMinutes(5),
                         Duration.ofMinutes(1), 10));
         when(riot.cuentaPorRiotId(any(), any())).thenReturn(new CuentaRiot("puuid-x", "Equis", "LAS"));
@@ -78,7 +81,7 @@ class ImportacionServiceTest {
     void unErrorTransitorioAlGuardarSeReintentaUnaVez() {
         when(repositorio.guardarPartida(any()))
                 .thenThrow(new CannotAcquireLockException("deadlock"))
-                .thenReturn(true);
+                .thenReturn(Optional.of(1L));
 
         var resultado = servicio.importarPrimeraVez(id(), Plataforma.LA2);
 
@@ -97,8 +100,31 @@ class ImportacionServiceTest {
     }
 
     @Test
+    void unErrorTransitorioAlEvaluarReintentaGuardarYEvaluar() {
+        when(repositorio.guardarPartida(any())).thenReturn(Optional.of(1L));
+        when(evaluacion.evaluar(1L)).thenThrow(new CannotAcquireLockException("deadlock")).thenReturn(10);
+
+        var resultado = servicio.importarPrimeraVez(id(), Plataforma.LA2);
+
+        assertThat(resultado.partidasNuevas()).isEqualTo(1);
+        verify(repositorio, times(2)).guardarPartida(any());
+        verify(evaluacion, times(2)).evaluar(1L);
+    }
+
+    @Test
+    void siLaEvaluacionViolaUnaReglaDeLaBaseLaPartidaSeDescarta() {
+        when(repositorio.guardarPartida(any())).thenReturn(Optional.of(1L));
+        when(evaluacion.evaluar(1L)).thenThrow(new DataIntegrityViolationException("evaluacion_puesto"));
+
+        var resultado = servicio.importarPrimeraVez(id(), Plataforma.LA2);
+
+        // En una transacción real, el rollback deshace también la Partida guardada.
+        assertThat(resultado.partidasNuevas()).isZero();
+    }
+
+    @Test
     void guardaElRiotIdCanonicoDeRiot() {
-        when(repositorio.guardarPartida(any())).thenReturn(true);
+        when(repositorio.guardarPartida(any())).thenReturn(Optional.of(1L));
 
         servicio.importarPrimeraVez(RiotId.parsear("equis#las"), Plataforma.LA2);
 
