@@ -37,7 +37,7 @@ type CargaPerfil =
   | { tipo: 'error' }
 
 /** Páginas 1+ del historial. Cada resultado sabe de qué página y de qué recarga es. */
-type CargaPagina = { pagina: number; recarga: number } & (
+type CargaPagina = { pagina: number; recarga: number; reintento: number } & (
   | { tipo: 'listo'; datos: Pagina<PartidaResumen> }
   | { tipo: 'error' }
 )
@@ -65,18 +65,21 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
     return () => controller.abort()
   }, [region, riotId, recarga])
 
-  // La primera página llega con el Perfil; las demás se piden aparte (nunca importan).
+  // La primera página llega con el Perfil; las demás se piden aparte (nunca importan), cuando el
+  // Perfil ya existe: si el GET lo está importando, /partidas todavía daría 404.
+  const perfilListo = cargaPerfil.tipo === 'listo'
   useEffect(() => {
-    if (pagina === 0) return
+    if (pagina === 0 || !perfilListo) return
     const controller = new AbortController()
+    const id = { pagina, recarga, reintento: reintentosLista }
     obtenerHistorial(region, riotId, pagina, controller.signal).then(
-      (datos) => setCargaPagina({ tipo: 'listo', pagina, recarga, datos }),
+      (datos) => setCargaPagina({ tipo: 'listo', ...id, datos }),
       () => {
-        if (!controller.signal.aborted) setCargaPagina({ tipo: 'error', pagina, recarga })
+        if (!controller.signal.aborted) setCargaPagina({ tipo: 'error', ...id })
       },
     )
     return () => controller.abort()
-  }, [region, riotId, pagina, recarga, reintentosLista])
+  }, [region, riotId, pagina, recarga, reintentosLista, perfilListo])
 
   const irAPagina = useCallback(
     (nueva: number) => {
@@ -111,7 +114,13 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
   const { perfil } = cargaPerfil
   const perfilAlDia = cargaPerfil.recarga === recarga
   // Solo se muestran datos de la página y la recarga actuales: nunca filas de otra página.
-  const vigente = cargaPagina && cargaPagina.pagina === pagina && cargaPagina.recarga === recarga ? cargaPagina : null
+  const vigente =
+    cargaPagina &&
+    cargaPagina.pagina === pagina &&
+    cargaPagina.recarga === recarga &&
+    cargaPagina.reintento === reintentosLista
+      ? cargaPagina
+      : null
   const lista: { tipo: 'cargando' } | { tipo: 'error' } | { tipo: 'listo'; datos: Pagina<PartidaResumen> } =
     pagina === 0
       ? perfilAlDia
