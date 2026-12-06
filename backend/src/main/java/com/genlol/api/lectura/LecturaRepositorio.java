@@ -1,7 +1,5 @@
 package com.genlol.api.lectura;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -12,9 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import com.genlol.api.estilo.RasgoClasificado;
-import com.genlol.api.estilo.RasgosDeEstilo;
-import com.genlol.api.estilo.RasgosService;
 import com.genlol.api.evaluacion.VersionDeLectura;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -39,11 +34,18 @@ class LecturaRepositorio {
              AND EXISTS (SELECT 1 FROM participante a WHERE a.partida_id = p.id AND a.abandono))""";
 
     private final JdbcClient jdbc;
-    private final RasgosService rasgos;
 
-    LecturaRepositorio(JdbcClient jdbc, RasgosService rasgos) {
+    LecturaRepositorio(JdbcClient jdbc) {
         this.jdbc = jdbc;
-        this.rasgos = rasgos;
+    }
+
+    /**
+     * Una Partida leída, con los ids internos que hacen falta para completarla afuera (rasgos de
+     * estilo). Los ids nunca salen en la respuesta.
+     *
+     * @param participantes ids internos de Participante, en el mismo orden que {@code partida.participantes()}
+     */
+    record PartidaLeida(long id, Respuestas.Partida partida, List<Long> participantes) {
     }
 
     /** Perfil ya importado, por región y Riot ID sin distinguir mayúsculas. */
@@ -87,7 +89,8 @@ class LecturaRepositorio {
                 paginado.pagina(), paginado.tamano(), hayMas);
     }
 
-    Optional<Respuestas.Partida> partida(String riotId) {
+    /** Detalle sin rasgos de estilo ({@code rasgos} queda null): los completa {@link DetallePartidaService}. */
+    Optional<PartidaLeida> partida(String riotId) {
         record Cabecera(long id, Respuestas.Cola cola, Instant inicio, int duracion, String versionJuego,
                 boolean remake, boolean marcada, String versionFormula) {
         }
@@ -105,11 +108,15 @@ class LecturaRepositorio {
                         rs.getInt("duracion_segundos"), rs.getString("version_juego"), rs.getBoolean("es_remake"),
                         rs.getBoolean("marcada"), rs.getString("version_formula")))
                 .optional();
-        return cabecera.map(c -> new Respuestas.Partida(riotId, c.cola(), c.inicio(), c.duracion(), c.versionJuego(),
-                c.remake(), c.marcada(), c.versionFormula(), participantes(c.id())));
+        return cabecera.map(c -> {
+            List<Long> ids = new ArrayList<>();
+            List<Respuestas.Participante> participantes = participantes(c.id(), ids);
+            return new PartidaLeida(c.id(), new Respuestas.Partida(riotId, c.cola(), c.inicio(), c.duracion(),
+                    c.versionJuego(), c.remake(), c.marcada(), c.versionFormula(), participantes), List.copyOf(ids));
+        });
     }
 
-    private List<Respuestas.Participante> participantes(long partidaId) {
+    private List<Respuestas.Participante> participantes(long partidaId, List<Long> ids) {
         Map<Long, List<Respuestas.MetricaDesglose>> desglose = new LinkedHashMap<>();
         jdbc.sql("""
                         SELECT d.participante_id, d.metrica_codigo, d.valor, d.referencia
@@ -126,7 +133,6 @@ class LecturaRepositorio {
                     return null;
                 })
                 .list();
-        Map<Long, RasgosDeEstilo> estilo = rasgos.dePartida(partidaId);
         return jdbc.sql("""
                         SELECT x.id, f.nombre_juego, f.etiqueta, x.equipo, x.rol, x.campeon_id, x.gano, x.abandono,
                                x.asesinatos, x.muertes, x.asistencias, x.cs, x.oro, x.dano_campeones, x.puntaje_vision,
@@ -140,31 +146,17 @@ class LecturaRepositorio {
                          WHERE x.partida_id = :partida
                          ORDER BY e.puesto NULLS LAST, x.equipo, x.id""")
                 .param("partida", partidaId)
-                .query((rs, n) -> new Respuestas.Participante(rs.getString("nombre_juego"), rs.getString("etiqueta"),
+                .query((rs, n) -> {
+                    ids.add(rs.getLong("id"));
+                    return new Respuestas.Participante(rs.getString("nombre_juego"), rs.getString("etiqueta"),
                         rs.getInt("equipo"), rs.getString("rol"), rs.getInt("campeon_id"), rs.getBoolean("gano"),
                         rs.getBoolean("abandono"), rs.getInt("asesinatos"), rs.getInt("muertes"),
                         rs.getInt("asistencias"), rs.getInt("cs"), rs.getInt("oro"), rs.getInt("dano_campeones"),
                         rs.getInt("puntaje_vision"), rs.getInt("dano_objetivos"), rs.getBigDecimal("nota"),
                         (Integer) rs.getObject("puesto"), estado(rs),
-                        List.copyOf(desglose.getOrDefault(rs.getLong("id"), List.of())),
-                        rasgos(estilo.getOrDefault(rs.getLong("id"), RasgosDeEstilo.NINGUNO))))
+                        List.copyOf(desglose.getOrDefault(rs.getLong("id"), List.of())), null);
+                })
                 .list();
-    }
-
-    /** Al contrato: valores con 3 decimales y diferencia con 1 (lo que se muestra). */
-    private static Respuestas.Rasgos rasgos(RasgosDeEstilo r) {
-        return new Respuestas.Rasgos(r.estado().name(), rasgos(r.fortalezas()), rasgos(r.puntosDebiles()));
-    }
-
-    private static List<Respuestas.Rasgo> rasgos(List<RasgoClasificado> lista) {
-        return lista.stream()
-                .map(r -> new Respuestas.Rasgo(r.rasgo().name(), redondeo(r.valor(), 3), redondeo(r.media(), 3),
-                        redondeo(r.diferenciaPorcentual(), 1), r.muestra()))
-                .toList();
-    }
-
-    private static BigDecimal redondeo(double valor, int decimales) {
-        return BigDecimal.valueOf(valor).setScale(decimales, RoundingMode.HALF_UP);
     }
 
     private static PerfilGuardado perfil(ResultSet rs, int n) throws SQLException {

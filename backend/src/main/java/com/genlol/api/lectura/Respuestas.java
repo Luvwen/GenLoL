@@ -36,6 +36,12 @@ final class Respuestas {
             boolean abandono, int asesinatos, int muertes, int asistencias, int cs, int oro, int danoCampeones,
             int puntajeVision, int danoObjetivos, BigDecimal nota, Integer puesto, EstadoNota estado,
             List<MetricaDesglose> desglose, Rasgos rasgos) {
+
+        Participante conRasgos(Rasgos otros) {
+            return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
+                    asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
+                    otros);
+        }
     }
 
     /**
@@ -58,5 +64,9 @@ final class Respuestas {
     /** Detalle de una Partida: todos los Participantes, con Nota, Puesto y Desglose de la versión de lectura. */
     record Partida(String id, Cola cola, Instant inicio, int duracionSegundos, String versionJuego, boolean remake,
             boolean marcada, String versionFormula, List<Participante> participantes) {
+
+        Partida conParticipantes(List<Participante> otros) {
+            return new Partida(id, cola, inicio, duracionSegundos, versionJuego, remake, marcada, versionFormula, otros);
+        }
     }
 }

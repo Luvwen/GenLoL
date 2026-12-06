@@ -312,5 +312,9 @@ class LecturaIT {
         assertThat(contrato.get("paths").has("/perfiles/{region}/{riotId}/partidas")).isTrue();
         assertThat(contrato.get("paths").has("/partidas/{id}")).isTrue();
         assertThat(contrato.get("paths").get("/partidas/{id}").get("get").get("responses").has("404")).isTrue();
+        JsonNode esquemas = contrato.get("components").get("schemas");
+        assertThat(esquemas.get("Participante").get("properties").has("rasgos")).isTrue();
+        assertThat(esquemas.get("Rasgos").get("properties").has("estado")).isTrue();
+        assertThat(esquemas.get("Rasgo").get("properties").has("diferenciaPorcentual")).isTrue();
     }
 }

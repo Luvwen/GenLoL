@@ -74,7 +74,7 @@ public class RasgosService {
 
     /**
      * Punto único de decisión sobre quién se clasifica. Cuando exista la vía de baja (KAN-26), los
-     * Perfiles dados de baja se excluyen acá ({@code perfilId}) y se ven igual que "sin datos".
+     * Perfiles dados de baja se excluyen acá y se ven igual que "sin datos".
      */
     private static boolean clasificable(MediasRepositorio.Participante p) {
         return p.clasificable() && p.rol() != null && !p.valores().isEmpty();

@@ -61,7 +61,7 @@ class MediasRepositorio {
     }
 
     /** Lo que hace falta para clasificar a un Participante. */
-    record Participante(long perfilId, int campeonId, String rol, boolean clasificable, Map<Rasgo, Double> valores) {
+    record Participante(int campeonId, String rol, boolean clasificable, Map<Rasgo, Double> valores) {
     }
 
     /** Personaje y Rol: la clave de las medias. */
@@ -70,7 +70,7 @@ class MediasRepositorio {
 
     /** Valores de estilo y si cuenta para clasificar; une partida, cola y Participante. */
     private static final String PARTICIPANTES = """
-            SELECT x.id, x.perfil_id, x.campeon_id, x.rol,
+            SELECT x.id, x.campeon_id, x.rol,
                    (c.evaluable AND NOT p.es_remake AND NOT x.abandono) AS clasificable, %s
               FROM participante x
               JOIN partida p ON p.id = x.partida_id
@@ -105,7 +105,7 @@ class MediasRepositorio {
                 valores.put(r, v);
             }
         }
-        return new Participante(rs.getLong("perfil_id"), rs.getInt("campeon_id"), rs.getString("rol"),
+        return new Participante(rs.getInt("campeon_id"), rs.getString("rol"),
                 rs.getBoolean("clasificable"), valores);
     }
 
@@ -119,8 +119,8 @@ class MediasRepositorio {
     }
 
     /**
-     * Las medias de todos los pares personaje y Rol de una Partida en una sola consulta (como mucho
-     * 10 pares × 7 rasgos), en vez de una por Participante.
+     * Las medias de los pares personaje y Rol de los Participantes clasificables de una Partida, en
+     * una sola consulta (como mucho 10 pares × 7 rasgos) en vez de una por Participante.
      */
     Map<Clave, Map<Rasgo, Clasificador.Media>> mediasDePartida(long partidaId) {
         Map<Clave, Map<Rasgo, Clasificador.Media>> medias = new HashMap<>();
@@ -128,8 +128,12 @@ class MediasRepositorio {
                         SELECT m.campeon_id, m.rol_codigo, m.rasgo_codigo, m.suma, m.cantidad
                           FROM rasgo_media m
                          WHERE (m.campeon_id, m.rol_codigo) IN (
-                               SELECT x.campeon_id, x.rol FROM participante x
-                                WHERE x.partida_id = :partida AND x.rol IS NOT NULL)""")
+                               SELECT x.campeon_id, x.rol
+                                 FROM participante x
+                                 JOIN partida p ON p.id = x.partida_id
+                                 JOIN cola c ON c.id = p.cola_id
+                                WHERE x.partida_id = :partida AND x.rol IS NOT NULL
+                                  AND c.evaluable AND NOT p.es_remake AND NOT x.abandono)""")
                 .param("partida", partidaId)
                 .query((rs, n) -> medias
                         .computeIfAbsent(new Clave(rs.getInt("campeon_id"), rs.getString("rol_codigo")),
