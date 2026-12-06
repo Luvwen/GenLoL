@@ -1,0 +1,178 @@
+package com.genlol.api.riot;
+
+import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
+import java.util.regex.Pattern;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.util.DefaultUriBuilderFactory;
+
+/**
+ * Cliente de la Riot API. Cada llamada pasa por el límite de tasa del cluster, reintenta 429
+ * (respetando Retry-After) y 5xx/errores de red con backoff, y traduce el resto a
+ * {@link RiotException}. La clave va solo en la cabecera y nunca se loguea.
+ */
+public class RiotClient {
+
+    private static final Logger log = LoggerFactory.getLogger(RiotClient.class);
+
+    static final String CUENTA_POR_RIOT_ID = "/riot/account/v1/accounts/by-riot-id/{nombre}/{etiqueta}";
+    static final String IDS_DE_PARTIDAS = "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}";
+    static final String PARTIDA = "/lol/match/v5/matches/{id}";
+
+    private static final Pattern PUUID = Pattern.compile("^[A-Za-z0-9_-]{1,78}$");
+    private static final Pattern ID_PARTIDA = Pattern.compile("^[A-Z0-9]{2,5}_[0-9]{1,20}$");
+    private static final ParameterizedTypeReference<List<String>> LISTA_DE_IDS = new ParameterizedTypeReference<>() {
+    };
+
+    private final RiotClienteProperties props;
+    private final RestClient http;
+    private final LimitadorDeTasa limitador;
+    private final PoliticaDeReintentos reintentos;
+    private final Circuito circuito;
+    private final Dormidor dormidor;
+    private final Clock reloj;
+
+    public RiotClient(String apiKey, RiotClienteProperties props, Clock reloj, Dormidor dormidor) {
+        this(apiKey, props, reloj, dormidor, () -> ThreadLocalRandom.current().nextDouble());
+    }
+
+    /** Con el azar del jitter inyectable (tests). */
+    RiotClient(String apiKey, RiotClienteProperties props, Clock reloj, Dormidor dormidor, DoubleSupplier azar) {
+        this.props = props;
+        this.reloj = reloj;
+        this.dormidor = dormidor;
+        this.limitador = new LimitadorDeTasa(props.limites(), props.esperaMaxima(), reloj, dormidor);
+        this.reintentos = new PoliticaDeReintentos(props.backoffInicial(), props.backoffMaximo(),
+                props.esperaMaxima(), azar);
+        this.circuito = new Circuito(props.fallasParaAbrirCircuito(), props.circuitoAbierto(), reloj);
+
+        var fabrica = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(props.timeoutConexion()).build());
+        fabrica.setReadTimeout(props.timeoutLectura());
+        // Codifica también los caracteres reservados de las variables ('/', '?', '#'...).
+        var uris = new DefaultUriBuilderFactory();
+        uris.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
+        this.http = RestClient.builder()
+                .requestFactory(fabrica)
+                .uriBuilderFactory(uris)
+                .defaultHeader("X-Riot-Token", apiKey)
+                .defaultHeader("Accept", MediaType.APPLICATION_JSON_VALUE)
+                .build();
+    }
+
+    /** Account-v1: Riot ID → cuenta (con PUUID). */
+    public CuentaRiot cuentaPorRiotId(RiotId riotId, Plataforma plataforma) {
+        return get(plataforma.clusterCuentas(), CUENTA_POR_RIOT_ID,
+                Map.of("nombre", riotId.nombre(), "etiqueta", riotId.etiqueta()), CuentaRiot.class);
+    }
+
+    /** Match-v5: ids de las Partidas de un PUUID, de la más nueva a la más vieja. */
+    public List<String> idsDePartidas(String puuid, Plataforma plataforma, int inicio, int cantidad) {
+        validar(PUUID, puuid, "PUUID");
+        if (inicio < 0 || cantidad < 1 || cantidad > 100) {
+            throw new IllegalArgumentException("inicio >= 0 y cantidad entre 1 y 100");
+        }
+        return get(plataforma.clusterPartidas(), IDS_DE_PARTIDAS,
+                Map.of("puuid", puuid, "inicio", inicio, "cantidad", cantidad), LISTA_DE_IDS);
+    }
+
+    /** Match-v5: detalle de una Partida. */
+    public PartidaRiot partida(String idPartida, Plataforma plataforma) {
+        validar(ID_PARTIDA, idPartida, "id de Partida");
+        return get(plataforma.clusterPartidas(), PARTIDA, Map.of("id", idPartida), PartidaRiot.class);
+    }
+
+    private <T> T get(Cluster cluster, String plantilla, Map<String, ?> variables, Class<T> tipo) {
+        return ejecutar(cluster, plantilla, variables, ParameterizedTypeReference.forType(tipo));
+    }
+
+    private <T> T get(Cluster cluster, String plantilla, Map<String, ?> variables, ParameterizedTypeReference<T> tipo) {
+        return ejecutar(cluster, plantilla, variables, tipo);
+    }
+
+    private <T> T ejecutar(Cluster cluster, String plantilla, Map<String, ?> variables, ParameterizedTypeReference<T> tipo) {
+        circuito.verificar();
+        String url = props.urlBase().replace("{host}", cluster.host()) + plantilla;
+
+        for (int intento = 0; ; intento++) {
+            limitador.adquirir(cluster.host());
+            Respuesta<T> respuesta;
+            try {
+                // exchange(fn) cierra la respuesta al terminar, también en los errores.
+                respuesta = http.get().uri(url, variables).exchange((pedido, r) -> {
+                    HttpStatusCode estado = r.getStatusCode();
+                    T cuerpo = estado.is2xxSuccessful() ? r.bodyTo(tipo) : null;
+                    return new Respuesta<>(estado.value(), r.getHeaders().getFirst("Retry-After"), cuerpo);
+                });
+            } catch (ResourceAccessException e) {
+                // Timeout o conexión fallida: se trata como 5xx (reintentable).
+                respuesta = new Respuesta<>(-1, null, null);
+            } catch (RestClientException e) {
+                // Cuerpo que no se pudo leer: error genérico, sin reflejar lo que mandó Riot.
+                circuito.falla();
+                throw new RiotException.NoDisponible("respuesta inválida de Riot", null);
+            }
+
+            int estado = respuesta.estado();
+            if (estado >= 200 && estado < 300) {
+                circuito.exito();
+                return respuesta.cuerpo();
+            }
+            if (estado == 404) {
+                circuito.exito();
+                throw new RiotException.NoEncontrado();
+            }
+            if (estado == 401 || estado == 403) {
+                circuito.abrir();
+                throw new RiotException.ClaveInvalida(estado);
+            }
+            boolean reintentable = estado == 429 || estado >= 500 || estado == -1;
+            if (!reintentable) {
+                circuito.exito();      // Riot respondió: no es una caída
+                throw new RiotException.SolicitudRechazada(estado);
+            }
+            if (intento >= props.maxReintentos()) {
+                circuito.falla();
+                throw new RiotException.NoDisponible(estado == -1 ? "error de red" : "HTTP " + estado, null);
+            }
+            Duration espera;
+            if (estado == 429) {
+                // El 429 frena a todo el cluster, no solo a este hilo.
+                espera = reintentos.espera429(respuesta.retryAfter(), intento);
+                if (espera.compareTo(props.esperaMaxima()) > 0) {
+                    circuito.falla();
+                    throw new RiotException.NoDisponible("Riot pidió esperar más de lo permitido", null);
+                }
+                limitador.bloquear(cluster.host(), reloj.instant().plus(espera));
+            } else {
+                espera = reintentos.backoff(intento);
+                dormidor.dormir(espera);
+            }
+            log.warn("Riot respondió {} en {} {}; reintento {} de {} en {} ms", estado == -1 ? "error de red" : estado,
+                    cluster.host(), plantilla, intento + 1, props.maxReintentos(), espera.toMillis());
+        }
+    }
+
+    private static void validar(Pattern patron, String valor, String nombre) {
+        if (valor == null || !patron.matcher(valor).matches()) {
+            throw new IllegalArgumentException(nombre + " inválido");
+        }
+    }
+
+    private record Respuesta<T>(int estado, String retryAfter, T cuerpo) {
+    }
+}

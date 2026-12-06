@@ -46,5 +46,21 @@ management:
 genlol:
   riot:
     api-key: ${RIOT_API_KEY:}
+    cliente:
+      url-base: https://{host}.api.riotgames.com
+      timeout-conexion: 3s
+      timeout-lectura: 10s
+      max-reintentos: 3
+      backoff-inicial: 500ms
+      backoff-maximo: 8s
+      espera-maxima: 130s
+      # Límites de la development key, por cluster. Con la production key se suben.
+      limites:
+        - solicitudes: 20
+          ventana: 1s
+        - solicitudes: 100
+          ventana: 120s
+      fallas-para-abrir-circuito: 5
+      circuito-abierto: 30s
   cors:
     allowed-origins: ${FRONTEND_ORIGINS:}

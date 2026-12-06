@@ -47,6 +47,16 @@ SMOKE_BASE_URL=https://genlol-web-dev.onrender.com npm run e2e   # smoke contra 
 
 Sin Docker, los tests de integración se saltean en local; en la CI siempre corren.
 
+Prueba manual contra la Riot API real (consume cuota de la clave; no corre en la CI):
+
+```bash
+set -a && . ./.env && set +a
+cd backend && RIOT_SMOKE=true ./mvnw test-compile failsafe:integration-test -Dit.test=RiotClientRealIT
+```
+
+El cliente de Riot (`com.genlol.api.riot`) respeta los límites de la development key (20/s y
+100 cada 2 min, por cluster). Con la production key se ajustan en `genlol.riot.cliente.limites`.
+
 ## Neon (una vez)
 
 Plan gratis (Free). Por ahora solo hay entorno dev; prod se crea cuando la web esté completa y lista para monetizar.
