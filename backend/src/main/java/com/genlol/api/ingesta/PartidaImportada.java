@@ -34,6 +34,7 @@ record PartidaImportada(
             int danoObjetivos,
             short torres,
             short dragones,
-            short barones) {
+            short barones,
+            EstiloDeJuego estilo) {
     }
 }

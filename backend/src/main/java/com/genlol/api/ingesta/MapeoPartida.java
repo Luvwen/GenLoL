@@ -80,7 +80,8 @@ final class MapeoPartida {
                     noNegativo(p.damageDealtToObjectives()),
                     corto(p.turretKills()),
                     corto(p.dragonKills()),
-                    corto(p.baronKills())));
+                    corto(p.baronKills()),
+                    EstiloDeJuego.de(p, remake)));
         }
         if (jugadores.isEmpty()) {
             return Optional.empty();
