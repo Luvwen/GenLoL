@@ -52,6 +52,8 @@ Prueba manual contra la Riot API real (consume cuota de la clave; no corre en la
 ```bash
 set -a && . ./.env && set +a
 cd backend && RIOT_SMOKE=true ./mvnw test-compile failsafe:integration-test -Dit.test=RiotClientRealIT
+# Importación inicial real (guarda en un Postgres local de Testcontainers, no en Neon):
+cd backend && RIOT_SMOKE=true ./mvnw test-compile failsafe:integration-test -Dit.test=ImportacionRealIT
 ```
 
 El cliente de Riot (`com.genlol.api.riot`) respeta los límites de la development key (20/s y

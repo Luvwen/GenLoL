@@ -62,5 +62,10 @@ genlol:
           ventana: 120s
       fallas-para-abrir-circuito: 5
       circuito-abierto: 30s
+  ingesta:
+    partidas-iniciales: 20
+    importaciones-simultaneas: 2
+    espera-por-turno: 5s
+    ttl-no-encontrado: 5m
   cors:
     allowed-origins: ${FRONTEND_ORIGINS:}
