@@ -13,6 +13,12 @@ export type Metrica =
 /** Valor del jugador y referencia (promedio de los demás evaluados de la Partida). */
 export type MetricaDesglose = { metrica: string; valor: number; referencia: number }
 
+/** Un rasgo de estilo frente a la media del personaje y Rol; la diferencia ya viene orientada (positiva = mejor). */
+export type Rasgo = { rasgo: string; valor: number; media: number; diferenciaPorcentual: number; muestra: number }
+
+/** CLASIFICADO: hubo con qué comparar (las listas pueden venir vacías). SIN_DATOS: no hay con qué comparar. */
+export type Rasgos = { estado: 'CLASIFICADO' | 'SIN_DATOS'; fortalezas: Rasgo[]; puntosDebiles: Rasgo[] }
+
 export type Participante = {
   nombre: string
   etiqueta: string
@@ -33,6 +39,8 @@ export type Participante = {
   puesto: number | null
   estado: EstadoNota
   desglose: MetricaDesglose[]
+  /** Desde KAN-31; una API anterior no lo manda. */
+  rasgos?: Rasgos
 }
 
 export type Partida = {
