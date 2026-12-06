@@ -8,11 +8,11 @@ import { RasgosEstilo } from '../componentes/RasgosEstilo'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { esRegion, type CodigoRegion } from '../regiones'
+import { ROLES } from '../roles'
 import { riotIdDeRuta, type RiotId } from '../riotId'
 import { rutaPerfil } from '../rutas'
 import { NoEncontrada } from './NoEncontrada'
 
-const ROLES = new Set(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'])
 /** Tope para mostrar la espera: un Retry-After enorme no aporta. */
 const ESPERA_MAXIMA_S = 3600
 

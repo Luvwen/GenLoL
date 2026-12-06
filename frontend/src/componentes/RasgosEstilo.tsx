@@ -9,8 +9,9 @@ const RASGOS = ['CS_10', 'PRESION_TEMPRANA', 'VISION_COLOCADA', 'VISION_NEGADA',
 /**
  * Fortalezas y Puntos débiles de estilo frente a la media del personaje y Rol (KAN-33). Son
  * descriptivos: no influyen en la Nota. El lado se indica con texto e icono, no solo con color.
+ *
+ * @param nivel nivel de los encabezados de cada lado: uno debajo del título de la sección que lo contiene
  */
-/** `nivel`: nivel de los encabezados de cada lado, uno debajo del título de la sección que lo contiene. */
 export function RasgosEstilo({ rasgos, nivel = 4 }: { rasgos: Rasgos; nivel?: 3 | 4 }) {
   const { t } = useIdioma()
   const vacias = rasgos.fortalezas.length === 0 && rasgos.puntosDebiles.length === 0

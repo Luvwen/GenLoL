@@ -6,9 +6,8 @@ import { formatoDuracion, formatoFecha, formatoNota } from '../formato'
 import type { RiotId } from '../riotId'
 import { Campeon } from './Campeon'
 import type { CodigoRegion } from '../regiones'
+import { ROLES } from '../roles'
 import { rutaPartida, rutaPersonaje } from '../rutas'
-
-const ROLES = new Set(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'])
 
 /** Fila del historial: solo Nota y Puesto, nunca el Desglose (eso está en el detalle). */
 export function FilaPartida({
