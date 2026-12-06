@@ -35,7 +35,7 @@ erDiagram
 | `formula_version` | Versiones de la Fórmula; a lo sumo una vigente | `codigo` |
 | `formula_peso` | Peso de cada Métrica por Rol en una versión | `(versión, rol, métrica)` |
 | `evaluacion` | Nota y Puesto de un Participante con una versión | `(participante, versión)` |
-| `desglose` | Valor del jugador vs. referencia, por Métrica, con Fortaleza / Punto débil | `(participante, versión, métrica)` |
+| `desglose` | Valor del jugador vs. referencia (promedio de los otros evaluados), por Métrica de la Nota | `(participante, versión, métrica)` |
 
 ## Decisiones
 
@@ -150,6 +150,12 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
 - **Sin Nota**: Remake y colas no evaluables no tienen Evaluación. Quien abandonó tiene
   Evaluación sin Nota (solo Puesto) y no cuenta en el promedio; la Partida queda marcada
   (`partida_estado`).
+- **Desglose** (KAN-18): por cada Participante con Nota y cada Métrica de la Fórmula, el valor del
+  jugador y la referencia, que es el promedio de los otros evaluados de la Partida (0 si no hay
+  otros). Se guarda con la Evaluación, en la misma transacción; quien abandonó no tiene Desglose.
+  Los valores se acotan a lo que entra en `numeric(12,4)`. La columna `clasificacion` (V1) queda
+  sin uso: las Fortalezas y Puntos débiles pasaron a ser rasgos de estilo de juego, comparados
+  con la media del personaje y Rol y desligados de la Nota (épica de rasgos, 2026-12-06).
 - **Puesto**: por Nota descendente; empate → mayor % de daño, luego menor id de Participante.
   Después los Abandonos: quien se fue antes queda más abajo (sin dato de salida, último).
 

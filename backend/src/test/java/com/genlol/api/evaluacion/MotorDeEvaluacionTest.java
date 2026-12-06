@@ -248,6 +248,79 @@ class MotorDeEvaluacionTest {
                 p.asistencias(), p.cs(), p.oro(), dano, p.puntajeVision(), p.danoObjetivos());
     }
 
+    // --- Desglose (KAN-18) ----------------------------------------------------
+
+    private static MotorDeEvaluacion.Desglose desglose(Map<Long, MotorDeEvaluacion.Evaluacion> notas, long id, Metrica m) {
+        return notas.get(id).desglose().get(m);
+    }
+
+    @Test
+    void elDesgloseTieneLasSieteMetricasConValorYReferenciaDeLosOtros() {
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> escalado(p, 2)))), V1));
+
+        assertThat(notas.get(1L).desglose()).containsOnlyKeys(Metrica.values());
+        // KDA: (6 + 12) / 3 = 6 contra (3 + 6) / 3 = 3 de los otros 9.
+        assertThat(desglose(notas, 1L, Metrica.KDA).valor()).isEqualByComparingTo("6.0000");
+        assertThat(desglose(notas, 1L, Metrica.KDA).referencia()).isEqualByComparingTo("3.0000");
+        assertThat(desglose(notas, 1L, Metrica.VISION).valor()).isEqualByComparingTo("40");
+        assertThat(desglose(notas, 1L, Metrica.VISION).referencia()).isEqualByComparingTo("20");
+        assertThat(desglose(notas, 1L, Metrica.OBJETIVOS).valor()).isEqualByComparingTo("10000");
+    }
+
+    @Test
+    void laReferenciaNoIncluyeAlPropioJugador() {
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> escalado(p, 2)))), V1));
+
+        // Para el jugador 2 los otros 9 son el 1 (KDA 6) y ocho con KDA 3: (6 + 24) / 9.
+        assertThat(desglose(notas, 2L, Metrica.KDA).referencia()).isEqualByComparingTo("3.3333");
+        assertThat(desglose(notas, 2L, Metrica.VISION).referencia()).isEqualByComparingTo("22.2222");
+    }
+
+    @Test
+    void quienAbandonaNoTieneDesgloseYNoCuentaEnLaReferencia() {
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(4L, p -> abandono(p, 600)))), V1));
+
+        assertThat(notas.get(4L).desglose()).isEmpty();
+        // Los otros 8 evaluados son iguales: la referencia es su valor, sin el que se fue (visión 2).
+        assertThat(desglose(notas, 1L, Metrica.VISION).referencia()).isEqualByComparingTo("20");
+    }
+
+    @Test
+    void conUnSoloEvaluadoLaReferenciaEsCeroSinNaN() {
+        Map<Long, UnaryOperator<DatosPartida.Participante>> abandonos = new HashMap<>();
+        for (long id = 2; id <= 10; id++) {
+            abandonos.put(id, p -> abandono(p, 100));
+        }
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(abandonos)), V1));
+
+        assertThat(notas.get(1L).desglose().values()).hasSize(7)
+                .allSatisfy(d -> assertThat(d.referencia()).isEqualByComparingTo("0"));
+    }
+
+    @Test
+    void valoresExtremosQuedanAcotadosAloGuardable() {
+        var jugadores = diez(Map.of(1L, p -> new DatosPartida.Participante(p.id(), p.equipo(), p.rol(), false, null,
+                1, 0, 1, Integer.MAX_VALUE, Integer.MAX_VALUE, 1000, 1, Integer.MAX_VALUE)));
+
+        var notas = porId(MotorDeEvaluacion.evaluar(new DatosPartida(1, true, false, 0, jugadores), V1));
+
+        assertThat(notas.values()).allSatisfy(e -> e.desglose().values().forEach(d -> {
+            assertThat(d.valor()).isBetween(BigDecimal.ZERO, new BigDecimal("99999999.9999"));
+            assertThat(d.referencia()).isBetween(BigDecimal.ZERO, new BigDecimal("99999999.9999"));
+        }));
+        assertThat(desglose(notas, 1L, Metrica.ORO_POR_MINUTO).valor()).isEqualByComparingTo("99999999.9999");
+    }
+
+    @Test
+    void conTodoEnCeroElDesgloseEsCeroContraCero() {
+        List<DatosPartida.Participante> jugadores = diez(Map.of()).stream().map(MotorDeEvaluacionTest::enCero).toList();
+
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(jugadores), V1));
+
+        assertThat(desglose(notas, 1L, Metrica.OBJETIVOS).valor()).isEqualByComparingTo("0");
+        assertThat(desglose(notas, 1L, Metrica.OBJETIVOS).referencia()).isEqualByComparingTo("0");
+    }
+
     @Test
     void misPesosV1SumanCienEnCadaRol() {
         V1.pesosPorRol().forEach((rol, pesos) ->

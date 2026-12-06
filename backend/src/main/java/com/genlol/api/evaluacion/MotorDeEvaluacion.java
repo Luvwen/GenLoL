@@ -26,9 +26,27 @@ import java.util.Map;
  */
 public final class MotorDeEvaluacion {
 
-    /** Nota y Puesto de un Participante; {@code nota} es null para quien abandonó. */
-    public record Evaluacion(long participanteId, BigDecimal nota, int puesto) {
+    /**
+     * Nota, Puesto y Desglose de un Participante. Para quien abandonó, {@code nota} es null y el
+     * Desglose está vacío (sin Nota no hay Desglose).
+     */
+    public record Evaluacion(long participanteId, BigDecimal nota, int puesto, Map<Metrica, Desglose> desglose) {
+
+        public Evaluacion {
+            desglose = Map.copyOf(desglose);
+        }
     }
+
+    /**
+     * Una Métrica del Desglose (KAN-18): el valor del jugador y la referencia, que es el promedio
+     * de los otros evaluados de la Partida (0 si no hay otros). Valores finitos y acotados a lo que
+     * entra en {@code numeric(12,4)}.
+     */
+    public record Desglose(BigDecimal valor, BigDecimal referencia) {
+    }
+
+    /** Máximo que entra en {@code desglose.valor/referencia numeric(12,4)}. */
+    private static final double MAXIMO_GUARDABLE = 99_999_999.9999;
 
     private static final double TOPE_RELATIVO = 2.0;
     private static final double NEUTRO = 0.5;
@@ -74,12 +92,34 @@ public final class MotorDeEvaluacion {
         orden.sort(porNota);
         todos.stream().filter(DatosPartida.Participante::abandono).sorted(porSalida).forEach(orden::add);
 
+        Map<Metrica, Double> sumas = new EnumMap<>(Metrica.class);
+        for (Metrica m : Metrica.values()) {
+            sumas.put(m, evaluados.stream().mapToDouble(p -> valores.get(p.id()).get(m)).sum());
+        }
+
         List<Evaluacion> resultado = new ArrayList<>();
         for (int i = 0; i < orden.size(); i++) {
-            long id = orden.get(i).id();
-            resultado.add(new Evaluacion(id, notas.get(id), i + 1));
+            DatosPartida.Participante p = orden.get(i);
+            Map<Metrica, Desglose> desglose = p.abandono() ? Map.of() : desglose(valores.get(p.id()), sumas, evaluados.size());
+            resultado.add(new Evaluacion(p.id(), notas.get(p.id()), i + 1, desglose));
         }
         return List.copyOf(resultado);
+    }
+
+    /** Valor del jugador vs promedio de los otros evaluados, por Métrica. */
+    private static Map<Metrica, Desglose> desglose(Map<Metrica, Double> propios, Map<Metrica, Double> sumas, int evaluados) {
+        Map<Metrica, Desglose> desglose = new EnumMap<>(Metrica.class);
+        for (Metrica m : Metrica.values()) {
+            double valor = propios.get(m);
+            double referencia = evaluados > 1 ? (sumas.get(m) - valor) / (evaluados - 1) : 0;
+            desglose.put(m, new Desglose(guardable(valor), guardable(referencia)));
+        }
+        return desglose;
+    }
+
+    private static BigDecimal guardable(double valor) {
+        double acotado = Double.isFinite(valor) ? Math.max(0, Math.min(valor, MAXIMO_GUARDABLE)) : 0;
+        return BigDecimal.valueOf(acotado).setScale(4, RoundingMode.HALF_UP);
     }
 
     /** Valor crudo de cada Métrica por Participante. Ninguna división puede dar NaN ni infinito. */

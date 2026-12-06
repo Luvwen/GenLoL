@@ -61,7 +61,7 @@ class EvaluacionRepositorio {
                 .list()));
     }
 
-    /** Upsert: volver a evaluar con la misma versión reemplaza Nota y Puesto. */
+    /** Upsert: volver a evaluar con la misma versión reemplaza Nota, Puesto y Desglose. */
     void guardar(short formulaVersionId, List<MotorDeEvaluacion.Evaluacion> evaluaciones) {
         for (MotorDeEvaluacion.Evaluacion e : evaluaciones) {
             jdbc.sql("""
@@ -72,6 +72,16 @@ class EvaluacionRepositorio {
                     .param("participante", e.participanteId()).param("version", formulaVersionId)
                     .param("nota", e.nota()).param("puesto", e.puesto())
                     .update();
+            // clasificacion (V1) queda sin uso: las Fortalezas y Puntos débiles son rasgos de estilo
+            // (épica de rasgos), desligados de la Nota.
+            e.desglose().forEach((metrica, d) -> jdbc.sql("""
+                            INSERT INTO desglose (participante_id, formula_version_id, metrica_codigo, valor, referencia)
+                            VALUES (:participante, :version, :metrica, :valor, :referencia)
+                            ON CONFLICT (participante_id, formula_version_id, metrica_codigo)
+                            DO UPDATE SET valor = EXCLUDED.valor, referencia = EXCLUDED.referencia""")
+                    .param("participante", e.participanteId()).param("version", formulaVersionId)
+                    .param("metrica", metrica.name()).param("valor", d.valor()).param("referencia", d.referencia())
+                    .update());
         }
     }
 }
