@@ -36,6 +36,8 @@ erDiagram
 | `formula_peso` | Peso de cada Métrica por Rol en una versión | `(versión, rol, métrica)` |
 | `evaluacion` | Nota y Puesto de un Participante con una versión | `(participante, versión)` |
 | `desglose` | Valor del jugador vs. referencia (promedio de los otros evaluados), por Métrica de la Nota | `(participante, versión, métrica)` |
+| `rasgo` | Catálogo de los rasgos de estilo de juego | `codigo` |
+| `rasgo_media` | Suma y cantidad de cada rasgo por campeón y Rol (media = suma / cantidad); se actualiza al guardar cada Partida, en la misma transacción | `(campeon_id, rol_codigo, rasgo_codigo)` |
 
 ## Decisiones
 
@@ -207,3 +209,15 @@ el rol de migraciones (o `DB_USERNAME` si no está definido), y lo guarda en `~/
 la primera interacción con la base. Restaurar: `pg_restore --clean --no-owner -d <url> <archivo>`
 (reemplaza datos: requiere OK del usuario). Neon corre Postgres 18: la imagen del `pg_dump` y la de
 los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nuevo que el servidor).
+
+## Rasgos de estilo (KAN-28, KAN-29)
+
+- Los valores por Participante viven en `participante.rasgo_*` (V8). La referencia por campeón y
+  Rol vive en `rasgo_media` (V9): un upsert atómico de suma y cantidad al guardar cada Partida
+  (solo colas evaluables, sin Remake ni Abandono, con Rol y con valor). Así la lectura nunca agrega
+  sobre toda la base.
+- La clasificación (Fortaleza o Punto débil, ±30 %, muestra mínima de 10) se calcula al leer y no
+  se guarda, porque la media cambia a medida que crece la base.
+- **Retención**: `rasgo_media` es un acumulado. Si se borran Partidas (purga por antigüedad, KAN-26),
+  hay que restar sus valores en la misma transacción o recalcular la tabla desde `participante`;
+  si no, la media queda con datos de Partidas que ya no están.

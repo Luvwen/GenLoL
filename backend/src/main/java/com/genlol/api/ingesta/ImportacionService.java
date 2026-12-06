@@ -11,6 +11,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.genlol.api.estilo.RasgosService;
 import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.riot.CuentaRiot;
 import com.genlol.api.riot.PartidaRiot;
@@ -51,6 +52,7 @@ public class ImportacionService {
     private final RiotClient riot;
     private final IngestaRepositorio repositorio;
     private final EvaluacionService evaluacion;
+    private final RasgosService rasgos;
     private final TransactionTemplate tx;
     private final IngestaProperties props;
     private final Semaphore cupos;
@@ -60,15 +62,16 @@ public class ImportacionService {
 
     @Autowired
     public ImportacionService(RiotClient riot, IngestaRepositorio repositorio, EvaluacionService evaluacion,
-            TransactionTemplate tx, IngestaProperties props) {
-        this(riot, repositorio, evaluacion, tx, props, Clock.systemUTC());
+            RasgosService rasgos, TransactionTemplate tx, IngestaProperties props) {
+        this(riot, repositorio, evaluacion, rasgos, tx, props, Clock.systemUTC());
     }
 
     ImportacionService(RiotClient riot, IngestaRepositorio repositorio, EvaluacionService evaluacion,
-            TransactionTemplate tx, IngestaProperties props, Clock reloj) {
+            RasgosService rasgos, TransactionTemplate tx, IngestaProperties props, Clock reloj) {
         this.riot = riot;
         this.repositorio = repositorio;
         this.evaluacion = evaluacion;
+        this.rasgos = rasgos;
         this.tx = tx;
         this.props = props;
         this.cupos = new Semaphore(props.importacionesSimultaneas(), true);
@@ -201,10 +204,12 @@ public class ImportacionService {
     private boolean guardar(PartidaImportada partida) {
         for (int intento = 1; ; intento++) {
             try {
-                // Se evalúa en la misma transacción: no quedan Partidas guardadas sin su Nota.
+                // Se evalúa en la misma transacción: no quedan Partidas guardadas sin su Nota. Las
+                // medias de los rasgos de estilo (KAN-29) también: nunca cuentan una Partida a medias.
                 return Boolean.TRUE.equals(tx.execute(s -> repositorio.guardarPartida(partida)
                         .map(id -> {
                             evaluacion.evaluar(id);
+                            rasgos.acumular(id);
                             return true;
                         })
                         .orElse(false)));

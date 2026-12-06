@@ -54,6 +54,9 @@ La explicación de una Nota, métrica por métrica, frente a los otros jugadores
 **Versión de lectura**:
 La versión de la Fórmula con la que se muestran las Notas: la última que ya recalculó todas las Partidas. Mientras se recalcula una Fórmula nueva, se sigue mostrando la anterior.
 
+**Rasgo de estilo**:
+Una forma de jugar medible en una Partida (farmear, colocar o negar visión, participar en kills, divear, morir poco...), comparada con la media de ese personaje y Rol en nuestra base. Describe cómo juega el invocador, no cuánto rinde.
+
 **Fortaleza**:
 Un rasgo de estilo de juego en el que el jugador queda claramente por encima de la media de ese personaje y Rol. Describe cómo juega, no cuánto rinde: no forma parte del Desglose ni de la Nota.
 

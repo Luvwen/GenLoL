@@ -48,7 +48,7 @@ class ImportacionServiceTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void preparar() {
-        servicio = new ImportacionService(riot, repositorio, evaluacion, tx,
+        servicio = new ImportacionService(riot, repositorio, evaluacion, mock(com.genlol.api.estilo.RasgosService.class), tx,
                 new IngestaProperties(20, 2, Duration.ofSeconds(1), Duration.ofMinutes(5), Duration.ofMinutes(5),
                         Duration.ofMinutes(1), 10));
         when(riot.cuentaPorRiotId(any(), any())).thenReturn(new CuentaRiot("puuid-x", "Equis", "LAS"));
