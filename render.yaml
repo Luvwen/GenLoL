@@ -3,7 +3,8 @@
 # - dev se despliega solo al pasar la CI en develop.
 # - La API gratis se duerme tras 15 min sin tráfico; la primera petición tarda en despertar.
 # Los secretos NO están acá: van en el Environment Group genlol-dev
-# (DB_URL, DB_USERNAME, DB_PASSWORD, DB_MIGRATIONS_*, RIOT_API_KEY, FRONTEND_ORIGINS). Ver docs/setup.md.
+# (DB_URL, DB_USERNAME, DB_PASSWORD, DB_MIGRATIONS_*, RIOT_API_KEY, FRONTEND_ORIGINS, METRICS_TOKEN).
+# Ver docs/setup.md.
 
 envVarGroups:
   - name: genlol-dev
@@ -22,6 +23,8 @@ envVarGroups:
         sync: false
       - key: FRONTEND_ORIGINS
         sync: false
+      - key: METRICS_TOKEN
+        sync: false
 
 services:
   - type: web
@@ -35,6 +38,12 @@ services:
     healthCheckPath: /health
     envVars:
       - fromGroup: genlol-dev
+      # El proxy de Render agrega la IP del cliente al final de X-Forwarded-For (KAN-25).
+      - key: PROXY_SALTOS
+        value: "1"
+      # Logs en JSON (ECS) con el requestId del MDC; sin PII (docs/observabilidad.md).
+      - key: LOGGING_STRUCTURED_FORMAT_CONSOLE
+        value: ecs
 
   - type: web
     name: genlol-web-dev

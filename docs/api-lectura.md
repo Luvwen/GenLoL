@@ -32,7 +32,8 @@ Todos los errores salen como `application/problem+json` con un `codigo` estable.
 | --- | --- |
 | 400 | `PARAMETRO_INVALIDO` |
 | 404 | `PERFIL_NO_ENCONTRADO`, `PARTIDA_NO_ENCONTRADA` |
-| 429 | `EN_ESPERA` (con `Retry-After`) |
+| 429 | `EN_ESPERA` (cooldown o tope global, con `Retry-After`) |
+| 429 | `LIMITE_EXCEDIDO` (límite por IP, con `Retry-After`) |
 | 502 | `RIOT_NO_DISPONIBLE` |
 | 503 | `SERVICIO_OCUPADO` |
 | 500 | `ERROR_INTERNO` |
@@ -52,4 +53,10 @@ Los errores propios de Spring MVC también traen `codigo`:
   Riot ID muestra el Perfil viejo, porque un Perfil ya guardado no se consulta a Riot. Se corrige
   cuando el dueño original lo busca con su nombre nuevo.
 
-El límite de peticiones por IP llega con KAN-25. Hasta entonces, la cuota de Riot la cuidan el tope de importaciones simultáneas y el tope global de Actualizaciones.
+## Límites por IP (KAN-25)
+
+Por IP y por minuto: 60 peticiones a la API pública, 15 búsquedas de Perfil (pueden importar) y 5
+Actualizaciones. Más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos
+(enumeración). Al pasarse: 429 `LIMITE_EXCEDIDO` con `Retry-After`. `/health` no cuenta. La cuota
+de Riot la siguen protegiendo además el tope de importaciones simultáneas y el tope global de
+Actualizaciones. Detalle en [observabilidad.md](observabilidad.md).

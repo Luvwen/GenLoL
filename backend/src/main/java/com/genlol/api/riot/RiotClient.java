@@ -1,5 +1,7 @@
 package com.genlol.api.riot;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
@@ -45,13 +47,25 @@ public class RiotClient {
     private final Circuito circuito;
     private final Dormidor dormidor;
     private final Clock reloj;
+    private final MeterRegistry metricas;
 
     public RiotClient(String apiKey, RiotClienteProperties props, Clock reloj, Dormidor dormidor) {
-        this(apiKey, props, reloj, dormidor, () -> ThreadLocalRandom.current().nextDouble());
+        this(apiKey, props, reloj, dormidor, new SimpleMeterRegistry());
+    }
+
+    /** Con el registro de métricas de la app (uso de la cuota de Riot). */
+    public RiotClient(String apiKey, RiotClienteProperties props, Clock reloj, Dormidor dormidor, MeterRegistry metricas) {
+        this(apiKey, props, reloj, dormidor, () -> ThreadLocalRandom.current().nextDouble(), metricas);
     }
 
     /** Con el azar del jitter inyectable (tests). */
     RiotClient(String apiKey, RiotClienteProperties props, Clock reloj, Dormidor dormidor, DoubleSupplier azar) {
+        this(apiKey, props, reloj, dormidor, azar, new SimpleMeterRegistry());
+    }
+
+    private RiotClient(String apiKey, RiotClienteProperties props, Clock reloj, Dormidor dormidor, DoubleSupplier azar,
+            MeterRegistry metricas) {
+        this.metricas = metricas;
         this.props = props;
         this.reloj = reloj;
         this.dormidor = dormidor;
@@ -128,6 +142,9 @@ public class RiotClient {
             }
 
             int estado = respuesta.estado();
+            // Uso de la cuota de Riot: cada intento cuenta, con su resultado (sin URL ni parámetros).
+            metricas.counter("genlol.riot.solicitudes", "cluster", cluster.host(),
+                    "resultado", estado == -1 ? "red" : Integer.toString(estado)).increment();
             if (estado >= 200 && estado < 300) {
                 circuito.exito();
                 return respuesta.cuerpo();

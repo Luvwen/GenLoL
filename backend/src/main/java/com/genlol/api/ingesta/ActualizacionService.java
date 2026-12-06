@@ -1,5 +1,8 @@
 package com.genlol.api.ingesta;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,18 +37,30 @@ public class ActualizacionService {
     public record Resultado(int partidasNuevas, Instant proximaActualizacion) {
     }
 
+    private final MeterRegistry metricas;
     private final IngestaRepositorio repositorio;
     private final ImportacionService importacion;
     private final IngestaProperties props;
     private final TopeGlobal tope;
 
-    @Autowired
     public ActualizacionService(IngestaRepositorio repositorio, ImportacionService importacion, IngestaProperties props) {
-        this(repositorio, importacion, props, Clock.systemUTC());
+        this(repositorio, importacion, props, Clock.systemUTC(), new SimpleMeterRegistry());
+    }
+
+    @Autowired
+    public ActualizacionService(IngestaRepositorio repositorio, ImportacionService importacion, IngestaProperties props,
+            MeterRegistry metricas) {
+        this(repositorio, importacion, props, Clock.systemUTC(), metricas);
     }
 
     ActualizacionService(IngestaRepositorio repositorio, ImportacionService importacion, IngestaProperties props,
             Clock reloj) {
+        this(repositorio, importacion, props, reloj, new SimpleMeterRegistry());
+    }
+
+    ActualizacionService(IngestaRepositorio repositorio, ImportacionService importacion, IngestaProperties props,
+            Clock reloj, MeterRegistry metricas) {
+        this.metricas = metricas;
         this.repositorio = repositorio;
         this.importacion = importacion;
         this.props = props;
@@ -72,9 +87,22 @@ public class ActualizacionService {
         long espera = tope.tomar();
         if (espera > 0) {
             fijarCooldown(perfil.id(), Duration.ZERO);
+            contar("en_espera");
             throw new IngestaException.EnEspera(espera);
         }
-        return importar(perfil, plataforma);
+        try {
+            Resultado resultado = importar(perfil, plataforma);
+            contar("exito");
+            return resultado;
+        } catch (RuntimeException | Error e) {
+            contar("fallo");
+            throw e;
+        }
+    }
+
+    /** Métrica de Actualizaciones por resultado (las fallidas alimentan las alertas). */
+    private void contar(String resultado) {
+        metricas.counter("genlol.actualizaciones", "resultado", resultado).increment();
     }
 
     private Resultado importar(IngestaRepositorio.PerfilParaActualizar perfil, Plataforma plataforma) {
