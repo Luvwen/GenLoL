@@ -3,7 +3,7 @@
 # - dev se despliega solo al pasar la CI en develop.
 # - La API gratis se duerme tras 15 min sin tráfico; la primera petición tarda en despertar.
 # Los secretos NO están acá: van en el Environment Group genlol-dev
-# (DB_URL, DB_USERNAME, DB_PASSWORD, RIOT_API_KEY, FRONTEND_ORIGINS). Ver docs/setup.md.
+# (DB_URL, DB_USERNAME, DB_PASSWORD, DB_MIGRATIONS_*, RIOT_API_KEY, FRONTEND_ORIGINS). Ver docs/setup.md.
 
 envVarGroups:
   - name: genlol-dev
@@ -13,6 +13,10 @@ envVarGroups:
       - key: DB_USERNAME
         sync: false
       - key: DB_PASSWORD
+        sync: false
+      - key: DB_MIGRATIONS_USERNAME
+        sync: false
+      - key: DB_MIGRATIONS_PASSWORD
         sync: false
       - key: RIOT_API_KEY
         sync: false

@@ -24,3 +24,9 @@ Cada tarjeta de Jira que se toma sigue estos pasos, en orden:
 6. **Merge**: el PR se acepta solo con el veredicto OK del `code-reviewer` y la CI en verde. Después, la tarjeta pasa a Done con `/jira-tareas`.
 
 `develop` es la rama de integración y la que despliega el entorno dev. `main` queda para prod.
+
+## Base de datos
+
+- **Copia de seguridad primero**: en cada chat nuevo, antes de la primera interacción con la base (consulta, migración, script), correr `scripts/backup-db.sh` y confirmar el `Backup OK`. Las copias van a `~/GenLoL-backups`, fuera del repo.
+- **Borrado solo con OK del usuario**: toda operación que elimine información pide confirmación explícita al usuario antes de ejecutarse o commitearse, cada vez. Incluye `DELETE`, `TRUNCATE`, `DROP` (tablas, columnas, índices, restricciones), purgas por retención, restaurar una copia sobre la base y borrar copias de seguridad.
+- **Migraciones**: el esquema cambia solo con migraciones Flyway nuevas en `backend/src/main/resources/db/migration` (`V<n>__<descripcion>.sql`). Una migración aplicada no se edita: los cambios van en una migración siguiente. El modelo está en `docs/modelo-de-datos.md`.
