@@ -70,7 +70,8 @@ Los errores propios de Spring MVC también traen `codigo`:
 ## Límites por IP (KAN-25)
 
 Por IP y por minuto: 60 peticiones a la API pública, 15 búsquedas de Perfil (pueden importar) y 5
-Actualizaciones. Más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos
-(enumeración); los rasgos por personaje también cuentan para ese tope. Al pasarse: 429 `LIMITE_EXCEDIDO` con `Retry-After`. `/health` no cuenta. La cuota
-de Riot la siguen protegiendo además el tope de importaciones simultáneas y el tope global de
-Actualizaciones. Detalle en [observabilidad.md](observabilidad.md).
+Actualizaciones. Más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos (enumeración);
+los rasgos por personaje también cuentan para ese tope. Al pasarse: 429 `LIMITE_EXCEDIDO` con
+`Retry-After`. `/health` no cuenta. La cuota de Riot la siguen protegiendo además el tope de
+importaciones simultáneas y el tope global de Actualizaciones. Detalle en
+[observabilidad.md](observabilidad.md).
