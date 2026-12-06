@@ -9,5 +9,7 @@ export default defineConfig({
   expect: { timeout: 60_000 },
   use: {
     baseURL: process.env.SMOKE_BASE_URL ?? 'http://localhost:5173',
+    // Los textos de los tests están en español; sin esto el navegador arranca en inglés.
+    locale: 'es-AR',
   },
 })
