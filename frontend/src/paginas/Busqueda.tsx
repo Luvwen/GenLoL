@@ -81,7 +81,8 @@ export function Busqueda({ intervaloMinimoMs = INTERVALO_MINIMO_MS }: Props) {
       if (controller.signal.aborted) return
       if (e instanceof ApiError && e.codigo === 'PERFIL_NO_ENCONTRADO') setEstado({ tipo: 'noEncontrado' })
       else if (e instanceof ApiError && e.estado === 429) {
-        const segundos = e.reintentarEnSegundos ?? 60
+        // Acotado: un Retry-After enorme desbordaría setTimeout y desbloquearía al instante.
+        const segundos = Math.min(e.reintentarEnSegundos ?? 60, 3600)
         bloquear(segundos * 1000)
         setEstado({ tipo: 'esperar', segundos })
       } else setEstado({ tipo: 'error' })
@@ -122,7 +123,7 @@ export function Busqueda({ intervaloMinimoMs = INTERVALO_MINIMO_MS }: Props) {
       <div aria-live="polite" className="busqueda__estado">
         {buscando && <p className="busqueda__nota">{t('busqueda.buscando')}</p>}
       </div>
-      <div>
+      <div className="busqueda__avisos">
         {estado.tipo === 'noEncontrado' && (
           <p className="busqueda__aviso" role="alert">
             {t('busqueda.noEncontrado')}
