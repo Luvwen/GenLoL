@@ -1,4 +1,4 @@
-import { apiGet, segmento } from './cliente'
+import { apiGet, apiPost, segmento } from './cliente'
 import type { CodigoRegion } from '../regiones'
 import { riotIdEnRuta, type RiotId } from '../riotId'
 
@@ -39,3 +39,16 @@ const base = (region: CodigoRegion, riotId: RiotId) => `/perfiles/${segmento(reg
 /** Perfil y primera página del historial; si el Perfil es nuevo, el servidor lo importa (puede tardar). */
 export const obtenerPerfil = (region: CodigoRegion, riotId: RiotId, signal?: AbortSignal) =>
   apiGet<Perfil>(base(region, riotId), signal)
+
+/** Una página del historial de un Perfil ya guardado (nunca importa). */
+export const obtenerHistorial = (region: CodigoRegion, riotId: RiotId, pagina: number, signal?: AbortSignal) =>
+  apiGet<Pagina<PartidaResumen>>(`${base(region, riotId)}/partidas?pagina=${pagina}&tamano=${TAMANO_PAGINA}`, signal)
+
+export type ResultadoActualizacion = { partidasNuevas: number; proximaActualizacion: string }
+
+/** Actualización a demanda (KAN-14): 429 EN_ESPERA con Retry-After durante el cooldown. */
+export const actualizarPerfil = (region: CodigoRegion, riotId: RiotId, signal?: AbortSignal) =>
+  apiPost<ResultadoActualizacion>(`${base(region, riotId)}/actualizar`, signal)
+
+/** Coincide con el tamaño por defecto del servidor, que es el de la primera página del Perfil. */
+export const TAMANO_PAGINA = 20
