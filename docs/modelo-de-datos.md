@@ -122,6 +122,8 @@ todo ocurre dentro de la petición.
   garantías y el mismo cupo que la importación inicial. No se filtra por fecha (`startTime`): la
   Partida más nueva guardada puede haber entrado por un compañero, o una Actualización cortada
   puede haber guardado solo las más nuevas; comparar contra lo guardado completa esos huecos.
+  **Límite conocido**: si se jugaron más de 20 Partidas desde la última Actualización, las más
+  viejas no se importan.
 - **Tope global**: 10 Actualizaciones por minuto por instancia (el cooldown es por Perfil y no
   frena a quien recorre muchos). Un rechazo por saturación propia (tope o cupo de importaciones
   lleno) devuelve la reserva: no consume el cooldown del Perfil.

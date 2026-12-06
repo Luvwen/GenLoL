@@ -51,7 +51,12 @@ class ErroresApi extends ResponseEntityExceptionHandler {
     /** Cualquier otro error: 500 genérico; el detalle va solo al log. */
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> inesperado(Exception e) {
-        log.error("Error inesperado en la API", e);
+        // Sin el mensaje ni el stacktrace: pueden traer datos (p. ej. "Key (puuid)=(...)" de Postgres).
+        Throwable raiz = e;
+        while (raiz.getCause() != null && raiz.getCause() != raiz) {
+            raiz = raiz.getCause();
+        }
+        log.error("Error inesperado en la API: {} (causa raíz: {})", e.getClass().getName(), raiz.getClass().getName());
         return respuesta(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrió un error, probá de nuevo en un rato", null);
     }
 

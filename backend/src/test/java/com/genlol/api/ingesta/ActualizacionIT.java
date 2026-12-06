@@ -295,8 +295,10 @@ class ActualizacionIT {
         long perfil = perfilImportado("Kapa", "puuid-kapa", 39, 2);
         // La Partida más nueva de Kapa entra por la importación de otro jugador.
         String compartida = "LA2_39009";
-        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + compartida))
-                .willReturn(okJson(PartidasDePrueba.json(compartida, "puuid-kapa", 420, 10))));
+        // Lambda es el buscado y Kapa juega con él (reemplaza a uno de los otros 9).
+        String json = PartidasDePrueba.json(compartida, "puuid-lambda", 420, 10).replace("\"la2-39009-j1\"", "\"puuid-kapa\"");
+        assertThat(json).contains("puuid-kapa");
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + compartida)).willReturn(okJson(json)));
         ultimas("puuid-lambda", List.of(compartida));
         importacion.importarNuevas("puuid-lambda", Plataforma.LA2);
         assertThat(partidasDe(perfil)).isEqualTo(3);
