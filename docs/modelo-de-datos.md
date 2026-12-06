@@ -29,7 +29,7 @@ erDiagram
 | `rol` | Roles (teamPosition de Riot) | `codigo` |
 | `cola` | Colas de Riot; `evaluable` dice si llevan Nota, `jugadores` la cantidad fija | `id` (queueId) |
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
-| `perfil` | Un Perfil (cuenta de Riot) y su última Actualización | `puuid` |
+| `perfil` | Un Perfil (cuenta de Riot), su última Actualización y desde cuándo puede actualizarse (`actualizable_desde`) | `puuid` |
 | `partida` | Una Partida: cola, inicio, duración, versión, Remake | `riot_id` |
 | `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono | `(partida_id, perfil_id)` |
 | `formula_version` | Versiones de la Fórmula; a lo sumo una vigente | `codigo` |
@@ -104,6 +104,31 @@ erDiagram
   entran ~4 Perfiles nuevos cada 2 minutos; hay como mucho 2 importaciones en paralelo y los
   Riot ID inexistentes se recuerdan 5 minutos. El cupo y la deduplicación son por instancia de la
   API (en dev hay una). Los límites por IP van en KAN-25.
+
+### Actualización a demanda (KAN-14)
+
+`POST /perfiles/{región}/{Nombre-TAG}/actualizar` (`ActualizacionService`). Sin jobs ni workers:
+todo ocurre dentro de la petición.
+
+- **Solo Perfiles importados**: se buscan por Riot ID y región en la base, sin distinguir
+  mayúsculas y sin llamar a Riot. Un Perfil que solo aparece como Participante (o cuya importación
+  inicial se cortó) da 404: se completa buscándolo, que valida la cuenta en Riot. El Riot ID va en
+  la ruta como `Nombre-TAG`.
+- **Cooldown en la base** (`perfil.actualizable_desde`, V5): la reserva es un `UPDATE ... WHERE
+  actualizable_desde <= now()`; entre peticiones simultáneas pasa una sola y el resto recibe 429
+  con `Retry-After`. Usa la hora de la base y sobrevive a reinicios. Éxito → 5 min (la
+  importación inicial también lo arranca); fallo → 1 min.
+- **Qué trae**: de las últimas 20 Partidas del Perfil, las que no están guardadas, con las mismas
+  garantías y el mismo cupo que la importación inicial. No se filtra por fecha (`startTime`): la
+  Partida más nueva guardada puede haber entrado por un compañero, o una Actualización cortada
+  puede haber guardado solo las más nuevas; comparar contra lo guardado completa esos huecos.
+  **Límite conocido**: si se jugaron más de 20 Partidas desde la última Actualización, las más
+  viejas no se importan.
+- **Tope global**: 10 Actualizaciones por minuto por instancia (el cooldown es por Perfil y no
+  frena a quien recorre muchos). Un rechazo por saturación propia (tope o cupo de importaciones
+  lleno) devuelve la reserva: no consume el cooldown del Perfil.
+- **Errores**: problem+json con mensajes genéricos para todo (también 405 y 500). 400 región o
+  Riot ID inválidos, 404, 429, 502 si falla Riot, 503 si falla la base o está todo ocupado.
 
 ## Cambios futuros
 

@@ -35,6 +35,21 @@ public record RiotId(String nombre, String etiqueta) {
         return new RiotId(texto.substring(0, separador), texto.substring(separador + 1));
     }
 
+    /**
+     * Parsea el Riot ID de una URL, con la forma {@code Nombre-TAG} ({@code #} no puede ir en una
+     * ruta). El nombre no admite guiones, así que el último separa nombre y TAG.
+     */
+    public static RiotId parsearRuta(String texto) {
+        if (texto == null) {
+            throw new RiotIdInvalidoException("Falta el Riot ID");
+        }
+        int separador = texto.lastIndexOf('-');
+        if (separador < 0) {
+            throw new RiotIdInvalidoException("El Riot ID debe tener la forma Nombre-TAG");
+        }
+        return new RiotId(texto.substring(0, separador), texto.substring(separador + 1));
+    }
+
     private static String normalizar(String valor) {
         if (valor == null) {
             return "";

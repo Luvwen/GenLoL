@@ -51,7 +51,6 @@ public class ImportacionService {
     private final IngestaRepositorio repositorio;
     private final TransactionTemplate tx;
     private final IngestaProperties props;
-    private final Clock reloj;
     private final Semaphore cupos;
     private final CacheNoEncontrados noEncontrados;
     /** Importaciones en curso por PUUID: una segunda búsqueda del mismo Perfil espera a la primera. */
@@ -69,7 +68,6 @@ public class ImportacionService {
         this.repositorio = repositorio;
         this.tx = tx;
         this.props = props;
-        this.reloj = reloj;
         this.cupos = new Semaphore(props.importacionesSimultaneas(), true);
         this.noEncontrados = new CacheNoEncontrados(props.ttlNoEncontrado(), reloj);
     }
@@ -89,7 +87,7 @@ public class ImportacionService {
             noEncontrados.agregar(riotId, plataforma);
             throw new IngestaException.PerfilNoEncontrado();
         } catch (RiotException e) {
-            throw new IngestaException.Reintentable("No se pudo consultar a Riot, reintentar más tarde", e);
+            throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.RIOT, "No se pudo consultar a Riot, reintentar más tarde", e);
         }
 
         CompletableFuture<Resultado> propia = new CompletableFuture<>();
@@ -123,20 +121,44 @@ public class ImportacionService {
             }
 
             if (!tomarCupo()) {
-                throw new IngestaException.Reintentable("Hay muchas importaciones en curso, reintentar en unos segundos", null);
+                throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.OCUPADO, "Hay muchas importaciones en curso, reintentar en unos segundos", null);
             }
             try {
                 long perfilId = tx.execute(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
                         nombre, etiqueta));
                 int nuevas = importarPartidas(cuenta.puuid(), plataforma);
-                tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, reloj.instant()));
+                tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, props.cooldown()));
                 return new Resultado(perfilId, false, nuevas);
             } finally {
                 cupos.release();
             }
         } catch (DataAccessException | TransactionException e) {
             // TransactionException: no se pudo abrir la transacción (sin conexión, pool agotado).
-            throw new IngestaException.Reintentable("Error al guardar la importación, reintentar más tarde", e);
+            throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.BASE, "Error al guardar la importación, reintentar más tarde", e);
+        }
+    }
+
+    /**
+     * Importa las Partidas del Perfil que aún no están guardadas, entre sus últimas 20, con el mismo
+     * cupo y las mismas garantías que la importación inicial. Lo usa la Actualización a demanda
+     * (KAN-14); no toca la última Actualización del Perfil.
+     *
+     * <p>No se filtra por fecha ({@code startTime}): la Partida más nueva guardada puede haber
+     * entrado por otro Perfil, o una importación cortada puede haber guardado solo las más nuevas.
+     * Comparar contra lo guardado completa esos huecos.
+     */
+    int importarNuevas(String puuid, Plataforma plataforma) {
+        if (!tomarCupo()) {
+            throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.OCUPADO,
+                    "Hay muchas importaciones en curso, reintentar en unos segundos", null);
+        }
+        try {
+            return importarPartidas(puuid, plataforma);
+        } catch (DataAccessException | TransactionException e) {
+            throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.BASE,
+                    "Error al guardar la importación, reintentar más tarde", e);
+        } finally {
+            cupos.release();
         }
     }
 
@@ -145,7 +167,7 @@ public class ImportacionService {
         try {
             ids = riot.idsDePartidas(puuid, plataforma, 0, props.partidasIniciales());
         } catch (RiotException e) {
-            throw new IngestaException.Reintentable("Riot no devolvió las Partidas, reintentar más tarde", e);
+            throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.RIOT, "Riot no devolvió las Partidas, reintentar más tarde", e);
         }
         Set<String> guardadas = repositorio.partidasGuardadas(ids);
         int nuevas = 0;
@@ -158,7 +180,7 @@ public class ImportacionService {
                 log.warn("Partida {} omitida: Riot no tiene el detalle", id);
                 continue;
             } catch (RiotException e) {
-                throw new IngestaException.Reintentable("Riot falló durante la importación, reintentar más tarde", e);
+                throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.RIOT, "Riot falló durante la importación, reintentar más tarde", e);
             }
             Optional<PartidaImportada> partida = MapeoPartida.mapear(id, plataforma, detalle);
             if (partida.isEmpty()) {
@@ -197,12 +219,12 @@ public class ImportacionService {
             if (e.getCause() instanceof IngestaException ingesta) {
                 throw ingesta;
             }
-            throw new IngestaException.Reintentable("La importación en curso falló, reintentar más tarde", e.getCause());
+            throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.BASE, "La importación en curso falló, reintentar más tarde", e.getCause());
         } catch (TimeoutException e) {
-            throw new IngestaException.Reintentable("La importación sigue en curso, reintentar en unos segundos", null);
+            throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.OCUPADO, "La importación sigue en curso, reintentar en unos segundos", null);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IngestaException.Reintentable("Importación interrumpida", e);
+            throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.OCUPADO, "Importación interrumpida", e);
         }
     }
 

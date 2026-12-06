@@ -1,5 +1,6 @@
 package com.genlol.api.ingesta;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.sql.Timestamp;
 import java.util.Comparator;
@@ -18,6 +19,9 @@ import org.springframework.stereotype.Repository;
 class IngestaRepositorio {
 
     record PerfilGuardado(long id, Instant ultimaActualizacion) {
+    }
+
+    record PerfilParaActualizar(long id, String puuid) {
     }
 
     private final JdbcClient jdbc;
@@ -49,9 +53,61 @@ class IngestaRepositorio {
                 .query(Long.class).single();
     }
 
-    void marcarActualizado(long perfilId, Instant cuando) {
-        jdbc.sql("UPDATE perfil SET ultima_actualizacion = :cuando WHERE id = :id")
-                .param("cuando", Timestamp.from(cuando)).param("id", perfilId).update();
+    /** Registra una Actualización exitosa (hora de la base) y arranca el cooldown. */
+    Instant marcarActualizado(long perfilId, Duration cooldown) {
+        return jdbc.sql("""
+                        UPDATE perfil
+                           SET ultima_actualizacion = now(),
+                               actualizable_desde = now() + make_interval(secs => :cooldown)
+                         WHERE id = :id
+                        RETURNING actualizable_desde""")
+                .param("cooldown", cooldown.toSeconds()).param("id", perfilId)
+                .query(Timestamp.class).single().toInstant();
+    }
+
+    /**
+     * Perfil ya importado (con última Actualización) por Riot ID y región, sin distinguir
+     * mayúsculas. Los Perfiles que solo aparecen como Participantes o cuya importación inicial se
+     * cortó no cuentan: se completan buscándolos (KAN-13), que valida la cuenta en Riot. Un Riot ID
+     * viejo puede haber quedado en más de un Perfil (cuentas renombradas): gana el más reciente.
+     */
+    Optional<PerfilParaActualizar> perfilPorRiotId(String region, String nombre, String etiqueta) {
+        return jdbc.sql("""
+                        SELECT id, puuid FROM perfil
+                         WHERE region_codigo = :region AND lower(nombre_juego) = lower(:nombre)
+                           AND lower(etiqueta) = lower(:etiqueta) AND ultima_actualizacion IS NOT NULL
+                         ORDER BY ultima_actualizacion DESC, id DESC
+                         LIMIT 1""")
+                .param("region", region).param("nombre", nombre).param("etiqueta", etiqueta)
+                .query((rs, n) -> new PerfilParaActualizar(rs.getLong("id"), rs.getString("puuid")))
+                .optional();
+    }
+
+    /**
+     * Reserva la Actualización de forma atómica: solo una petición pasa mientras el cooldown no
+     * venció (el borde exacto ya permite). Mientras dura la importación, el Perfil queda reservado.
+     *
+     * @return true si esta petición ganó la reserva
+     */
+    boolean reservarActualizacion(long perfilId, Duration reserva) {
+        return jdbc.sql("""
+                        UPDATE perfil SET actualizable_desde = now() + make_interval(secs => :reserva)
+                         WHERE id = :id AND (actualizable_desde IS NULL OR actualizable_desde <= now())""")
+                .param("reserva", reserva.toSeconds()).param("id", perfilId).update() == 1;
+    }
+
+    /** Segundos que faltan para poder actualizar (al menos 1). */
+    long segundosParaActualizar(long perfilId) {
+        return jdbc.sql("""
+                        SELECT GREATEST(CEIL(EXTRACT(EPOCH FROM actualizable_desde - now())), 1)::bigint
+                          FROM perfil WHERE id = :id""")
+                .param("id", perfilId).query(Long.class).optional().orElse(1L);
+    }
+
+    /** Fija el cooldown desde ahora: corto tras un fallo, cero para devolver una reserva. */
+    void fijarCooldown(long perfilId, Duration cooldown) {
+        jdbc.sql("UPDATE perfil SET actualizable_desde = now() + make_interval(secs => :cooldown) WHERE id = :id")
+                .param("cooldown", cooldown.toSeconds()).param("id", perfilId).update();
     }
 
     Set<String> partidasGuardadas(List<String> riotIds) {
