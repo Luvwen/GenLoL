@@ -9,8 +9,10 @@ const RASGOS = ['CS_10', 'PRESION_TEMPRANA', 'VISION_COLOCADA', 'VISION_NEGADA',
 /**
  * Fortalezas y Puntos débiles de estilo frente a la media del personaje y Rol (KAN-33). Son
  * descriptivos: no influyen en la Nota. El lado se indica con texto e icono, no solo con color.
+ *
+ * @param nivel nivel de los encabezados de cada lado: uno debajo del título de la sección que lo contiene
  */
-export function RasgosEstilo({ rasgos }: { rasgos: Rasgos }) {
+export function RasgosEstilo({ rasgos, nivel = 4 }: { rasgos: Rasgos; nivel?: 3 | 4 }) {
   const { t } = useIdioma()
   const vacias = rasgos.fortalezas.length === 0 && rasgos.puntosDebiles.length === 0
   return (
@@ -22,24 +24,25 @@ export function RasgosEstilo({ rasgos }: { rasgos: Rasgos }) {
         <p className="rasgos__estado">{t('rasgos.sinDestacados')}</p>
       ) : (
         <div className="rasgos__lados">
-          <Lado lado="fortaleza" titulo={t('rasgos.fortalezas')} lista={rasgos.fortalezas} />
-          <Lado lado="debil" titulo={t('rasgos.puntosDebiles')} lista={rasgos.puntosDebiles} />
+          <Lado lado="fortaleza" titulo={t('rasgos.fortalezas')} lista={rasgos.fortalezas} nivel={nivel} />
+          <Lado lado="debil" titulo={t('rasgos.puntosDebiles')} lista={rasgos.puntosDebiles} nivel={nivel} />
         </div>
       )}
     </div>
   )
 }
 
-function Lado({ lado, titulo, lista }: { lado: 'fortaleza' | 'debil'; titulo: string; lista: Rasgo[] }) {
+function Lado({ lado, titulo, lista, nivel }: { lado: 'fortaleza' | 'debil'; titulo: string; lista: Rasgo[]; nivel: 3 | 4 }) {
+  const Titulo = nivel === 3 ? 'h3' : 'h4'
   const { t } = useIdioma()
   return (
     <div className={`rasgos__lado rasgos__lado--${lado}`}>
-      <h4 className="rasgos__titulo">
+      <Titulo className="rasgos__titulo">
         <span aria-hidden="true" className="rasgos__icono">
           {lado === 'fortaleza' ? '▲' : '▼'}
         </span>{' '}
         {titulo}
-      </h4>
+      </Titulo>
       {lista.length === 0 ? (
         <p className="rasgos__ninguno">{t('rasgos.ninguno')}</p>
       ) : (

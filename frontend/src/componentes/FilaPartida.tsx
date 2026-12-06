@@ -5,16 +5,25 @@ import { useIdioma } from '../i18n/idioma'
 import { formatoDuracion, formatoFecha, formatoNota } from '../formato'
 import type { RiotId } from '../riotId'
 import { Campeon } from './Campeon'
-import { rutaPartida } from '../rutas'
-
-const ROLES = new Set(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'])
+import type { CodigoRegion } from '../regiones'
+import { ROLES } from '../roles'
+import { rutaPartida, rutaPersonaje } from '../rutas'
 
 /** Fila del historial: solo Nota y Puesto, nunca el Desglose (eso está en el detalle). */
-export function FilaPartida({ partida, jugador }: { partida: PartidaResumen; jugador?: RiotId }) {
+export function FilaPartida({
+  partida,
+  jugador,
+  region,
+}: {
+  partida: PartidaResumen
+  jugador?: RiotId
+  /** Con región y jugador, la fila suma el enlace a sus rasgos con ese personaje (KAN-34). */
+  region?: CodigoRegion
+}) {
   const { t, idioma } = useIdioma()
   const resultado = partida.estado === 'REMAKE' ? 'remake' : partida.gano ? 'victoria' : 'derrota'
   return (
-    <li>
+    <li className="historial__item">
       <Link to={rutaPartida(partida.id, jugador)} className={`fila-partida fila-partida--${resultado}`}>
         <div className="fila-partida__juego">
           <span className="fila-partida__resultado">{t(`partida.${resultado}`)}</span>
@@ -43,6 +52,12 @@ export function FilaPartida({ partida, jugador }: { partida: PartidaResumen; jug
           )}
         </div>
       </Link>
+      {/* Enlace aparte (no dentro del de la fila: un enlace no puede contener otro). */}
+      {jugador && region && (
+        <Link to={rutaPersonaje(region, jugador, partida.campeonId)} className="historial__personaje">
+          {t('personaje.enlace')} <Campeon id={partida.campeonId} />
+        </Link>
+      )}
     </li>
   )
 }

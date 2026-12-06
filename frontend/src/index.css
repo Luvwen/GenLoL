@@ -937,3 +937,90 @@ p {
 .estado-api[data-status='down'] .estado-api__punto {
   background: var(--peligro);
 }
+
+/* Enlace de cada fila del historial a los rasgos con ese personaje (KAN-34). */
+.historial__item {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.historial__personaje {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  /* El espacio lo pone el texto: así el nombre accesible queda "Tu estilo con Ahri". */
+  white-space: pre;
+  padding: var(--espacio-1) var(--espacio-2);
+  border-radius: var(--radio-chico);
+  color: var(--acento-fuerte);
+  font-size: var(--texto-xs);
+  text-decoration: none;
+}
+
+.historial__personaje:hover {
+  background: var(--superficie-alta);
+  text-decoration: underline;
+}
+
+/* Pantalla de rasgos por personaje (KAN-34). */
+.personaje {
+  display: grid;
+  gap: var(--espacio-5);
+  max-width: 48rem;
+}
+
+.personaje__volver {
+  justify-self: start;
+  color: var(--acento-fuerte);
+  font-size: var(--texto-sm);
+  text-decoration: none;
+}
+
+.personaje__volver:hover {
+  text-decoration: underline;
+}
+
+.personaje__cabecera {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.personaje__titulo {
+  font-size: var(--texto-xl);
+  font-weight: 650;
+}
+
+.personaje__titulo .campeon__imagen {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.personaje__jugador {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.personaje__etiqueta {
+  margin-left: var(--espacio-1);
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.personaje__estilo {
+  display: grid;
+  gap: var(--espacio-3);
+  padding: var(--espacio-5);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.personaje__subtitulo {
+  font-size: var(--texto-lg);
+  font-weight: 600;
+}
+
+.personaje__base {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}

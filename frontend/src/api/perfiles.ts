@@ -1,6 +1,7 @@
 import { apiGet, apiPost, segmento } from './cliente'
 import type { CodigoRegion } from '../regiones'
 import { riotIdEnRuta, type RiotId } from '../riotId'
+import type { Rasgo } from './partidas'
 
 export type EstadoNota = 'EVALUADA' | 'ABANDONO' | 'REMAKE' | 'COLA_NO_EVALUABLE' | 'PENDIENTE'
 
@@ -43,6 +44,23 @@ export const obtenerPerfil = (region: CodigoRegion, riotId: RiotId, signal?: Abo
 /** Una página del historial de un Perfil ya guardado (nunca importa). */
 export const obtenerHistorial = (region: CodigoRegion, riotId: RiotId, pagina: number, signal?: AbortSignal) =>
   apiGet<Pagina<PartidaResumen>>(`${base(region, riotId)}/partidas?pagina=${pagina}&tamano=${TAMANO_PAGINA}`, signal)
+
+/** Rasgos del jugador con un personaje (KAN-32). Con DATOS_INSUFICIENTES: rol null, 0 Partidas y listas vacías. */
+export type RasgosPersonaje = {
+  estado: 'OK' | 'DATOS_INSUFICIENTES'
+  campeonId: number
+  rol: string | null
+  partidasUsadas: number
+  fortalezas: Rasgo[]
+  puntosDebiles: Rasgo[]
+}
+
+/** Mismo formato que valida el servidor: id numérico de personaje, positivo y sin ceros a la izquierda. */
+export const ID_CAMPEON = /^[1-9][0-9]{0,4}$/
+
+/** Rasgos por personaje de un Perfil ya guardado (nunca importa). */
+export const obtenerRasgosPersonaje = (region: CodigoRegion, riotId: RiotId, campeonId: number, signal?: AbortSignal) =>
+  apiGet<RasgosPersonaje>(`${base(region, riotId)}/personajes/${segmento(String(campeonId))}/rasgos`, signal)
 
 export type ResultadoActualizacion = { partidasNuevas: number; proximaActualizacion: string }
 

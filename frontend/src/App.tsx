@@ -7,6 +7,7 @@ import { Inicio } from './paginas/Inicio'
 import { NoEncontrada } from './paginas/NoEncontrada'
 import { DetallePartida } from './paginas/DetallePartida'
 import { Perfil } from './paginas/Perfil'
+import { PerfilPersonaje } from './paginas/PerfilPersonaje'
 
 export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
   return [
@@ -15,6 +16,7 @@ export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
       children: [
         { index: true, element: <Inicio /> },
         { path: 'perfil/:region/:riotId', element: <Perfil /> },
+        { path: 'perfil/:region/:riotId/personaje/:campeonId', element: <PerfilPersonaje /> },
         { path: 'partida/:id', element: <DetallePartida /> },
         { path: '*', element: <NoEncontrada /> },
       ],
