@@ -37,6 +37,19 @@ Todos los errores salen como `application/problem+json` con un `codigo` estable.
 | 503 | `SERVICIO_OCUPADO` |
 | 500 | `ERROR_INTERNO` |
 
-Los errores propios de Spring MVC (por ejemplo, un parámetro no numérico o un método no permitido) salen como problem+json, pero sin `codigo`.
+Los errores propios de Spring MVC también traen `codigo`:
+- 400: `PARAMETRO_INVALIDO`.
+- 404 de ruta: `RECURSO_NO_ENCONTRADO`.
+- 405: `METODO_NO_PERMITIDO`.
+
+## Límites conocidos
+
+- **Región**: la región de un Perfil la fija su primera importación. Si después se lo busca con otra
+  región, se devuelve el mismo Perfil con su región real y no se lo muda: la región que manda el
+  cliente no prueba nada, porque Account-v1 es global. Las transferencias de cuenta entre regiones
+  todavía no se detectan.
+- **Renombres**: si un Perfil guardado se renombra y otro jugador toma su Riot ID viejo, buscar ese
+  Riot ID muestra el Perfil viejo, porque un Perfil ya guardado no se consulta a Riot. Se corrige
+  cuando el dueño original lo busca con su nombre nuevo.
 
 El límite de peticiones por IP llega con KAN-25. Hasta entonces, la cuota de Riot la cuidan el tope de importaciones simultáneas y el tope global de Actualizaciones.
