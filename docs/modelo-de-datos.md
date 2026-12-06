@@ -135,7 +135,9 @@ todo ocurre dentro de la petición.
 `MotorDeEvaluacion` (KAN-16, KAN-17) es puro: la misma Partida con la misma versión de la Fórmula
 da siempre la misma Nota y el mismo Puesto. `EvaluacionService` lo corre dentro de la transacción
 que guarda cada Partida, así no quedan Partidas evaluables sin Evaluación. Volver a evaluar con la
-misma versión reemplaza Nota y Puesto (upsert).
+misma versión reemplaza Nota y Puesto (upsert). Solo se evalúan las Partidas que se guardan
+desde V6: las anteriores (en dev no había ninguna al aplicarla) y el cambio de versión de la
+Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
 
 - **Fórmula v1** (V6): pesos por Rol validados por el usuario; cada Rol suma 100. "Oro/CS" reparte
   su peso 50/50 entre oro/min y CS/min. Un Participante sin Rol usa el promedio de los 5 Roles.

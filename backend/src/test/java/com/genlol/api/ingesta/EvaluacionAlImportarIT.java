@@ -83,6 +83,31 @@ class EvaluacionAlImportarIT {
     }
 
     @Test
+    void laFormulaV1CargaCadaPesoDeLaTablaValidada() {
+        // Rol: KDA, part. kills, % daño, oro/min, CS/min, visión, objetivos (oro/CS 50/50).
+        Map<String, double[]> tabla = Map.of(
+                "TOP", new double[] {15, 10, 20, 12.5, 12.5, 10, 20},
+                "JUNGLE", new double[] {15, 20, 10, 7.5, 7.5, 10, 30},
+                "MIDDLE", new double[] {15, 15, 25, 12.5, 12.5, 5, 15},
+                "BOTTOM", new double[] {15, 10, 30, 15, 15, 5, 10},
+                "UTILITY", new double[] {15, 25, 5, 2.5, 2.5, 35, 15});
+        String[] metricas = {"KDA", "PARTICIPACION_KILLS", "PORCENTAJE_DANO", "ORO_POR_MINUTO", "CS_POR_MINUTO",
+                "VISION", "OBJETIVOS"};
+        int celdas = 0;
+        for (var rol : tabla.entrySet()) {
+            for (int i = 0; i < metricas.length; i++) {
+                BigDecimal peso = jdbc.queryForObject("""
+                        SELECT p.peso FROM formula_peso p JOIN formula_version v ON v.id = p.formula_version_id
+                         WHERE v.codigo = 'v1' AND p.rol = ? AND p.metrica_codigo = ?""", BigDecimal.class,
+                        rol.getKey(), metricas[i]);
+                assertThat(peso).as(rol.getKey() + " " + metricas[i]).isEqualByComparingTo(BigDecimal.valueOf(rol.getValue()[i]));
+                celdas++;
+            }
+        }
+        assertThat(celdas).isEqualTo(35);
+    }
+
+    @Test
     void unaPartidaRankedQuedaEvaluadaConNotaPuestoYVersion() {
         importar("Evalua", "puuid-evalua", "LA2_61000", PartidasDePrueba.jsonVariado("LA2_61000", "puuid-evalua", 420, -1));
 

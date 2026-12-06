@@ -121,9 +121,9 @@ class IngestaRepositorio {
     /**
      * Guarda la Partida con todos sus Participantes. Debe llamarse dentro de una transacción.
      *
-     * @return false si ya estaba guardada (otra importación la guardó antes)
+     * @return el id de la Partida si es nueva; vacío si ya estaba guardada (otra importación la
+     *         guardó antes)
      */
-    /** @return el id de la Partida si es nueva; vacío si ya estaba guardada */
     Optional<Long> guardarPartida(PartidaImportada p) {
         // Colas que el catálogo no conoce: se agregan como no evaluables.
         jdbc.sql("""

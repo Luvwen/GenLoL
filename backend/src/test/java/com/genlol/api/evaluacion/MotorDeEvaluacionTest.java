@@ -39,7 +39,7 @@ class MotorDeEvaluacionTest {
     /** Participante "promedio": todos iguales salvo lo que cambie el test. */
     private static DatosPartida.Participante jugador(long id) {
         return new DatosPartida.Participante(id, (short) (id <= 5 ? 100 : 200), ROLES[(int) ((id - 1) % 5)], false, null,
-                3, 3, 6, 180, 10000, 15000, 25, 5000);
+                3, 3, 6, 180, 10000, 15000, 20, 5000);
     }
 
     private static List<DatosPartida.Participante> diez(Map<Long, UnaryOperator<DatosPartida.Participante>> cambios) {
@@ -106,19 +106,18 @@ class MotorDeEvaluacionTest {
     @ParameterizedTest(name = "{0}: doble de visión → {1}")
     @CsvSource({"TOP, 5.50", "JUNGLE, 5.50", "MIDDLE, 5.25", "BOTTOM, 5.25", "UTILITY, 6.75"})
     void cadaRolPonderaSegunSusPesos(String rol, String esperada) {
-        // Con visión 2,25× la de los otros 9, queda en el doble del promedio de los 10: puntaje 1.
-        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> con(p, rol, 25 * 9 / 4)))), V1));
+        // Visión 45 vs 20 de los otros 9: promedio 22,5, justo el doble → puntaje 1 en visión.
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> con(p, rol, 45)))), V1));
 
-        // Visión 56 (no 56,25): el puntaje queda apenas debajo de 1.
-        assertThat(notas.get(1L).nota().doubleValue()).isCloseTo(Double.parseDouble(esperada), org.assertj.core.data.Offset.offset(0.02));
+        assertThat(notas.get(1L).nota()).isEqualByComparingTo(esperada);
     }
 
     @Test
     void sinRolUsaElPromedioDeLosPesos() {
         // Promedio de los pesos de visión: (10 + 10 + 5 + 5 + 35) / 5 = 13 → 5 + 5 × 0,13.
-        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> con(p, null, 225)))), V1));
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(1L, p -> con(p, null, 45)))), V1));
 
-        assertThat(notas.get(1L).nota().doubleValue()).isCloseTo(5.65, org.assertj.core.data.Offset.offset(0.02));
+        assertThat(notas.get(1L).nota()).isEqualByComparingTo("5.65");
     }
 
     @Test
@@ -230,6 +229,23 @@ class MotorDeEvaluacionTest {
 
         var conMejor = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(9L, p -> escalado(p, 2)))), V1));
         assertThat(conMejor.get(9L).puesto()).isEqualTo(1);
+    }
+
+    @Test
+    void conLaNotaEmpatadaGanaElDeMayorPorcentajeDeDano() {
+        // 1 de daño de diferencia: todos siguen en 5,00 al redondear, pero cambia el % de daño.
+        var notas = porId(MotorDeEvaluacion.evaluar(partida(diez(Map.of(
+                6L, p -> danoDe(p, 15001), 1L, p -> danoDe(p, 14999)))), V1));
+
+        assertThat(notas.values()).allSatisfy(e -> assertThat(e.nota()).isEqualByComparingTo("5.00"));
+        assertThat(notas.get(6L).puesto()).isEqualTo(1);
+        // El de menor id tiene menos daño que todos: queda último pese al id.
+        assertThat(notas.get(1L).puesto()).isEqualTo(10);
+    }
+
+    private static DatosPartida.Participante danoDe(DatosPartida.Participante p, int dano) {
+        return new DatosPartida.Participante(p.id(), p.equipo(), p.rol(), false, null, p.asesinatos(), p.muertes(),
+                p.asistencias(), p.cs(), p.oro(), dano, p.puntajeVision(), p.danoObjetivos());
     }
 
     @Test

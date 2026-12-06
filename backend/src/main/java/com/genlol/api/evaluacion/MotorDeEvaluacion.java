@@ -40,8 +40,11 @@ public final class MotorDeEvaluacion {
         if (!partida.colaEvaluable() || partida.remake() || partida.participantes().isEmpty()) {
             return List.of();
         }
+        // Orden fijo de entrada: las sumas en double no dependen del orden en que llegan.
+        List<DatosPartida.Participante> todos = partida.participantes().stream()
+                .sorted(Comparator.comparingLong(DatosPartida.Participante::id)).toList();
         Map<Long, Map<Metrica, Double>> valores = valores(partida);
-        List<DatosPartida.Participante> evaluados = partida.participantes().stream().filter(p -> !p.abandono()).toList();
+        List<DatosPartida.Participante> evaluados = todos.stream().filter(p -> !p.abandono()).toList();
 
         Map<Metrica, Double> promedios = new EnumMap<>(Metrica.class);
         for (Metrica m : Metrica.values()) {
@@ -69,7 +72,7 @@ public final class MotorDeEvaluacion {
 
         List<DatosPartida.Participante> orden = new ArrayList<>(evaluados);
         orden.sort(porNota);
-        partida.participantes().stream().filter(DatosPartida.Participante::abandono).sorted(porSalida).forEach(orden::add);
+        todos.stream().filter(DatosPartida.Participante::abandono).sorted(porSalida).forEach(orden::add);
 
         List<Evaluacion> resultado = new ArrayList<>();
         for (int i = 0; i < orden.size(); i++) {
@@ -84,7 +87,9 @@ public final class MotorDeEvaluacion {
         double minutos = Math.max(partida.duracionSegundos(), 1) / 60.0;
         Map<Short, Integer> killsPorEquipo = new HashMap<>();
         Map<Short, Long> danoPorEquipo = new HashMap<>();
-        for (DatosPartida.Participante p : partida.participantes()) {
+        List<DatosPartida.Participante> todos = partida.participantes().stream()
+                .sorted(Comparator.comparingLong(DatosPartida.Participante::id)).toList();
+        for (DatosPartida.Participante p : todos) {
             killsPorEquipo.merge(p.equipo(), p.asesinatos(), Integer::sum);
             danoPorEquipo.merge(p.equipo(), (long) p.danoCampeones(), Long::sum);
         }

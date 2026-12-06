@@ -2,6 +2,7 @@ package com.genlol.api.evaluacion;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Una versión de la Fórmula: peso (en %) de cada Métrica por Rol. Cada Rol suma 100.
@@ -21,10 +22,11 @@ public record Formula(short versionId, String codigo, Map<String, Map<Metrica, D
         if (delRol != null) {
             return delRol;
         }
+        // Roles en orden fijo y división al final: el resultado no depende del orden del mapa.
+        Map<Metrica, Double> suma = new EnumMap<>(Metrica.class);
+        new TreeMap<>(pesosPorRol).values().forEach(pesos -> pesos.forEach((m, p) -> suma.merge(m, p, Double::sum)));
         Map<Metrica, Double> promedio = new EnumMap<>(Metrica.class);
-        for (Map<Metrica, Double> pesos : pesosPorRol.values()) {
-            pesos.forEach((m, p) -> promedio.merge(m, p / pesosPorRol.size(), Double::sum));
-        }
+        suma.forEach((m, total) -> promedio.put(m, total / pesosPorRol.size()));
         return promedio;
     }
 }
