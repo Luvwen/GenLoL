@@ -17,15 +17,17 @@ async function buscar(page: Page, riotId: string) {
   await page.getByRole('button', { name: 'Buscar' }).click()
 }
 
+const PERFIL = {
+  nombre: 'Jugador Uno',
+  etiqueta: 'LAS',
+  region: 'la2',
+  ultimaActualizacion: null,
+  proximaActualizacion: null,
+  historial: { items: [], pagina: 0, tamano: 20, hayMas: false },
+}
+
 test('una búsqueda exitosa lleva al Perfil', async ({ page }) => {
-  await simularApi(page, 200, {
-    nombre: 'Jugador Uno',
-    etiqueta: 'LAS',
-    region: 'la2',
-    ultimaActualizacion: null,
-    proximaActualizacion: null,
-    historial: { items: [], pagina: 0, tamano: 20, hayMas: false },
-  })
+  await simularApi(page, 200, PERFIL)
 
   await buscar(page, 'Jugador Uno#LAS')
 
@@ -42,11 +44,19 @@ test('un Riot ID inexistente muestra no encontrado', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('un error de la API muestra el error y deja reintentar', async ({ page }) => {
-  await simularApi(page, 502, { status: 502, codigo: 'RIOT_NO_DISPONIBLE' })
+test('un error de la API muestra el error y al reintentar llega al Perfil', async ({ page }) => {
+  let pedidos = 0
+  await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
+  await page.route('**/perfiles/**', (r) =>
+    ++pedidos === 1
+      ? r.fulfill({ status: 502, contentType: 'application/problem+json', body: JSON.stringify({ codigo: 'RIOT_NO_DISPONIBLE' }) })
+      : r.fulfill({ json: PERFIL }),
+  )
 
   await buscar(page, 'Jugador Uno#LAS')
-
   await expect(page.getByRole('alert')).toContainText('No pudimos completar la búsqueda')
-  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible()
+  // Reintentar queda deshabilitado durante el intervalo mínimo; Playwright espera a que se habilite.
+  await page.getByRole('button', { name: 'Reintentar' }).click()
+
+  await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS$/)
 })

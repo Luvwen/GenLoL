@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,10 +10,10 @@ function Destino() {
   return <p data-testid="destino">{decodeURIComponent(ubicacion.pathname)}</p>
 }
 
-function renderizarBusqueda() {
+function renderizarBusqueda(intervalo = 0) {
   return renderizar(
     <Routes>
-      <Route path="/" element={<Busqueda />} />
+      <Route path="/" element={<Busqueda intervaloMinimoMs={intervalo} />} />
       <Route path="/perfil/:region/:riotId" element={<Destino />} />
     </Routes>,
   )
@@ -69,6 +69,7 @@ describe('Búsqueda', () => {
 
     expect(screen.getByLabelText('Riot ID')).toHaveAccessibleDescription(/Nombre#TAG/)
     expect(screen.getByLabelText('Riot ID')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Riot ID')).toHaveFocus()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -83,7 +84,7 @@ describe('Búsqueda', () => {
   })
 
   it('con 429 pide esperar los segundos del Retry-After', async () => {
-    responder(429, { codigo: 'SERVICIO_OCUPADO' }, { 'Retry-After': '30' })
+    responder(429, { codigo: 'EN_ESPERA' }, { 'Retry-After': '30' })
     renderizarBusqueda()
 
     await userEvent.type(screen.getByLabelText('Riot ID'), 'Jugador Uno#LAS')
@@ -98,9 +99,52 @@ describe('Búsqueda', () => {
 
     await userEvent.type(screen.getByLabelText('Riot ID'), 'Jugador Uno#LAS')
     await userEvent.click(screen.getByRole('button', { name: 'Buscar' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos completar la búsqueda')
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('no deja reenviar antes del intervalo mínimo aunque la respuesta sea inmediata', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const usuario = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const fetchMock = responder(404, { codigo: 'PERFIL_NO_ENCONTRADO' })
+      renderizarBusqueda(1000)
+
+      await usuario.type(screen.getByLabelText('Riot ID'), 'Nadie Nunca#XYZ')
+      await usuario.click(screen.getByRole('button', { name: 'Buscar' }))
+      await screen.findByRole('alert')
+      expect(screen.getByRole('button', { name: 'Buscar' })).toBeDisabled()
+      await usuario.type(screen.getByLabelText('Riot ID'), '{Enter}')
+      expect(fetchMock).toHaveBeenCalledOnce()
+
+      await act(() => vi.advanceTimersByTimeAsync(1000))
+      await usuario.click(screen.getByRole('button', { name: 'Buscar' }))
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tras un 429 el botón queda bloqueado los segundos indicados', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const usuario = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      responder(429, { codigo: 'EN_ESPERA' }, { 'Retry-After': '30' })
+      renderizarBusqueda(1000)
+
+      await usuario.type(screen.getByLabelText('Riot ID'), 'Jugador Uno#LAS')
+      await usuario.click(screen.getByRole('button', { name: 'Buscar' }))
+      await screen.findByRole('alert')
+
+      await act(() => vi.advanceTimersByTimeAsync(29_000))
+      expect(screen.getByRole('button', { name: 'Buscar' })).toBeDisabled()
+      await act(() => vi.advanceTimersByTimeAsync(1_000))
+      expect(screen.getByRole('button', { name: 'Buscar' })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('mientras busca, el botón queda ocupado y no se manda dos veces', async () => {
