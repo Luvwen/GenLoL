@@ -55,7 +55,7 @@ test('el Perfil carga el historial y una fila lleva al detalle', async ({ page }
   await expect(page.getByText('Sin Nota')).toBeVisible()
 
   await page.getByRole('link').filter({ hasText: 'Puesto 2' }).first().click()
-  await expect(page).toHaveURL(/\/partida\/LA2_1$/)
+  await expect(page).toHaveURL(/\/partida\/LA2_1\?jugador=Jugador%20Uno-LAS$/)
 })
 
 test('en móvil no hay scroll horizontal y pasa axe', async ({ page }) => {

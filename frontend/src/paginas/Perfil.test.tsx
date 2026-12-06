@@ -170,7 +170,7 @@ describe('pantalla de Perfil', () => {
     renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?pagina=3', '/perfil/la2/Jugador%20Uno-LAS?pagina=2')
     expect(await screen.findByText('Página 4')).toBeInTheDocument()
     // La página 1+ se pide al llegar el Perfil: 'Página N' puede verse antes que la lista.
-    expect(await screen.findByRole('link')).toHaveAttribute('href', '/partida/LA2_3')
+    expect(await screen.findByRole('link')).toHaveAttribute('href', '/partida/LA2_3?jugador=Jugador%20Uno-LAS')
 
     await userEvent.click(screen.getByRole('button', { name: 'ir' }))
 
@@ -179,7 +179,7 @@ describe('pantalla de Perfil', () => {
     expect(screen.getByText('Cargando…')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
     liberar()
-    expect(await screen.findByRole('link')).toHaveAttribute('href', '/partida/LA2_2')
+    expect(await screen.findByRole('link')).toHaveAttribute('href', '/partida/LA2_2?jugador=Jugador%20Uno-LAS')
   })
 
   it('Actualizar recarga el historial y avisa cuántas Partidas nuevas llegaron', async () => {

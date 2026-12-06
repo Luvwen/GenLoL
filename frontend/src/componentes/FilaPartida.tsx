@@ -3,17 +3,18 @@ import type { PartidaResumen } from '../api/perfiles'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { formatoDuracion, formatoFecha, formatoNota } from '../formato'
+import type { RiotId } from '../riotId'
 import { rutaPartida } from '../rutas'
 
 const ROLES = new Set(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'])
 
 /** Fila del historial: solo Nota y Puesto, nunca el Desglose (eso está en el detalle). */
-export function FilaPartida({ partida }: { partida: PartidaResumen }) {
+export function FilaPartida({ partida, jugador }: { partida: PartidaResumen; jugador?: RiotId }) {
   const { t, idioma } = useIdioma()
   const resultado = partida.estado === 'REMAKE' ? 'remake' : partida.gano ? 'victoria' : 'derrota'
   return (
     <li>
-      <Link to={rutaPartida(partida.id)} className={`fila-partida fila-partida--${resultado}`}>
+      <Link to={rutaPartida(partida.id, jugador)} className={`fila-partida fila-partida--${resultado}`}>
         <div className="fila-partida__juego">
           <span className="fila-partida__resultado">{t(`partida.${resultado}`)}</span>
           <span className="fila-partida__cola">{partida.cola.nombre}</span>
