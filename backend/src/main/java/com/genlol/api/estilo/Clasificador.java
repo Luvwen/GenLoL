@@ -14,6 +14,7 @@ import java.util.Map;
  *   <li>Media 0 o menor que la mínima del rasgo: se omite (sin divisiones por cero ni NaN).</li>
  *   <li>Diferencia relativa = (valor − media) / media, con el signo invertido en "muere poco".
  *       Fortaleza desde +30 %, Punto débil desde −30 %; justo en ±30 % entra.</li>
+ *   <li>Sin ningún rasgo comparable: {@link RasgosDeEstilo#NINGUNO} (estado SIN_DATOS).</li>
  *   <li>Hasta 3 por lado, de mayor a menor diferencia; empate por orden del rasgo (estable).</li>
  * </ul>
  */
@@ -38,6 +39,7 @@ final class Clasificador {
     static RasgosDeEstilo clasificar(Map<Rasgo, Double> valores, Map<Rasgo, Media> medias) {
         List<RasgoClasificado> fortalezas = new ArrayList<>();
         List<RasgoClasificado> debiles = new ArrayList<>();
+        int comparados = 0;
         for (Rasgo rasgo : Rasgo.values()) {
             Double valor = valores.get(rasgo);
             Media media = medias.get(rasgo);
@@ -48,6 +50,7 @@ final class Clasificador {
             if (!Double.isFinite(referencia) || referencia <= 0 || referencia < rasgo.mediaMinima()) {
                 continue;
             }
+            comparados++;
             double diferencia = (valor - referencia) / referencia;
             if (rasgo.menorEsMejor()) {
                 diferencia = -diferencia;
@@ -59,7 +62,10 @@ final class Clasificador {
                 debiles.add(clasificado);
             }
         }
-        return new RasgosDeEstilo(mejores(fortalezas), mejores(debiles));
+        if (comparados == 0) {
+            return RasgosDeEstilo.NINGUNO;
+        }
+        return new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO, mejores(fortalezas), mejores(debiles));
     }
 
     /** Los de mayor diferencia absoluta; a igual diferencia, el orden de {@link Rasgo}. */

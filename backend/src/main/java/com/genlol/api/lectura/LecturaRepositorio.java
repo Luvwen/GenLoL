@@ -1,5 +1,7 @@
 package com.genlol.api.lectura;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -10,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.genlol.api.estilo.RasgoClasificado;
+import com.genlol.api.estilo.RasgosDeEstilo;
+import com.genlol.api.estilo.RasgosService;
 import com.genlol.api.evaluacion.VersionDeLectura;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -34,9 +39,11 @@ class LecturaRepositorio {
              AND EXISTS (SELECT 1 FROM participante a WHERE a.partida_id = p.id AND a.abandono))""";
 
     private final JdbcClient jdbc;
+    private final RasgosService rasgos;
 
-    LecturaRepositorio(JdbcClient jdbc) {
+    LecturaRepositorio(JdbcClient jdbc, RasgosService rasgos) {
         this.jdbc = jdbc;
+        this.rasgos = rasgos;
     }
 
     /** Perfil ya importado, por región y Riot ID sin distinguir mayúsculas. */
@@ -119,6 +126,7 @@ class LecturaRepositorio {
                     return null;
                 })
                 .list();
+        Map<Long, RasgosDeEstilo> estilo = rasgos.dePartida(partidaId);
         return jdbc.sql("""
                         SELECT x.id, f.nombre_juego, f.etiqueta, x.equipo, x.rol, x.campeon_id, x.gano, x.abandono,
                                x.asesinatos, x.muertes, x.asistencias, x.cs, x.oro, x.dano_campeones, x.puntaje_vision,
@@ -138,8 +146,25 @@ class LecturaRepositorio {
                         rs.getInt("asistencias"), rs.getInt("cs"), rs.getInt("oro"), rs.getInt("dano_campeones"),
                         rs.getInt("puntaje_vision"), rs.getInt("dano_objetivos"), rs.getBigDecimal("nota"),
                         (Integer) rs.getObject("puesto"), estado(rs),
-                        List.copyOf(desglose.getOrDefault(rs.getLong("id"), List.of()))))
+                        List.copyOf(desglose.getOrDefault(rs.getLong("id"), List.of())),
+                        rasgos(estilo.getOrDefault(rs.getLong("id"), RasgosDeEstilo.NINGUNO))))
                 .list();
+    }
+
+    /** Al contrato: valores con 3 decimales y diferencia con 1 (lo que se muestra). */
+    private static Respuestas.Rasgos rasgos(RasgosDeEstilo r) {
+        return new Respuestas.Rasgos(r.estado().name(), rasgos(r.fortalezas()), rasgos(r.puntosDebiles()));
+    }
+
+    private static List<Respuestas.Rasgo> rasgos(List<RasgoClasificado> lista) {
+        return lista.stream()
+                .map(r -> new Respuestas.Rasgo(r.rasgo().name(), redondeo(r.valor(), 3), redondeo(r.media(), 3),
+                        redondeo(r.diferenciaPorcentual(), 1), r.muestra()))
+                .toList();
+    }
+
+    private static BigDecimal redondeo(double valor, int decimales) {
+        return BigDecimal.valueOf(valor).setScale(decimales, RoundingMode.HALF_UP);
     }
 
     private static PerfilGuardado perfil(ResultSet rs, int n) throws SQLException {

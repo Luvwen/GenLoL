@@ -35,7 +35,24 @@ final class Respuestas {
     record Participante(String nombre, String etiqueta, int equipo, String rol, int campeonId, boolean gano,
             boolean abandono, int asesinatos, int muertes, int asistencias, int cs, int oro, int danoCampeones,
             int puntajeVision, int danoObjetivos, BigDecimal nota, Integer puesto, EstadoNota estado,
-            List<MetricaDesglose> desglose) {
+            List<MetricaDesglose> desglose, Rasgos rasgos) {
+    }
+
+    /**
+     * Un rasgo de estilo frente a la media de su personaje y Rol (KAN-31).
+     *
+     * @param diferenciaPorcentual ya orientada: positiva = mejor que la media (en "muere poco", morir
+     *                             menos da positivo)
+     * @param muestra              Partidas con valor que forman la media
+     */
+    record Rasgo(String rasgo, BigDecimal valor, BigDecimal media, BigDecimal diferenciaPorcentual, long muestra) {
+    }
+
+    /**
+     * Fortalezas y Puntos débiles de un Participante. {@code estado}: {@code CLASIFICADO} (las listas
+     * pueden venir vacías: nada se aleja ±30 % de la media) o {@code SIN_DATOS} (no hay con qué comparar).
+     */
+    record Rasgos(String estado, List<Rasgo> fortalezas, List<Rasgo> puntosDebiles) {
     }
 
     /** Detalle de una Partida: todos los Participantes, con Nota, Puesto y Desglose de la versión de lectura. */

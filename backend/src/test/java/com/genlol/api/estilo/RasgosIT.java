@@ -6,6 +6,13 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.genlol.api.TestcontainersConfiguration;
 import com.genlol.api.ingesta.ImportacionService;
@@ -14,6 +21,7 @@ import com.genlol.api.riot.RiotId;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -26,6 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -54,6 +63,9 @@ class RasgosIT {
 
     @Autowired
     RasgosService rasgos;
+
+    @MockitoSpyBean
+    MediasRepositorio repositorio;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -201,11 +213,58 @@ class RasgosIT {
             assertThat(d.valor()).isCloseTo(12 / 30.0, within(1e-9));
             assertThat(d.media()).isCloseTo(6.25 / 30, within(1e-9));
         });
-        // En una Partida en la que jugó normal, queda parejo.
-        assertThat(rasgos.de("LA2_940011", "puuid-e2e")).isEqualTo(RasgosDeEstilo.NINGUNO);
+        // En una Partida en la que jugó normal, queda parejo: clasificado, sin rasgos destacados.
+        assertThat(rasgos.de("LA2_940011", "puuid-e2e"))
+                .isEqualTo(new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO, List.of(), List.of()));
         // Un personaje con una sola Partida en la base: sin muestra, sin rasgos.
         assertThat(rasgos.de("LA2_940010", "e2e-raro-0")).isEqualTo(RasgosDeEstilo.NINGUNO);
         // Ids inexistentes: vacío, sin error.
         assertThat(rasgos.de("LA2_1", "nadie")).isEqualTo(RasgosDeEstilo.NINGUNO);
+    }
+
+    @Test
+    void porPartidaDaLoMismoQuePorParticipanteConDosConsultasFijas() {
+        var partidas = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < 11; i++) {
+            String id = "LA2_9500" + (10 + i);
+            J yo = i == 0 ? new J("puuid-lote", 501, "TOP", 2, 12, 1800) : new J("puuid-lote", 501, "TOP");
+            partidas.put(id, partida(id, 420, false, diez(id, yo, new J("lote-otro-" + i, 501, "TOP"),
+                    new J("lote-raro-" + i, i == 0 ? 778 : 502, "JUNGLE"))));
+        }
+        importar("Lote", "puuid-lote", partidas);
+        long partidaId = jdbc.queryForObject("SELECT id FROM partida WHERE riot_id = 'LA2_950010'", Long.class);
+        Map<String, Long> participante = new HashMap<>();
+        jdbc.query("SELECT f.puuid, x.id FROM participante x JOIN perfil f ON f.id = x.perfil_id WHERE x.partida_id = ?",
+                rs -> {
+                    participante.put(rs.getString(1), rs.getLong(2));
+                }, partidaId);
+        clearInvocations(repositorio);
+
+        Map<Long, RasgosDeEstilo> lote = rasgos.dePartida(partidaId);
+
+        // Una consulta de valores y una de medias, ninguna por Participante.
+        verify(repositorio, times(1)).participantesDePartida(partidaId);
+        verify(repositorio, times(1)).mediasDePartida(partidaId);
+        verify(repositorio, never()).medias(anyInt(), anyString());
+        verify(repositorio, never()).participante(anyString(), anyString());
+        assertThat(lote).hasSize(10);
+        assertThat(lote.get(participante.get("puuid-lote")))
+                .isEqualTo(rasgos.de("LA2_950010", "puuid-lote"))
+                .satisfies(r -> assertThat(r.fortalezas()).hasSize(3));
+        // Un personaje con una sola Partida en la base: sin muestra.
+        assertThat(lote.get(participante.get("lote-raro-0"))).isEqualTo(RasgosDeEstilo.NINGUNO);
+    }
+
+    @Test
+    void porPartidaSinClasificablesNoConsultaMedias() {
+        var partidas = new java.util.LinkedHashMap<String, String>();
+        partidas.put("LA2_96001", partida("LA2_96001", 450, false, diez("LA2_96001", new J("puuid-aram", 601, "TOP"))));
+        importar("AramLote", "puuid-aram", partidas);
+        long partidaId = jdbc.queryForObject("SELECT id FROM partida WHERE riot_id = 'LA2_96001'", Long.class);
+        clearInvocations(repositorio);
+
+        assertThat(rasgos.dePartida(partidaId)).hasSize(10).allSatisfy((id, r) -> assertThat(r).isEqualTo(RasgosDeEstilo.NINGUNO));
+        verify(repositorio, never()).mediasDePartida(anyLong());
+        assertThat(rasgos.dePartida(Long.MAX_VALUE)).isEmpty();
     }
 }

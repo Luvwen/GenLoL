@@ -7,7 +7,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | --- | --- |
 | `GET /perfiles/{region}/{Nombre-TAG}` | El Perfil y la primera página de su historial. Si el Perfil no está guardado, lo importa (KAN-13). Si ya está, no consulta a Riot. |
 | `GET /perfiles/{region}/{Nombre-TAG}/partidas?pagina=0&tamano=20` | El historial paginado de un Perfil ya guardado, de la Partida más nueva a la más vieja. `tamano` va de 1 a 50. |
-| `GET /partidas/{idDeRiot}` | El detalle de una Partida: los Participantes ordenados por Puesto, con Nota y Desglose. |
+| `GET /partidas/{idDeRiot}` | El detalle de una Partida: los Participantes ordenados por Puesto, con Nota, Desglose y rasgos de estilo. |
 | `POST /perfiles/{region}/{Nombre-TAG}/actualizar` | La Actualización a demanda (KAN-14). |
 
 ## Reglas
@@ -21,6 +21,11 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `COLA_NO_EVALUABLE`: por ejemplo ARAM.
   - `PENDIENTE`: le falta la Nota en la versión de lectura.
 - **`marcada`**: la Partida es evaluable y tiene al menos un Abandono.
+- **`rasgos`** de cada Participante en el detalle (KAN-31): sus Fortalezas y Puntos débiles frente a la media de su personaje y Rol. Son descriptivos y no tocan la Nota.
+  - `estado` vale `CLASIFICADO` si al menos un rasgo se pudo comparar; las listas pueden venir vacías si ninguno se aleja ±30 % de la media. Vale `SIN_DATOS` si no hay con qué comparar: cola no evaluable, Remake, Abandono, sin Rol, sin valores o media con menos de 10 Partidas.
+  - `fortalezas` y `puntosDebiles` tienen hasta 3 elementos cada una. Cada elemento trae `rasgo`, `valor`, `media`, `diferenciaPorcentual` y `muestra` (cuántas Partidas forman la media).
+  - `diferenciaPorcentual` viene orientada: positiva es mejor. En `MUERTES` ("muere poco"), −92 se lee "muere un 92 % más que la media".
+  - Se calculan con dos consultas por Partida, sin importar cuántos Participantes tenga.
 - **Datos expuestos**: no se exponen PUUID ni ids internos. Las Partidas se identifican por su id de Riot.
 - **Caché**: todas las respuestas llevan `Cache-Control: no-store`.
 
