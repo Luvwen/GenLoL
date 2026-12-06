@@ -93,6 +93,11 @@ class ImportacionIT {
         return ids;
     }
 
+    private void demorar(String id, String puuid) {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + id))
+                .willReturn(okJson(PartidasDePrueba.json(id, puuid, 420, 10)).withFixedDelay(400)));
+    }
+
     private void demorar(String id, String puuid, String otros) {
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + id))
                 .willReturn(okJson(PartidasDePrueba.json(id, puuid, 420, 10, otros)).withFixedDelay(400)));
@@ -238,7 +243,7 @@ class ImportacionIT {
     void dosBusquedasSimultaneasDelMismoPerfilImportanUnaSolaVez() throws Exception {
         cuenta("Nueve", "LAS", "puuid-nueve");
         List<String> deNueve = partidas("puuid-nueve", "9", 20);
-        demorar(deNueve.getFirst(), "puuid-nueve", deNueve.getFirst().toLowerCase().replace('_', '-'));
+        demorar(deNueve.getFirst(), "puuid-nueve");
 
         try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var a = hilos.submit(() -> importacion.importarPrimeraVez(RiotId.parsear("Nueve#LAS"), Plataforma.LA2));
