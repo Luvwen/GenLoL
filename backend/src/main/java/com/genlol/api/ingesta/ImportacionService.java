@@ -25,6 +25,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -100,7 +101,7 @@ public class ImportacionService {
             Resultado resultado = importar(cuenta, riotId, plataforma);
             propia.complete(resultado);
             return resultado;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             propia.completeExceptionally(e);
             throw e;
         } finally {
@@ -109,12 +110,15 @@ public class ImportacionService {
     }
 
     private Resultado importar(CuentaRiot cuenta, RiotId riotId, Plataforma plataforma) {
+        // Riot ID canónico (mayúsculas como las tiene Riot); lo escrito por el usuario solo si falta.
+        String nombre = cuenta.gameName() == null || cuenta.gameName().isBlank() ? riotId.nombre() : cuenta.gameName();
+        String etiqueta = cuenta.tagLine() == null || cuenta.tagLine().isBlank() ? riotId.etiqueta() : cuenta.tagLine();
         try {
             var existente = repositorio.perfilPorPuuid(cuenta.puuid());
             if (existente.isPresent() && existente.get().ultimaActualizacion() != null) {
                 // Ya importado: solo se refrescan Riot ID y región, que pueden haber cambiado.
                 tx.executeWithoutResult(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
-                        riotId.nombre(), riotId.etiqueta()));
+                        nombre, etiqueta));
                 return new Resultado(existente.get().id(), true, 0);
             }
 
@@ -123,14 +127,15 @@ public class ImportacionService {
             }
             try {
                 long perfilId = tx.execute(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
-                        riotId.nombre(), riotId.etiqueta()));
+                        nombre, etiqueta));
                 int nuevas = importarPartidas(cuenta.puuid(), plataforma);
                 tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, reloj.instant()));
                 return new Resultado(perfilId, false, nuevas);
             } finally {
                 cupos.release();
             }
-        } catch (DataAccessException e) {
+        } catch (DataAccessException | TransactionException e) {
+            // TransactionException: no se pudo abrir la transacción (sin conexión, pool agotado).
             throw new IngestaException.Reintentable("Error al guardar la importación, reintentar más tarde", e);
         }
     }

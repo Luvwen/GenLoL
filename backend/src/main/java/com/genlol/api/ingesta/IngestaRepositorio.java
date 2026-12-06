@@ -117,13 +117,14 @@ class IngestaRepositorio {
      * Id del Perfil de otro Participante. Si no existe se crea con lo que trae la Partida; si existe
      * no se pisan sus datos (la Partida puede ser vieja y su Riot ID estar desactualizado). El
      * {@code DO UPDATE} sin cambios hace que siempre devuelva el id, también si otra transacción
-     * lo creó mientras tanto (con {@code DO NOTHING} no devolvería nada).
+     * lo creó mientras tanto (con {@code DO NOTHING} no devolvería nada). Toca una columna que no
+     * es clave para tomar el lock más liviano (no choca con las FK de otras transacciones).
      */
     private long idDePerfil(PartidaImportada.Jugador j, String region) {
         return jdbc.sql("""
                         INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta)
                         VALUES (:puuid, :region, :nombre, :etiqueta)
-                        ON CONFLICT (puuid) DO UPDATE SET puuid = EXCLUDED.puuid
+                        ON CONFLICT (puuid) DO UPDATE SET region_codigo = perfil.region_codigo
                         RETURNING id""")
                 .param("puuid", j.puuid()).param("region", region).param("nombre", j.nombreJuego())
                 .param("etiqueta", j.etiqueta())

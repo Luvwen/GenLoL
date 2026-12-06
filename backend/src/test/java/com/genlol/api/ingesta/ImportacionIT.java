@@ -93,6 +93,11 @@ class ImportacionIT {
         return ids;
     }
 
+    private void demorar(String id, String puuid, String otros) {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + id))
+                .willReturn(okJson(PartidasDePrueba.json(id, puuid, 420, 10, otros)).withFixedDelay(400)));
+    }
+
     // --- tests -------------------------------------------------------------
 
     @Test
@@ -124,6 +129,19 @@ class ImportacionIT {
         assertThat(resultado.partidasNuevas()).isZero();
         assertThat(partidasDe("puuid-dos")).isEqualTo(20);
         riot.verify(0, getRequestedFor(urlPathMatching("/lol/match/v5/.*")));
+    }
+
+    @Test
+    void elPerfilQuedaConElRiotIdQueDevuelveRiot() {
+        cuenta("Mayus", "LAS", "puuid-mayus");
+        partidas("puuid-mayus", "13", 1);
+        riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-riot-id/mayus/las"))
+                .willReturn(okJson("{\"puuid\":\"puuid-mayus\",\"gameName\":\"Mayus\",\"tagLine\":\"LAS\"}")));
+
+        importacion.importarPrimeraVez(RiotId.parsear("mayus#las"), Plataforma.LA2);
+
+        assertThat(jdbc.queryForObject("SELECT nombre_juego || '#' || etiqueta FROM perfil WHERE puuid = 'puuid-mayus'",
+                String.class)).isEqualTo("Mayus#LAS");
     }
 
     @Test
@@ -163,7 +181,7 @@ class ImportacionIT {
         // Las dos primeras quedaron enteras; ninguna a medias; el Perfil sin Actualización.
         assertThat(partidasDe("puuid-cuatro")).isEqualTo(2);
         assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM partida p WHERE p.riot_id LIKE 'LA2_04___'
+                SELECT count(*) FROM partida p WHERE p.riot_id LIKE 'LA2!_04%' ESCAPE '!'
                    AND (SELECT count(*) FROM participante x WHERE x.partida_id = p.id) <> 10""", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT ultima_actualizacion FROM perfil WHERE puuid = 'puuid-cuatro'",
                 java.sql.Timestamp.class)).isNull();
@@ -196,8 +214,12 @@ class ImportacionIT {
         cuenta("Siete", "LAS", "puuid-siete");
         cuenta("Ocho", "LAS", "puuid-ocho");
         // Las 20 Partidas de cada uno tienen a los mismos 9 jugadores nuevos.
-        partidasCompartidas("puuid-siete", "7", 20, "compartido");
-        partidasCompartidas("puuid-ocho", "8", 20, "compartido");
+        List<String> deSiete = partidasCompartidas("puuid-siete", "7", 20, "compartido");
+        List<String> deOcho = partidasCompartidas("puuid-ocho", "8", 20, "compartido");
+        // Demora en la primera Partida de cada uno: los dos hilos llegan juntos a guardar a los
+        // mismos jugadores nuevos, así que las transacciones se superponen siempre.
+        demorar(deSiete.getFirst(), "puuid-siete", "compartido");
+        demorar(deOcho.getFirst(), "puuid-ocho", "compartido");
 
         try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var a = hilos.submit(() -> importacion.importarPrimeraVez(RiotId.parsear("Siete#LAS"), Plataforma.LA2));
@@ -215,7 +237,8 @@ class ImportacionIT {
     @Test
     void dosBusquedasSimultaneasDelMismoPerfilImportanUnaSolaVez() throws Exception {
         cuenta("Nueve", "LAS", "puuid-nueve");
-        partidas("puuid-nueve", "9", 20);
+        List<String> deNueve = partidas("puuid-nueve", "9", 20);
+        demorar(deNueve.getFirst(), "puuid-nueve", deNueve.getFirst().toLowerCase().replace('_', '-'));
 
         try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var a = hilos.submit(() -> importacion.importarPrimeraVez(RiotId.parsear("Nueve#LAS"), Plataforma.LA2));
