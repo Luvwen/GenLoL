@@ -1,7 +1,11 @@
 package com.genlol.api.estilo;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -60,41 +64,86 @@ class MediasRepositorio {
     record Participante(int campeonId, String rol, boolean clasificable, Map<Rasgo, Double> valores) {
     }
 
+    /** Personaje y Rol: la clave de las medias. */
+    record Clave(int campeonId, String rol) {
+    }
+
+    /** Valores de estilo y si cuenta para clasificar; une partida, cola y Participante. */
+    private static final String PARTICIPANTES = """
+            SELECT x.id, x.campeon_id, x.rol,
+                   (c.evaluable AND NOT p.es_remake AND NOT x.abandono) AS clasificable, %s
+              FROM participante x
+              JOIN partida p ON p.id = x.partida_id
+              JOIN cola c ON c.id = p.cola_id""".formatted(
+            Arrays.stream(Rasgo.values()).map(r -> "x." + r.columna()).collect(Collectors.joining(", ")));
+
     Optional<Participante> participante(String partidaRiotId, String puuid) {
-        String columnas = Arrays.stream(Rasgo.values()).map(r -> "x." + r.columna()).collect(Collectors.joining(", "));
-        return lectura.sql("""
-                        SELECT x.campeon_id, x.rol, (c.evaluable AND NOT p.es_remake AND NOT x.abandono) AS clasificable,
-                               %s
-                          FROM participante x
-                          JOIN partida p ON p.id = x.partida_id
-                          JOIN cola c ON c.id = p.cola_id
+        return lectura.sql(PARTICIPANTES + """
+
                           JOIN perfil f ON f.id = x.perfil_id
-                         WHERE p.riot_id = :partida AND f.puuid = :puuid""".formatted(columnas))
+                         WHERE p.riot_id = :partida AND f.puuid = :puuid""")
                 .param("partida", partidaRiotId).param("puuid", puuid)
-                .query((rs, n) -> {
-                    Map<Rasgo, Double> valores = new EnumMap<>(Rasgo.class);
-                    for (Rasgo r : Rasgo.values()) {
-                        double v = rs.getDouble(r.columna());
-                        if (!rs.wasNull()) {
-                            valores.put(r, v);
-                        }
-                    }
-                    return new Participante(rs.getInt("campeon_id"), rs.getString("rol"),
-                            rs.getBoolean("clasificable"), valores);
-                })
+                .query((rs, n) -> participante(rs))
                 .optional();
+    }
+
+    /** Los Participantes de una Partida en una sola consulta, por id interno de Participante. */
+    Map<Long, Participante> participantesDePartida(long partidaId) {
+        Map<Long, Participante> salida = new LinkedHashMap<>();
+        lectura.sql(PARTICIPANTES + " WHERE x.partida_id = :partida")
+                .param("partida", partidaId)
+                .query((rs, n) -> salida.put(rs.getLong("id"), participante(rs)))
+                .list();
+        return salida;
+    }
+
+    private static Participante participante(ResultSet rs) throws SQLException {
+        Map<Rasgo, Double> valores = new EnumMap<>(Rasgo.class);
+        for (Rasgo r : Rasgo.values()) {
+            double v = rs.getDouble(r.columna());
+            if (!rs.wasNull()) {
+                valores.put(r, v);
+            }
+        }
+        return new Participante(rs.getInt("campeon_id"), rs.getString("rol"),
+                rs.getBoolean("clasificable"), valores);
     }
 
     Map<Rasgo, Clasificador.Media> medias(int campeonId, String rol) {
         Map<Rasgo, Clasificador.Media> medias = new EnumMap<>(Rasgo.class);
         lectura.sql("SELECT rasgo_codigo, suma, cantidad FROM rasgo_media WHERE campeon_id = :campeon AND rol_codigo = :rol")
                 .param("campeon", campeonId).param("rol", rol)
-                .query((rs, n) -> {
-                    medias.put(Rasgo.valueOf(rs.getString("rasgo_codigo")),
-                            new Clasificador.Media(rs.getDouble("suma"), rs.getLong("cantidad")));
-                    return null;
-                })
+                .query((rs, n) -> medias.put(Rasgo.valueOf(rs.getString("rasgo_codigo")), media(rs)))
                 .list();
         return medias;
+    }
+
+    /**
+     * Las medias de los pares personaje y Rol de los Participantes clasificables de una Partida, en
+     * una sola consulta (como mucho 10 pares × 7 rasgos) en vez de una por Participante.
+     */
+    Map<Clave, Map<Rasgo, Clasificador.Media>> mediasDePartida(long partidaId) {
+        Map<Clave, Map<Rasgo, Clasificador.Media>> medias = new HashMap<>();
+        lectura.sql("""
+                        SELECT m.campeon_id, m.rol_codigo, m.rasgo_codigo, m.suma, m.cantidad
+                          FROM rasgo_media m
+                         WHERE (m.campeon_id, m.rol_codigo) IN (
+                               SELECT x.campeon_id, x.rol
+                                 FROM participante x
+                                 JOIN partida p ON p.id = x.partida_id
+                                 JOIN cola c ON c.id = p.cola_id
+                                WHERE x.partida_id = :partida AND x.rol IS NOT NULL
+                                  AND c.evaluable AND NOT p.es_remake AND NOT x.abandono)""")
+                .param("partida", partidaId)
+                .query((rs, n) -> medias
+                        .computeIfAbsent(new Clave(rs.getInt("campeon_id"), rs.getString("rol_codigo")),
+                                k -> new EnumMap<>(Rasgo.class))
+                        .put(Rasgo.valueOf(rs.getString("rasgo_codigo")), media(rs)))
+                .list();
+        return medias;
+    }
+
+    private static Clasificador.Media media(ResultSet rs) throws SQLException {
+        return new Clasificador.Media(rs.getDouble("suma"), rs.getLong("cantidad"));
     }
 }

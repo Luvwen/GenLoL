@@ -39,6 +39,15 @@ class LecturaRepositorio {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Una Partida leída, con los ids internos que hacen falta para completarla afuera (rasgos de
+     * estilo). Los ids nunca salen en la respuesta.
+     *
+     * @param participantes ids internos de Participante, en el mismo orden que {@code partida.participantes()}
+     */
+    record PartidaLeida(long id, Respuestas.Partida partida, List<Long> participantes) {
+    }
+
     /** Perfil ya importado, por región y Riot ID sin distinguir mayúsculas. */
     Optional<PerfilGuardado> perfil(String region, String nombre, String etiqueta) {
         return jdbc.sql(PERFIL + " " + """
@@ -80,7 +89,8 @@ class LecturaRepositorio {
                 paginado.pagina(), paginado.tamano(), hayMas);
     }
 
-    Optional<Respuestas.Partida> partida(String riotId) {
+    /** Detalle sin rasgos de estilo ({@code rasgos} queda null): los completa {@link DetallePartidaService}. */
+    Optional<PartidaLeida> partida(String riotId) {
         record Cabecera(long id, Respuestas.Cola cola, Instant inicio, int duracion, String versionJuego,
                 boolean remake, boolean marcada, String versionFormula) {
         }
@@ -98,11 +108,15 @@ class LecturaRepositorio {
                         rs.getInt("duracion_segundos"), rs.getString("version_juego"), rs.getBoolean("es_remake"),
                         rs.getBoolean("marcada"), rs.getString("version_formula")))
                 .optional();
-        return cabecera.map(c -> new Respuestas.Partida(riotId, c.cola(), c.inicio(), c.duracion(), c.versionJuego(),
-                c.remake(), c.marcada(), c.versionFormula(), participantes(c.id())));
+        return cabecera.map(c -> {
+            List<Long> ids = new ArrayList<>();
+            List<Respuestas.Participante> participantes = participantes(c.id(), ids);
+            return new PartidaLeida(c.id(), new Respuestas.Partida(riotId, c.cola(), c.inicio(), c.duracion(),
+                    c.versionJuego(), c.remake(), c.marcada(), c.versionFormula(), participantes), List.copyOf(ids));
+        });
     }
 
-    private List<Respuestas.Participante> participantes(long partidaId) {
+    private List<Respuestas.Participante> participantes(long partidaId, List<Long> ids) {
         Map<Long, List<Respuestas.MetricaDesglose>> desglose = new LinkedHashMap<>();
         jdbc.sql("""
                         SELECT d.participante_id, d.metrica_codigo, d.valor, d.referencia
@@ -132,13 +146,16 @@ class LecturaRepositorio {
                          WHERE x.partida_id = :partida
                          ORDER BY e.puesto NULLS LAST, x.equipo, x.id""")
                 .param("partida", partidaId)
-                .query((rs, n) -> new Respuestas.Participante(rs.getString("nombre_juego"), rs.getString("etiqueta"),
+                .query((rs, n) -> {
+                    ids.add(rs.getLong("id"));
+                    return new Respuestas.Participante(rs.getString("nombre_juego"), rs.getString("etiqueta"),
                         rs.getInt("equipo"), rs.getString("rol"), rs.getInt("campeon_id"), rs.getBoolean("gano"),
                         rs.getBoolean("abandono"), rs.getInt("asesinatos"), rs.getInt("muertes"),
                         rs.getInt("asistencias"), rs.getInt("cs"), rs.getInt("oro"), rs.getInt("dano_campeones"),
                         rs.getInt("puntaje_vision"), rs.getInt("dano_objetivos"), rs.getBigDecimal("nota"),
                         (Integer) rs.getObject("puesto"), estado(rs),
-                        List.copyOf(desglose.getOrDefault(rs.getLong("id"), List.of()))))
+                        List.copyOf(desglose.getOrDefault(rs.getLong("id"), List.of())), null);
+                })
                 .list();
     }
 

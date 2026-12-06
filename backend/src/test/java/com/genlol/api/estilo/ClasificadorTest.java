@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.genlol.api.estilo.Clasificador.Media;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -27,12 +28,15 @@ class ClasificadorTest {
         return Clasificador.clasificar(Map.of(rasgo, valor), todasDiez(20));
     }
 
+    private static final RasgosDeEstilo SIN_DESTACADOS =
+            new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO, List.of(), List.of());
+
     @Test
     void justoEnMasYMenosTreintaPorCientoEntraYEnVeintinueveConNueveNo() {
         assertThat(uno(Rasgo.CS_10, 13).fortalezas()).extracting(RasgoClasificado::rasgo).containsExactly(Rasgo.CS_10);
         assertThat(uno(Rasgo.CS_10, 7).puntosDebiles()).extracting(RasgoClasificado::rasgo).containsExactly(Rasgo.CS_10);
-        assertThat(uno(Rasgo.CS_10, 12.99)).isEqualTo(RasgosDeEstilo.NINGUNO);
-        assertThat(uno(Rasgo.CS_10, 7.01)).isEqualTo(RasgosDeEstilo.NINGUNO);
+        assertThat(uno(Rasgo.CS_10, 12.99)).isEqualTo(SIN_DESTACADOS);
+        assertThat(uno(Rasgo.CS_10, 7.01)).isEqualTo(SIN_DESTACADOS);
     }
 
     @Test
@@ -105,7 +109,8 @@ class ClasificadorTest {
         for (Rasgo rasgo : Rasgo.values()) {
             valores.put(rasgo, 11.0);
         }
-        assertThat(Clasificador.clasificar(valores, todasDiez(50))).isEqualTo(RasgosDeEstilo.NINGUNO);
+        // Comparable pero sin diferencias de ±30 %: clasificado, sin rasgos destacados (no "sin datos").
+        assertThat(Clasificador.clasificar(valores, todasDiez(50))).isEqualTo(SIN_DESTACADOS);
     }
 
     @Test

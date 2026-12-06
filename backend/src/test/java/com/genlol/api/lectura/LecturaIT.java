@@ -219,6 +219,53 @@ class LecturaIT {
     }
 
     @Test
+    void elDetalleTraeLosRasgosDeEstiloDeCadaParticipanteSinPuuid() throws Exception {
+        enRiot("Estilo", "puuid-estilo", partida("LA2_88000", 420, -1, false));
+        ok("/perfiles/la2/Estilo-LAS");
+        // El consultado pasa a un personaje propio con una media conocida de "muere poco": muere 10 en
+        // 30 min (0,333 por minuto) contra una media de 0,1667, el doble.
+        jdbc.update("""
+                UPDATE participante SET campeon_id = 5555
+                 WHERE perfil_id = (SELECT id FROM perfil WHERE puuid = 'puuid-estilo')
+                   AND partida_id = (SELECT id FROM partida WHERE riot_id = 'LA2_88000')""");
+        jdbc.update("INSERT INTO rasgo_media VALUES (5555, 'TOP', 'MUERTES', ?, 20)", 20 * (5.0 / 30));
+
+        JsonNode participantes = ok("/partidas/LA2_88000").get("participantes");
+
+        for (JsonNode p : participantes) {
+            JsonNode rasgos = p.get("rasgos");
+            assertThat(rasgos.get("estado").asString()).isIn("CLASIFICADO", "SIN_DATOS");
+            assertThat(rasgos.get("fortalezas").isArray()).isTrue();
+            assertThat(rasgos.get("puntosDebiles").isArray()).isTrue();
+        }
+        JsonNode rasgos = StreamSupport.stream(participantes.spliterator(), false)
+                .filter(p -> p.get("campeonId").asInt() == 5555).findFirst().orElseThrow().get("rasgos");
+        assertThat(rasgos.get("estado").asString()).isEqualTo("CLASIFICADO");
+        assertThat(rasgos.get("fortalezas").size()).isZero();
+        // Muere el doble que la media: Punto débil, con la diferencia orientada en negativo.
+        assertThat(rasgos.get("puntosDebiles").size()).isEqualTo(1);
+        JsonNode muertes = rasgos.get("puntosDebiles").get(0);
+        assertThat(muertes.get("rasgo").asString()).isEqualTo("MUERTES");
+        assertThat(muertes.get("valor").decimalValue()).isEqualByComparingTo("0.333");
+        assertThat(muertes.get("media").decimalValue()).isEqualByComparingTo("0.167");
+        assertThat(muertes.get("diferenciaPorcentual").decimalValue()).isEqualByComparingTo("-100.0");
+        assertThat(muertes.get("muestra").asLong()).isEqualTo(20);
+        assertThat(participantes.toString()).doesNotContain("puuid");
+    }
+
+    @Test
+    void unaPartidaSinClasificablesRespondeSinDatosEnTodos() throws Exception {
+        enRiot("Aram", "puuid-aram-estilo", partida("LA2_88001", 450, -1, false));
+        ok("/perfiles/la2/Aram-LAS");
+
+        for (JsonNode p : ok("/partidas/LA2_88001").get("participantes")) {
+            assertThat(p.get("rasgos").get("estado").asString()).isEqualTo("SIN_DATOS");
+            assertThat(p.get("rasgos").get("fortalezas").size()).isZero();
+            assertThat(p.get("rasgos").get("puntosDebiles").size()).isZero();
+        }
+    }
+
+    @Test
     void marcadaRemakeYAramSeIdentificanConSuEstado() throws Exception {
         enRiot("Marcas", "puuid-marcas", partida("LA2_85000", 420, 3, false), partida("LA2_85001", 420, -1, true),
                 partida("LA2_85002", 450, -1, false));
@@ -265,5 +312,9 @@ class LecturaIT {
         assertThat(contrato.get("paths").has("/perfiles/{region}/{riotId}/partidas")).isTrue();
         assertThat(contrato.get("paths").has("/partidas/{id}")).isTrue();
         assertThat(contrato.get("paths").get("/partidas/{id}").get("get").get("responses").has("404")).isTrue();
+        JsonNode esquemas = contrato.get("components").get("schemas");
+        assertThat(esquemas.get("Participante").get("properties").has("rasgos")).isTrue();
+        assertThat(esquemas.get("Rasgos").get("properties").has("estado")).isTrue();
+        assertThat(esquemas.get("Rasgo").get("properties").has("diferenciaPorcentual")).isTrue();
     }
 }

@@ -32,10 +32,12 @@ class LecturaController {
     private static final Pattern ID_PARTIDA = Pattern.compile("[A-Z0-9]{2,5}_[0-9]{1,15}");
 
     private final LecturaRepositorio repositorio;
+    private final DetallePartidaService detalle;
     private final ImportacionService importacion;
 
-    LecturaController(LecturaRepositorio repositorio, ImportacionService importacion) {
+    LecturaController(LecturaRepositorio repositorio, DetallePartidaService detalle, ImportacionService importacion) {
         this.repositorio = repositorio;
+        this.detalle = detalle;
         this.importacion = importacion;
     }
 
@@ -97,7 +99,7 @@ class LecturaController {
         if (!ID_PARTIDA.matcher(id).matches()) {
             throw new ParametroInvalidoException("Id de Partida inválido");
         }
-        return sinCache(repositorio.partida(id).orElseThrow(PartidaNoEncontradaException::new));
+        return sinCache(detalle.partida(id).orElseThrow(PartidaNoEncontradaException::new));
     }
 
     private static Plataforma plataforma(String region) {
