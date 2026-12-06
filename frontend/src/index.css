@@ -216,9 +216,212 @@ p {
   font-weight: 400;
 }
 
-.perfil__nota {
-  margin-top: var(--espacio-2);
+.perfil {
+  display: grid;
+  gap: var(--espacio-4);
+}
+
+.perfil__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espacio-4);
+}
+
+.perfil__region {
+  margin-top: var(--espacio-1);
   color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.perfil__subtitulo {
+  font-size: var(--texto-lg);
+  font-weight: 600;
+}
+
+.perfil__aviso {
+  padding: var(--espacio-3) var(--espacio-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+  font-size: var(--texto-sm);
+}
+
+.perfil__origen {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.actualizar {
+  display: grid;
+  justify-items: end;
+  gap: var(--espacio-1);
+  max-width: 18rem;
+  text-align: right;
+}
+
+.actualizar__estado,
+.actualizar__error {
+  font-size: var(--texto-xs);
+  color: var(--texto-suave);
+}
+
+.actualizar__error {
+  color: var(--peligro);
+}
+
+/* Historial */
+.historial {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fila-partida {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--espacio-2) var(--espacio-4);
+  align-items: center;
+  padding: var(--espacio-3) var(--espacio-4);
+  border: 1px solid var(--borde);
+  border-left: 3px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+  color: var(--texto);
+  text-decoration: none;
+  transition: background-color 120ms ease;
+}
+
+.fila-partida:hover {
+  background: var(--superficie-alta);
+}
+
+.fila-partida--victoria {
+  border-left-color: var(--exito);
+}
+
+.fila-partida--derrota {
+  border-left-color: var(--peligro);
+}
+
+.fila-partida__juego,
+.fila-partida__jugador {
+  display: grid;
+  gap: var(--espacio-1);
+  min-width: 0;
+}
+
+.fila-partida__jugador {
+  grid-column: 1;
+  font-size: var(--texto-sm);
+}
+
+.fila-partida__resultado {
+  font-weight: 600;
+  font-size: var(--texto-sm);
+}
+
+.fila-partida__cola,
+.fila-partida__meta {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.fila-partida__kda {
+  font-family: var(--fuente-numeros);
+  font-size: var(--texto-xs);
+  color: var(--texto-suave);
+}
+
+.fila-partida__nota {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+}
+
+@media (min-width: 48rem) {
+  .fila-partida {
+    grid-template-columns: 14rem 1fr auto;
+  }
+
+  .fila-partida__jugador {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .fila-partida__nota {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+.calificacion {
+  display: grid;
+  justify-items: end;
+}
+
+.calificacion__nota {
+  font-family: var(--fuente-numeros);
+  font-size: var(--texto-lg);
+  font-weight: 650;
+}
+
+.calificacion__puesto {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.etiqueta {
+  padding: var(--espacio-1) var(--espacio-2);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  white-space: nowrap;
+}
+
+.etiqueta--peligro {
+  border-color: var(--peligro);
+  color: var(--peligro);
+}
+
+.marca {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--alerta);
+  color: var(--texto-sobre-acento);
+  font-size: var(--texto-xs);
+  font-weight: 700;
+  cursor: help;
+}
+
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espacio-4);
+}
+
+.paginacion__actual {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
 }
 
 .pagina-centrada {
