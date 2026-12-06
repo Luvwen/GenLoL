@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.genlol.api.estilo.Rasgo;
 import com.genlol.api.estilo.RasgoClasificado;
+import com.genlol.api.estilo.RasgosDePersonaje;
 import com.genlol.api.estilo.RasgosDeEstilo;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,23 @@ class MapeoRasgosTest {
         assertThat(r.media()).isEqualByComparingTo("55.001");
         assertThat(r.diferenciaPorcentual()).isEqualByComparingTo("31.3");
         assertThat(r.muestra()).isEqualTo(40);
+    }
+
+    @Test
+    void losRasgosPorPersonajeLlevanEstadoPersonajeRolYPartidas() {
+        var cs = new RasgoClasificado(Rasgo.CS_10, 80, 50, 60, 40);
+
+        Respuestas.RasgosPersonaje r = MapeoRasgos.aContrato(103,
+                new RasgosDePersonaje(RasgosDePersonaje.Estado.OK, "MIDDLE", 18, List.of(cs), List.of()));
+        Respuestas.RasgosPersonaje insuficiente = MapeoRasgos.aContrato(103, RasgosDePersonaje.INSUFICIENTES);
+
+        assertThat(r).extracting(Respuestas.RasgosPersonaje::estado, Respuestas.RasgosPersonaje::campeonId,
+                Respuestas.RasgosPersonaje::rol, Respuestas.RasgosPersonaje::partidasUsadas)
+                .containsExactly("OK", 103, "MIDDLE", 18);
+        assertThat(r.fortalezas()).extracting(Respuestas.Rasgo::rasgo).containsExactly("CS_10");
+        assertThat(insuficiente.estado()).isEqualTo("DATOS_INSUFICIENTES");
+        assertThat(insuficiente.rol()).isNull();
+        assertThat(insuficiente.partidasUsadas()).isZero();
     }
 
     @Test

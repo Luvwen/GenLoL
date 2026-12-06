@@ -61,6 +61,15 @@ final class Respuestas {
     record Rasgos(String estado, List<Rasgo> fortalezas, List<Rasgo> puntosDebiles) {
     }
 
+    /**
+     * Rasgos de un jugador con un personaje (KAN-32). Misma forma siempre: con
+     * {@code DATOS_INSUFICIENTES} las listas van vacías, {@code rol} null y {@code partidasUsadas} 0,
+     * así no se sabe cuánto jugó.
+     */
+    record RasgosPersonaje(String estado, int campeonId, String rol, int partidasUsadas, List<Rasgo> fortalezas,
+            List<Rasgo> puntosDebiles) {
+    }
+
     /** Detalle de una Partida: todos los Participantes, con Nota, Puesto y Desglose de la versión de lectura. */
     record Partida(String id, Cola cola, Instant inicio, int duracionSegundos, String versionJuego, boolean remake,
             boolean marcada, String versionFormula, List<Participante> participantes) {

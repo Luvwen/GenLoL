@@ -266,6 +266,39 @@ class LecturaIT {
     }
 
     @Test
+    void losRasgosPorPersonajeDeUnPerfilConPocasPartidasTienenLaMismaFormaSinRevelarCuantas() throws Exception {
+        enRiot("Pocas", "puuid-pocas", partida("LA2_89000", 420, -1, false), partida("LA2_89001", 420, -1, false));
+        ok("/perfiles/la2/Pocas-LAS");
+
+        JsonNode conDos = ok("/perfiles/la2/Pocas-LAS/personajes/1/rasgos");
+        JsonNode sinNinguna = ok("/perfiles/la2/Pocas-LAS/personajes/266/rasgos");
+
+        for (JsonNode r : new JsonNode[] {conDos, sinNinguna}) {
+            assertThat(r.get("estado").asString()).isEqualTo("DATOS_INSUFICIENTES");
+            assertThat(r.get("rol").isNull()).isTrue();
+            assertThat(r.get("partidasUsadas").asInt()).isZero();
+            assertThat(r.get("fortalezas").size()).isZero();
+            assertThat(r.get("puntosDebiles").size()).isZero();
+        }
+        assertThat(conDos.get("campeonId").asInt()).isEqualTo(1);
+        // Dos Partidas o ninguna: misma respuesta salvo el personaje pedido.
+        assertThat(((tools.jackson.databind.node.ObjectNode) conDos.deepCopy()).put("campeonId", 266)).isEqualTo(sinNinguna);
+        assertThat(conDos.toString()).doesNotContain("puuid");
+    }
+
+    @Test
+    void losRasgosPorPersonajeNoImportanYValidanLosParametros() throws Exception {
+        assertThat(problema("/perfiles/la2/NoGuardado-LAS/personajes/1/rasgos", 404).get("codigo").asString())
+                .isEqualTo("PERFIL_NO_ENCONTRADO");
+        riot.verify(0, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/NoGuardado/LAS")));
+        for (String campeon : new String[] {"0", "-1", "abc", "123456", "01", "1.5"}) {
+            problema("/perfiles/la2/NoGuardado-LAS/personajes/" + campeon + "/rasgos", 400);
+        }
+        problema("/perfiles/xx9/NoGuardado-LAS/personajes/1/rasgos", 400);
+        problema("/perfiles/la2/SinTag/personajes/1/rasgos", 400);
+    }
+
+    @Test
     void marcadaRemakeYAramSeIdentificanConSuEstado() throws Exception {
         enRiot("Marcas", "puuid-marcas", partida("LA2_85000", 420, 3, false), partida("LA2_85001", 420, -1, true),
                 partida("LA2_85002", 450, -1, false));
@@ -311,6 +344,8 @@ class LecturaIT {
         assertThat(contrato.get("paths").has("/perfiles/{region}/{riotId}")).isTrue();
         assertThat(contrato.get("paths").has("/perfiles/{region}/{riotId}/partidas")).isTrue();
         assertThat(contrato.get("paths").has("/partidas/{id}")).isTrue();
+        assertThat(contrato.get("paths").get("/perfiles/{region}/{riotId}/personajes/{campeonId}/rasgos").get("get")
+                .get("responses").propertyNames()).contains("200", "400", "404");
         assertThat(contrato.get("paths").get("/partidas/{id}").get("get").get("responses").has("404")).isTrue();
         JsonNode esquemas = contrato.get("components").get("schemas");
         assertThat(esquemas.get("Participante").get("properties").has("rasgos")).isTrue();

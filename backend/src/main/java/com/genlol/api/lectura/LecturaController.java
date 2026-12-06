@@ -2,6 +2,7 @@ package com.genlol.api.lectura;
 
 import java.util.regex.Pattern;
 
+import com.genlol.api.estilo.RasgosService;
 import com.genlol.api.ingesta.IngestaException;
 import com.genlol.api.ingesta.ImportacionService;
 import com.genlol.api.riot.Plataforma;
@@ -30,14 +31,19 @@ class LecturaController {
 
     /** Id de Partida de Riot: plataforma y número (p. ej. LA2_1234567890). */
     private static final Pattern ID_PARTIDA = Pattern.compile("[A-Z0-9]{2,5}_[0-9]{1,15}");
+    /** Id numérico de personaje de Riot: entero positivo, sin ceros a la izquierda, acotado. */
+    private static final Pattern CAMPEON = Pattern.compile("[1-9][0-9]{0,4}");
 
     private final LecturaRepositorio repositorio;
     private final DetallePartidaService detalle;
     private final ImportacionService importacion;
+    private final RasgosService rasgos;
 
-    LecturaController(LecturaRepositorio repositorio, DetallePartidaService detalle, ImportacionService importacion) {
+    LecturaController(LecturaRepositorio repositorio, DetallePartidaService detalle, ImportacionService importacion,
+            RasgosService rasgos) {
         this.repositorio = repositorio;
         this.detalle = detalle;
+        this.rasgos = rasgos;
         this.importacion = importacion;
     }
 
@@ -85,6 +91,32 @@ class LecturaController {
         var perfil = repositorio.perfil(plataforma.codigo(), id.nombre(), id.etiqueta())
                 .orElseThrow(IngestaException.PerfilNoEncontrado::new);
         return sinCache(repositorio.historial(perfil.id(), paginado));
+    }
+
+    /**
+     * {@code GET /perfiles/la2/Nombre-TAG/personajes/103/rasgos}: Fortalezas y Puntos débiles del
+     * jugador con ese personaje, sobre sus últimas 20 Partidas en el Rol que más jugó (KAN-32). No
+     * importa: un Perfil no guardado da 404, como el historial.
+     */
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "OK o DATOS_INSUFICIENTES (menos de 5 Partidas)"),
+            @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description = "PERFIL_NO_ENCONTRADO (no importa: usar GET del Perfil)",
+                    content = @Content(mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))})
+    @GetMapping("/perfiles/{region}/{riotId}/personajes/{campeonId}/rasgos")
+    ResponseEntity<Respuestas.RasgosPersonaje> rasgosDelPersonaje(@PathVariable String region,
+            @PathVariable String riotId, @PathVariable String campeonId) {
+        Plataforma plataforma = plataforma(region);
+        RiotId id = RiotId.parsearRuta(riotId);
+        if (!CAMPEON.matcher(campeonId).matches()) {
+            throw new ParametroInvalidoException("Personaje inválido");
+        }
+        int campeon = Integer.parseInt(campeonId);
+        var perfil = repositorio.perfil(plataforma.codigo(), id.nombre(), id.etiqueta())
+                .orElseThrow(IngestaException.PerfilNoEncontrado::new);
+        return sinCache(MapeoRasgos.aContrato(campeon, rasgos.dePersonaje(perfil.id(), campeon)));
     }
 
     /** {@code GET /partidas/LA2_123}: detalle con Participantes, Nota, Puesto y Desglose. */

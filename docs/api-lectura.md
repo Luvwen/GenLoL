@@ -8,6 +8,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | `GET /perfiles/{region}/{Nombre-TAG}` | El Perfil y la primera página de su historial. Si el Perfil no está guardado, lo importa (KAN-13). Si ya está, no consulta a Riot. |
 | `GET /perfiles/{region}/{Nombre-TAG}/partidas?pagina=0&tamano=20` | El historial paginado de un Perfil ya guardado, de la Partida más nueva a la más vieja. `tamano` va de 1 a 50. |
 | `GET /partidas/{idDeRiot}` | El detalle de una Partida: los Participantes ordenados por Puesto, con Nota, Desglose y rasgos de estilo. |
+| `GET /perfiles/{region}/{Nombre-TAG}/personajes/{campeonId}/rasgos` | Fortalezas y Puntos débiles del jugador con un personaje (KAN-32). No importa: un Perfil no guardado da 404. |
 | `POST /perfiles/{region}/{Nombre-TAG}/actualizar` | La Actualización a demanda (KAN-14). |
 
 ## Reglas
@@ -26,6 +27,10 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `fortalezas` y `puntosDebiles` tienen hasta 3 elementos cada una. Cada elemento trae `rasgo`, `valor`, `media`, `diferenciaPorcentual` y `muestra` (cuántas Partidas forman la media).
   - `diferenciaPorcentual` viene orientada: positiva es mejor. En `MUERTES` ("muere poco"), −92 se lee "muere un 92 % más que la media".
   - Se calculan con dos consultas por Partida, sin importar cuántos Participantes tenga.
+- **Rasgos por personaje** (KAN-32): se miran las últimas 20 Partidas del jugador con ese personaje, solo del Rol que más jugó con él (a igual cantidad, el de la Partida más reciente) y solo las clasificables (cola evaluable, sin Remake ni Abandono, con Rol). Por rasgo, el valor es el promedio de esas Partidas y cuenta con al menos 5; se compara contra la media del personaje y Rol con las mismas reglas que en el detalle. Solo el estado actual, sin evolución.
+  - `estado` vale `OK` (con `rol`, `partidasUsadas` y las listas, que pueden venir vacías) o `DATOS_INSUFICIENTES` (menos de 5 Partidas o sin media con qué comparar).
+  - Con `DATOS_INSUFICIENTES` la respuesta tiene siempre la misma forma: `rol` null, `partidasUsadas` 0 y listas vacías, para no revelar cuánto jugó.
+  - `campeonId` es el id numérico de Riot (1 a 99999); otro valor da 400.
 - **Datos expuestos**: no se exponen PUUID ni ids internos. Las Partidas se identifican por su id de Riot.
 - **Caché**: todas las respuestas llevan `Cache-Control: no-store`.
 
@@ -62,6 +67,6 @@ Los errores propios de Spring MVC también traen `codigo`:
 
 Por IP y por minuto: 60 peticiones a la API pública, 15 búsquedas de Perfil (pueden importar) y 5
 Actualizaciones. Más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos
-(enumeración). Al pasarse: 429 `LIMITE_EXCEDIDO` con `Retry-After`. `/health` no cuenta. La cuota
+(enumeración); los rasgos por personaje también cuentan para ese tope. Al pasarse: 429 `LIMITE_EXCEDIDO` con `Retry-After`. `/health` no cuenta. La cuota
 de Riot la siguen protegiendo además el tope de importaciones simultáneas y el tope global de
 Actualizaciones. Detalle en [observabilidad.md](observabilidad.md).

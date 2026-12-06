@@ -124,6 +124,18 @@ class LimitesIT {
     }
 
     @Test
+    void enumerarPerfilesPorLosRasgosDePersonajeTambienSeBloquea() throws Exception {
+        int rechazadas = 0;
+        for (int i = 0; i < 8; i++) {
+            if (pedir("GET", perfil("Rasgos " + i) + "/personajes/1/rasgos", "203.0.113.40").statusCode() == 429) {
+                rechazadas++;
+            }
+        }
+        assertThat(rechazadas).isEqualTo(4);
+        assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.40").statusCode()).isEqualTo(429);
+    }
+
+    @Test
     void conElLimiteAgotadoHealthYElPreflightSiguenRespondiendo() throws Exception {
         riotNoLoConoce();
         for (int i = 0; i < 2; i++) {
