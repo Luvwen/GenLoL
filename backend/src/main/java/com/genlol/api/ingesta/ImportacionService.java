@@ -1,7 +1,6 @@
 package com.genlol.api.ingesta;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -52,7 +51,6 @@ public class ImportacionService {
     private final IngestaRepositorio repositorio;
     private final TransactionTemplate tx;
     private final IngestaProperties props;
-    private final Clock reloj;
     private final Semaphore cupos;
     private final CacheNoEncontrados noEncontrados;
     /** Importaciones en curso por PUUID: una segunda búsqueda del mismo Perfil espera a la primera. */
@@ -70,7 +68,6 @@ public class ImportacionService {
         this.repositorio = repositorio;
         this.tx = tx;
         this.props = props;
-        this.reloj = reloj;
         this.cupos = new Semaphore(props.importacionesSimultaneas(), true);
         this.noEncontrados = new CacheNoEncontrados(props.ttlNoEncontrado(), reloj);
     }
@@ -129,7 +126,7 @@ public class ImportacionService {
             try {
                 long perfilId = tx.execute(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
                         nombre, etiqueta));
-                int nuevas = importarPartidas(cuenta.puuid(), plataforma, null);
+                int nuevas = importarPartidas(cuenta.puuid(), plataforma);
                 tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, props.cooldown()));
                 return new Resultado(perfilId, false, nuevas);
             } finally {
@@ -142,19 +139,21 @@ public class ImportacionService {
     }
 
     /**
-     * Importa las Partidas del Perfil que empezaron desde {@code desde} (tope: partidas iniciales),
-     * con el mismo cupo y las mismas garantías que la importación inicial. Lo usa la Actualización
-     * a demanda (KAN-14); no toca la última Actualización del Perfil.
+     * Importa las Partidas del Perfil que aún no están guardadas, entre sus últimas 20, con el mismo
+     * cupo y las mismas garantías que la importación inicial. Lo usa la Actualización a demanda
+     * (KAN-14); no toca la última Actualización del Perfil.
      *
-     * @param desde null = las más nuevas, sin fecha mínima
+     * <p>No se filtra por fecha ({@code startTime}): la Partida más nueva guardada puede haber
+     * entrado por otro Perfil, o una importación cortada puede haber guardado solo las más nuevas.
+     * Comparar contra lo guardado completa esos huecos.
      */
-    int importarNuevas(String puuid, Plataforma plataforma, Instant desde) {
+    int importarNuevas(String puuid, Plataforma plataforma) {
         if (!tomarCupo()) {
             throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.OCUPADO,
                     "Hay muchas importaciones en curso, reintentar en unos segundos", null);
         }
         try {
-            return importarPartidas(puuid, plataforma, desde);
+            return importarPartidas(puuid, plataforma);
         } catch (DataAccessException | TransactionException e) {
             throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.BASE,
                     "Error al guardar la importación, reintentar más tarde", e);
@@ -163,12 +162,10 @@ public class ImportacionService {
         }
     }
 
-    private int importarPartidas(String puuid, Plataforma plataforma, Instant desde) {
+    private int importarPartidas(String puuid, Plataforma plataforma) {
         List<String> ids;
         try {
-            ids = desde == null
-                    ? riot.idsDePartidas(puuid, plataforma, 0, props.partidasIniciales())
-                    : riot.idsDePartidasDesde(puuid, plataforma, props.partidasIniciales(), desde);
+            ids = riot.idsDePartidas(puuid, plataforma, 0, props.partidasIniciales());
         } catch (RiotException e) {
             throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.RIOT, "Riot no devolvió las Partidas, reintentar más tarde", e);
         }

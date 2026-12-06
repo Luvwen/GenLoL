@@ -11,13 +11,15 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
  * Errores de la API como problem+json (RFC 9457) con mensajes genéricos: nunca el detalle de Riot,
- * de la base ni stacktraces.
+ * de la base ni stacktraces. Los errores propios de Spring MVC (405, 404 de ruta, 415...) los
+ * resuelve {@link ResponseEntityExceptionHandler}, también como problem+json.
  */
 @RestControllerAdvice
-class ErroresApi {
+class ErroresApi extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ErroresApi.class);
     private static final long REINTENTO_SEGUNDOS = 60;
@@ -42,8 +44,15 @@ class ErroresApi {
         if (e.motivo() == IngestaException.Reintentable.Motivo.RIOT) {
             return respuesta(HttpStatus.BAD_GATEWAY, "Riot no respondió, probá de nuevo en un rato", REINTENTO_SEGUNDOS);
         }
-        log.warn("Servicio no disponible: {}", e.getMessage());
+        log.warn("Servicio no disponible ({})", e.motivo());
         return respuesta(HttpStatus.SERVICE_UNAVAILABLE, "Servicio ocupado, probá de nuevo en un rato", REINTENTO_SEGUNDOS);
+    }
+
+    /** Cualquier otro error: 500 genérico; el detalle va solo al log. */
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<ProblemDetail> inesperado(Exception e) {
+        log.error("Error inesperado en la API", e);
+        return respuesta(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrió un error, probá de nuevo en un rato", null);
     }
 
     private static ResponseEntity<ProblemDetail> respuesta(HttpStatus estado, String detalle, Long reintentoSegundos) {

@@ -49,9 +49,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ActualizacionIT {
 
-    /** gameStartTimestamp de PartidasDePrueba, en segundos. */
-    private static final long INICIO_PARTIDAS = 1767225600L;
-
     @RegisterExtension
     static WireMockExtension riot = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
 
@@ -89,14 +86,19 @@ class ActualizacionIT {
 
     // --- helpers -----------------------------------------------------------
 
-    private HttpResponse<String> actualizar(String region, String riotId) throws Exception {
+    private HttpResponse<String> actualizar(String region, String riotId, String... cabeceras) throws Exception {
         var pedido = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/perfiles/" + region + "/" + riotId + "/actualizar"))
-                .POST(HttpRequest.BodyPublishers.noBody()).build();
-        return http.send(pedido, HttpResponse.BodyHandlers.ofString());
+                .POST(HttpRequest.BodyPublishers.noBody());
+        if (cabeceras.length > 0) {
+            pedido.headers(cabeceras);
+        }
+        return http.send(pedido.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Ids de la más nueva a la más vieja, como los devuelve Riot: índices desde+cantidad-1 .. desde. */
     private static List<String> ids(int prefijo, int desde, int cantidad) {
-        return IntStream.range(desde, desde + cantidad).mapToObj(i -> String.format("LA2_%02d%03d", prefijo, i)).toList();
+        return IntStream.range(0, cantidad).map(i -> desde + cantidad - 1 - i)
+                .mapToObj(i -> String.format("LA2_%02d%03d", prefijo, i)).toList();
     }
 
     private static String lista(List<String> ids) {
@@ -109,13 +111,18 @@ class ActualizacionIT {
         }
     }
 
+    /** Lo que Riot devuelve como últimas Partidas del Perfil (el stub más reciente gana). */
+    private void ultimas(String puuid, List<String> ids) {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids?start=0&count=20"))
+                .willReturn(okJson(lista(ids))));
+    }
+
     /** Importa el Perfil (Partidas 0..n-1) y deja vencido el cooldown inicial. */
     private long perfilImportado(String nombre, String puuid, int prefijo, int cantidad) {
         riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-riot-id/" + nombre + "/LAS"))
                 .willReturn(okJson("{\"puuid\":\"" + puuid + "\",\"gameName\":\"" + nombre + "\",\"tagLine\":\"LAS\"}")));
         List<String> iniciales = ids(prefijo, 0, cantidad);
-        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids?start=0&count=20"))
-                .willReturn(okJson(lista(iniciales))));
+        ultimas(puuid, iniciales);
         detalles(puuid, iniciales);
         long id = importacion.importarPrimeraVez(RiotId.parsear(nombre + "#LAS"), Plataforma.LA2).perfilId();
         vencerCooldown(id);
@@ -124,12 +131,6 @@ class ActualizacionIT {
 
     private void vencerCooldown(long perfilId) {
         jdbc.update("UPDATE perfil SET actualizable_desde = now() - interval '1 second' WHERE id = ?", perfilId);
-    }
-
-    /** Riot devuelve como nuevas las Partidas dadas (más la última ya guardada, por startTime inclusivo). */
-    private void nuevas(String puuid, List<String> idsDevueltos) {
-        riot.stubFor(get(urlPathEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids")).atPriority(1)
-                .willReturn(okJson(lista(idsDevueltos))));
     }
 
     private int partidasDe(long perfilId) {
@@ -146,9 +147,10 @@ class ActualizacionIT {
     @Test
     void importaSoloLasNuevasYDevuelveCantidadYProximaFecha() throws Exception {
         long perfil = perfilImportado("Alfa", "puuid-alfa", 31, 3);
-        List<String> nuevas = ids(31, 3, 2);
-        detalles("puuid-alfa", nuevas);
-        nuevas("puuid-alfa", List.of(nuevas.get(1), nuevas.get(0), "LA2_31002"));
+        List<String> todas = ids(31, 0, 5);
+        detalles("puuid-alfa", todas);
+        ultimas("puuid-alfa", todas);
+        riot.resetRequests();
 
         var respuesta = actualizar("la2", "Alfa-LAS");
 
@@ -156,17 +158,17 @@ class ActualizacionIT {
         assertThat(respuesta.body()).contains("\"partidasNuevas\":2").contains("\"proximaActualizacion\"");
         assertThat(partidasDe(perfil)).isEqualTo(5);
         assertThat(segundosDeCooldown(perfil)).isBetween(295L, 300L);
-        // Pide desde la última Partida guardada y con tope de 20.
-        riot.verify(getRequestedFor(urlEqualTo("/lol/match/v5/matches/by-puuid/puuid-alfa/ids?start=0&count=20&startTime="
-                + INICIO_PARTIDAS)));
+        // Tope de 20 y solo se pide el detalle de las 2 que faltaban.
+        riot.verify(getRequestedFor(urlEqualTo("/lol/match/v5/matches/by-puuid/puuid-alfa/ids?start=0&count=20")));
+        riot.verify(2, getRequestedFor(urlPathMatching("/lol/match/v5/matches/LA2_.*")));
     }
 
     @Test
     void repetirNoDuplica() throws Exception {
         long perfil = perfilImportado("Beta", "puuid-beta", 32, 3);
-        List<String> nuevas = ids(32, 3, 2);
-        detalles("puuid-beta", nuevas);
-        nuevas("puuid-beta", nuevas);
+        List<String> todas = ids(32, 0, 5);
+        detalles("puuid-beta", todas);
+        ultimas("puuid-beta", todas);
         assertThat(actualizar("la2", "Beta-LAS").statusCode()).isEqualTo(200);
         vencerCooldown(perfil);
 
@@ -182,7 +184,6 @@ class ActualizacionIT {
     @Test
     void dentroDelCooldownResponde429SinLlamarARiot() throws Exception {
         perfilImportado("Gama", "puuid-gama", 33, 2);
-        nuevas("puuid-gama", List.of());
         assertThat(actualizar("la2", "Gama-LAS").statusCode()).isEqualTo(200);
         riot.resetRequests();
 
@@ -197,7 +198,6 @@ class ActualizacionIT {
     @Test
     void elCooldownVieneDeLaBaseYSobreviveAUnReinicio() throws Exception {
         long perfil = perfilImportado("Delta", "puuid-delta", 34, 1);
-        nuevas("puuid-delta", List.of());
         assertThat(actualizar("la2", "Delta-LAS").statusCode()).isEqualTo(200);
         riot.resetRequests();
 
@@ -224,27 +224,51 @@ class ActualizacionIT {
     }
 
     @Test
-    void parametrosInvalidosDan400() throws Exception {
-        assertThat(actualizar("xx9", "Alfa-LAS").statusCode()).isEqualTo(400);
-        assertThat(actualizar("la2", "SinTag").statusCode()).isEqualTo(400);
-        assertThat(actualizar("la2", "Nombre-TAGDEMASIADOLARGO").statusCode()).isEqualTo(400);
+    void unPerfilQueSoloEsParticipanteDa404() throws Exception {
+        // Creado al importar la Partida de otro: su Riot ID puede ser viejo y su cuenta no se validó.
+        jdbc.update("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) VALUES ('puuid-solito', 'la2', 'Solito', 'LAS')");
+        riot.resetRequests();
+
+        assertThat(actualizar("la2", "Solito-LAS").statusCode()).isEqualTo(404);
+        riot.verify(0, getRequestedFor(urlPathMatching(".*")));
     }
 
     @Test
-    void siFallaRiotDa502ConDatosConsistentesYCooldownCorto() throws Exception {
+    void parametrosInvalidosDan400ConProblemJson() throws Exception {
+        assertThat(actualizar("xx9", "Alfa-LAS").statusCode()).isEqualTo(400);
+        assertThat(actualizar("la2", "SinTag").statusCode()).isEqualTo(400);
+        var respuesta = actualizar("la2", "Nombre-TAGDEMASIADOLARGO");
+        assertThat(respuesta.statusCode()).isEqualTo(400);
+        assertThat(respuesta.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).contains("problem+json"));
+    }
+
+    @Test
+    void unMetodoNoPermitidoDa405ConProblemJson() throws Exception {
+        var pedido = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/perfiles/la2/Alfa-LAS/actualizar")).GET().build();
+
+        var respuesta = http.send(pedido, HttpResponse.BodyHandlers.ofString());
+
+        assertThat(respuesta.statusCode()).isEqualTo(405);
+        assertThat(respuesta.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).contains("problem+json"));
+    }
+
+    @Test
+    void siFallaRiotAMitadDa502YElReintentoNoPierdeNinguna() throws Exception {
         long perfil = perfilImportado("Epsi", "puuid-epsi", 35, 2);
         Instant ultimaAntes = jdbc.queryForObject("SELECT ultima_actualizacion FROM perfil WHERE id = ?", Instant.class, perfil);
-        List<String> nuevas = ids(35, 2, 3);
-        detalles("puuid-epsi", nuevas);
-        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + nuevas.get(1))).willReturn(aResponse().withStatus(500)));
-        nuevas("puuid-epsi", nuevas);
+        List<String> todas = ids(35, 0, 7); // 6 (la más nueva) .. 0
+        detalles("puuid-epsi", todas);
+        String rota = "LA2_35004";
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + rota)).willReturn(aResponse().withStatus(500)));
+        ultimas("puuid-epsi", todas);
 
         var respuesta = actualizar("la2", "Epsi-LAS");
 
         assertThat(respuesta.statusCode()).isEqualTo(502);
         assertThat(respuesta.body()).doesNotContain("500").doesNotContain("riotgames");
         assertThat(respuesta.headers().firstValue("Retry-After")).isPresent();
-        // Cada Partida es su propia transacción: las guardadas quedan completas (10 Participantes).
+        // Quedaron las más nuevas (6 y 5), cada una completa; la Actualización no se registró.
+        assertThat(partidasDe(perfil)).isEqualTo(4);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM partida p WHERE p.riot_id LIKE 'LA2!_35%' ESCAPE '!'
                    AND (SELECT count(*) FROM participante x WHERE x.partida_id = p.id) <> 10""", Integer.class)).isZero();
@@ -252,15 +276,49 @@ class ActualizacionIT {
                 .isEqualTo(ultimaAntes);
         assertThat(segundosDeCooldown(perfil)).isBetween(55L, 60L);
 
+        var antesDelCooldown = actualizar("la2", "Epsi-LAS");
+        assertThat(antesDelCooldown.statusCode()).isEqualTo(429);
+        assertThat(Long.parseLong(antesDelCooldown.headers().firstValue("Retry-After").orElseThrow())).isLessThanOrEqualTo(60L);
+
+        // Riot se recupera: el reintento completa el hueco (4, 3 y 2) aunque haya Partidas más nuevas guardadas.
+        detalles("puuid-epsi", List.of(rota));
+        vencerCooldown(perfil);
         var reintento = actualizar("la2", "Epsi-LAS");
-        assertThat(reintento.statusCode()).isEqualTo(429);
-        assertThat(Long.parseLong(reintento.headers().firstValue("Retry-After").orElseThrow())).isLessThanOrEqualTo(60L);
+
+        assertThat(reintento.statusCode()).isEqualTo(200);
+        assertThat(reintento.body()).contains("\"partidasNuevas\":3");
+        assertThat(partidasDe(perfil)).isEqualTo(7);
+    }
+
+    @Test
+    void unaPartidaRecienteImportadaPorUnCompaneroNoDejaHuecos() throws Exception {
+        long perfil = perfilImportado("Kapa", "puuid-kapa", 39, 2);
+        // La Partida más nueva de Kapa entra por la importación de otro jugador.
+        String compartida = "LA2_39009";
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + compartida))
+                .willReturn(okJson(PartidasDePrueba.json(compartida, "puuid-kapa", 420, 10))));
+        ultimas("puuid-lambda", List.of(compartida));
+        importacion.importarNuevas("puuid-lambda", Plataforma.LA2);
+        assertThat(partidasDe(perfil)).isEqualTo(3);
+        // Entre su última Actualización y esa Partida, Kapa jugó otras 2.
+        List<String> intermedias = ids(39, 2, 2);
+        detalles("puuid-kapa", intermedias);
+        List<String> todas = new ArrayList<>(List.of(compartida));
+        todas.addAll(intermedias);
+        todas.addAll(ids(39, 0, 2));
+        ultimas("puuid-kapa", todas);
+
+        var respuesta = actualizar("la2", "Kapa-LAS");
+
+        assertThat(respuesta.statusCode()).isEqualTo(200);
+        assertThat(respuesta.body()).contains("\"partidasNuevas\":2");
+        assertThat(partidasDe(perfil)).isEqualTo(5);
     }
 
     @Test
     void peticionesSimultaneasHacenUnaSolaImportacion() throws Exception {
         perfilImportado("Zeta", "puuid-zeta", 36, 1);
-        riot.stubFor(get(urlPathEqualTo("/lol/match/v5/matches/by-puuid/puuid-zeta/ids")).atPriority(1)
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/puuid-zeta/ids?start=0&count=20"))
                 .willReturn(okJson("[]").withFixedDelay(300)));
         riot.resetRequests();
 
@@ -276,7 +334,7 @@ class ActualizacionIT {
         perfilImportado("Eta", "puuid-eta", 37, 1);
         perfilImportado("Teta", "puuid-teta", 38, 1);
         for (String puuid : List.of("puuid-eta", "puuid-teta")) {
-            riot.stubFor(get(urlPathEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids")).atPriority(1)
+            riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids?start=0&count=20"))
                     .willReturn(okJson("[]").withFixedDelay(300)));
         }
         List<String> riotIds = List.of("Eta-LAS", "Teta-LAS");
@@ -284,6 +342,33 @@ class ActualizacionIT {
         List<Integer> estados = simultaneas(2, i -> actualizar("la2", riotIds.get(i)).statusCode());
 
         assertThat(estados).containsExactly(200, 200);
+    }
+
+    @Test
+    void corsPermitePostDesdeElFrontendYExponeRetryAfter() throws Exception {
+        var preflight = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/perfiles/la2/Alfa-LAS/actualizar"))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", "http://localhost:5173").header("Access-Control-Request-Method", "POST").build();
+        var respuesta = http.send(preflight, HttpResponse.BodyHandlers.ofString());
+        assertThat(respuesta.statusCode()).isEqualTo(200);
+        assertThat(respuesta.headers().firstValue("Access-Control-Allow-Origin")).hasValue("http://localhost:5173");
+        assertThat(respuesta.headers().firstValue("Access-Control-Allow-Credentials")).isEmpty();
+
+        var real = actualizar("la2", "Nadie-LAS", "Origin", "http://localhost:5173");
+        assertThat(real.headers().firstValue("Access-Control-Expose-Headers"))
+                .hasValueSatisfying(v -> assertThat(v).containsIgnoringCase("Retry-After"));
+    }
+
+    @Test
+    void corsRechazaPostDesdeOtrosOrigenes() throws Exception {
+        var preflight = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/perfiles/la2/Alfa-LAS/actualizar"))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", "https://malicioso.example").header("Access-Control-Request-Method", "POST").build();
+
+        var respuesta = http.send(preflight, HttpResponse.BodyHandlers.ofString());
+
+        assertThat(respuesta.statusCode()).isEqualTo(403);
+        assertThat(respuesta.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
     }
 
     @Test

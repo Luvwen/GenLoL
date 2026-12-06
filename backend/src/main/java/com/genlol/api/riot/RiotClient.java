@@ -31,8 +31,6 @@ public class RiotClient {
 
     static final String CUENTA_POR_RIOT_ID = "/riot/account/v1/accounts/by-riot-id/{nombre}/{etiqueta}";
     static final String IDS_DE_PARTIDAS = "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}";
-    static final String IDS_DE_PARTIDAS_DESDE =
-            "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}&startTime={desde}";
     static final String PARTIDA = "/lol/match/v5/matches/{id}";
 
     private static final Pattern PUUID = Pattern.compile("^[A-Za-z0-9_-]{1,78}$");
@@ -90,16 +88,6 @@ public class RiotClient {
         }
         return get(plataforma.clusterPartidas(), IDS_DE_PARTIDAS,
                 Map.of("puuid", puuid, "inicio", inicio, "cantidad", cantidad), LISTA_DE_IDS);
-    }
-
-    /** Match-v5: ids de las Partidas que empezaron desde {@code desde}, de la más nueva a la más vieja. */
-    public List<String> idsDePartidasDesde(String puuid, Plataforma plataforma, int cantidad, java.time.Instant desde) {
-        validar(PUUID, puuid, "PUUID");
-        if (cantidad < 1 || cantidad > 100 || desde == null || desde.getEpochSecond() < 0) {
-            throw new IllegalArgumentException("cantidad entre 1 y 100 y fecha válida");
-        }
-        return get(plataforma.clusterPartidas(), IDS_DE_PARTIDAS_DESDE,
-                Map.of("puuid", puuid, "inicio", 0, "cantidad", cantidad, "desde", desde.getEpochSecond()), LISTA_DE_IDS);
     }
 
     /** Match-v5: detalle de una Partida. */

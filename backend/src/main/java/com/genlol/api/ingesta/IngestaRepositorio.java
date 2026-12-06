@@ -21,7 +21,7 @@ class IngestaRepositorio {
     record PerfilGuardado(long id, Instant ultimaActualizacion) {
     }
 
-    record PerfilParaActualizar(long id, String puuid, String regionCodigo, Instant ultimaActualizacion) {
+    record PerfilParaActualizar(long id, String puuid) {
     }
 
     private final JdbcClient jdbc;
@@ -66,21 +66,20 @@ class IngestaRepositorio {
     }
 
     /**
-     * Perfil por Riot ID y región, sin distinguir mayúsculas. Un Riot ID viejo puede haber quedado
-     * en más de un Perfil (cuentas renombradas): gana el actualizado más recientemente.
+     * Perfil ya importado (con última Actualización) por Riot ID y región, sin distinguir
+     * mayúsculas. Los Perfiles que solo aparecen como Participantes o cuya importación inicial se
+     * cortó no cuentan: se completan buscándolos (KAN-13), que valida la cuenta en Riot. Un Riot ID
+     * viejo puede haber quedado en más de un Perfil (cuentas renombradas): gana el más reciente.
      */
     Optional<PerfilParaActualizar> perfilPorRiotId(String region, String nombre, String etiqueta) {
         return jdbc.sql("""
-                        SELECT id, puuid, region_codigo, ultima_actualizacion FROM perfil
+                        SELECT id, puuid FROM perfil
                          WHERE region_codigo = :region AND lower(nombre_juego) = lower(:nombre)
-                           AND lower(etiqueta) = lower(:etiqueta)
-                         ORDER BY ultima_actualizacion DESC NULLS LAST, id DESC
+                           AND lower(etiqueta) = lower(:etiqueta) AND ultima_actualizacion IS NOT NULL
+                         ORDER BY ultima_actualizacion DESC, id DESC
                          LIMIT 1""")
                 .param("region", region).param("nombre", nombre).param("etiqueta", etiqueta)
-                .query((rs, n) -> new PerfilParaActualizar(rs.getLong("id"), rs.getString("puuid"),
-                        rs.getString("region_codigo"),
-                        rs.getTimestamp("ultima_actualizacion") == null ? null
-                                : rs.getTimestamp("ultima_actualizacion").toInstant()))
+                .query((rs, n) -> new PerfilParaActualizar(rs.getLong("id"), rs.getString("puuid")))
                 .optional();
     }
 
@@ -105,18 +104,10 @@ class IngestaRepositorio {
                 .param("id", perfilId).query(Long.class).optional().orElse(1L);
     }
 
-    /** Tras un fallo: cooldown corto desde ahora, para no martillar a Riot. */
-    void aplicarCooldownDeFallo(long perfilId, Duration cooldown) {
+    /** Fija el cooldown desde ahora: corto tras un fallo, cero para devolver una reserva. */
+    void fijarCooldown(long perfilId, Duration cooldown) {
         jdbc.sql("UPDATE perfil SET actualizable_desde = now() + make_interval(secs => :cooldown) WHERE id = :id")
                 .param("cooldown", cooldown.toSeconds()).param("id", perfilId).update();
-    }
-
-    /** Inicio de la Partida más nueva guardada del Perfil. */
-    Optional<Instant> inicioUltimaPartida(long perfilId) {
-        return jdbc.sql("""
-                        SELECT max(p.inicio) FROM partida p JOIN participante x ON x.partida_id = p.id
-                         WHERE x.perfil_id = :id""")
-                .param("id", perfilId).query(Timestamp.class).optional().map(Timestamp::toInstant);
     }
 
     Set<String> partidasGuardadas(List<String> riotIds) {
