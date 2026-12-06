@@ -53,6 +53,16 @@ class IngestaRepositorio {
                 .query(Long.class).single();
     }
 
+    /**
+     * Refresca solo el Riot ID de un Perfil ya importado. La región no se toca: la pide quien busca
+     * y no prueba nada (Account-v1 es global), así que una búsqueda con otra región no puede
+     * mudar el Perfil.
+     */
+    void actualizarRiotId(long perfilId, String nombre, String etiqueta) {
+        jdbc.sql("UPDATE perfil SET nombre_juego = :nombre, etiqueta = :etiqueta WHERE id = :id")
+                .param("nombre", nombre).param("etiqueta", etiqueta).param("id", perfilId).update();
+    }
+
     /** Registra una Actualización exitosa (hora de la base) y arranca el cooldown. */
     Instant marcarActualizado(long perfilId, Duration cooldown) {
         return jdbc.sql("""

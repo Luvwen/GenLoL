@@ -1,0 +1,269 @@
+package com.genlol.api.lectura;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
+
+import com.genlol.api.TestcontainersConfiguration;
+import com.genlol.api.ingesta.PartidasDePruebaPublicas;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** API REST de lectura (KAN-20), de punta a punta: HTTP real, base real y Riot falso. */
+@Testcontainers(disabledWithoutDocker = true)
+@Import(TestcontainersConfiguration.class)
+@ActiveProfiles("test")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class LecturaIT {
+
+    @RegisterExtension
+    static WireMockExtension riot = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
+
+    @DynamicPropertySource
+    static void riotFalso(DynamicPropertyRegistry registro) {
+        registro.add("genlol.riot.cliente.url-base", riot::baseUrl);
+        registro.add("genlol.riot.cliente.backoff-inicial", () -> "1ms");
+        registro.add("genlol.riot.cliente.backoff-maximo", () -> "5ms");
+        registro.add("genlol.riot.cliente.limites[0].solicitudes", () -> "1000");
+        registro.add("genlol.riot.cliente.limites[0].ventana", () -> "1s");
+        registro.add("genlol.riot.cliente.fallas-para-abrir-circuito", () -> "1000");
+    }
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    private HttpResponse<String> pedir(String ruta) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + ruta)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode ok(String ruta) throws Exception {
+        var respuesta = pedir(ruta);
+        assertThat(respuesta.statusCode()).as(respuesta.body()).isEqualTo(200);
+        assertThat(respuesta.headers().firstValue("Cache-Control")).hasValue("no-store");
+        return json.readTree(respuesta.body());
+    }
+
+    private JsonNode problema(String ruta, int estado) throws Exception {
+        var respuesta = pedir(ruta);
+        assertThat(respuesta.statusCode()).as(respuesta.body()).isEqualTo(estado);
+        assertThat(respuesta.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).contains("problem+json"));
+        return json.readTree(respuesta.body());
+    }
+
+    /** Prepara en Riot falso un Perfil con sus Partidas: cada una = {id, cola, quien abandona o -1, remake}. */
+    private void enRiot(String nombre, String puuid, Object[]... partidas) {
+        riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-riot-id/" + nombre + "/LAS"))
+                .willReturn(okJson("{\"puuid\":\"" + puuid + "\",\"gameName\":\"" + nombre + "\",\"tagLine\":\"LAS\"}")));
+        String ids = Arrays.stream(partidas).map(p -> "\"" + p[0] + "\"").collect(Collectors.joining(","));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids?start=0&count=20"))
+                .willReturn(okJson("[" + ids + "]")));
+        long inicio = 1_765_000_000_000L;
+        for (Object[] p : partidas) {
+            String cuerpo = PartidasDePruebaPublicas.jsonVariado((String) p[0], puuid, (Integer) p[1], (Integer) p[2])
+                    .replace("\"gameStartTimestamp\":1767225600000", "\"gameStartTimestamp\":" + (inicio -= 3_600_000));
+            if (p.length > 3 && (Boolean) p[3]) {
+                cuerpo = cuerpo.replace("\"gameEndedInEarlySurrender\":false", "\"gameEndedInEarlySurrender\":true")
+                        .replace("\"gameDuration\":1800", "\"gameDuration\":200");
+            }
+            riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + p[0])).willReturn(okJson(cuerpo)));
+        }
+    }
+
+    private static Object[] partida(String id, int cola, int abandona, boolean remake) {
+        return new Object[] {id, cola, abandona, remake};
+    }
+
+    @Test
+    void unPerfilNuevoSeImportaYDevuelveSuPrimeraPaginaSinDatosInternos() throws Exception {
+        enRiot("Lector", "puuid-lector", partida("LA2_81000", 420, -1, false), partida("LA2_81001", 420, -1, false));
+
+        JsonNode perfil = ok("/perfiles/la2/Lector-LAS");
+
+        assertThat(perfil.get("nombre").asString()).isEqualTo("Lector");
+        assertThat(perfil.get("region").asString()).isEqualTo("la2");
+        assertThat(perfil.get("ultimaActualizacion").isNull()).isFalse();
+        assertThat(perfil.get("historial").get("items").size()).isEqualTo(2);
+        assertThat(perfil.toString()).doesNotContain("puuid").doesNotContain("perfilId");
+    }
+
+    @Test
+    void unPerfilYaGuardadoNoVuelveAConsultarARiot() throws Exception {
+        enRiot("Guardado", "puuid-guardado", partida("LA2_82000", 420, -1, false));
+        ok("/perfiles/la2/Guardado-LAS");
+
+        ok("/perfiles/la2/GUARDADO-las");
+
+        riot.verify(1, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/Guardado/LAS")));
+    }
+
+    @Test
+    void buscarElMismoRiotIdConOtraRegionNoMudaElPerfil() throws Exception {
+        enRiot("Mudanza", "puuid-mudanza", partida("LA2_86000", 420, -1, false));
+        ok("/perfiles/la2/Mudanza-LAS");
+
+        JsonNode otraRegion = ok("/perfiles/euw1/Mudanza-LAS");
+
+        assertThat(otraRegion.get("region").asString()).isEqualTo("la2");
+        assertThat(ok("/perfiles/la2/Mudanza-LAS").get("region").asString()).isEqualTo("la2");
+        assertThat(jdbc.queryForObject("SELECT region_codigo FROM perfil WHERE puuid = 'puuid-mudanza'", String.class))
+                .isEqualTo("la2");
+    }
+
+    @Test
+    void elHistorialNoImportaUnPerfilQueNoEstaGuardado() throws Exception {
+        enRiot("SinGuardar", "puuid-sin-guardar", partida("LA2_87000", 420, -1, false));
+
+        assertThat(problema("/perfiles/la2/SinGuardar-LAS/partidas", 404).get("codigo").asString())
+                .isEqualTo("PERFIL_NO_ENCONTRADO");
+
+        riot.verify(0, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/SinGuardar/LAS")));
+    }
+
+    @Test
+    void losErroresDeSpringTambienTraenCodigo() throws Exception {
+        assertThat(problema("/perfiles/la2/Alguien-LAS/partidas?pagina=abc", 400).get("codigo").asString())
+                .isEqualTo("PARAMETRO_INVALIDO");
+        assertThat(problema("/no-existe", 404).get("codigo").asString()).isEqualTo("RECURSO_NO_ENCONTRADO");
+    }
+
+    @Test
+    void unRiotIdInexistenteDa404ConCodigoEstable() throws Exception {
+        riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-riot-id/Nadie/LAS")).willReturn(aResponse().withStatus(404)));
+
+        assertThat(problema("/perfiles/la2/Nadie-LAS", 404).get("codigo").asString()).isEqualTo("PERFIL_NO_ENCONTRADO");
+        assertThat(problema("/perfiles/la2/Nadie-LAS/partidas", 404).get("codigo").asString()).isEqualTo("PERFIL_NO_ENCONTRADO");
+    }
+
+    @Test
+    void unFalloDeRiotDa502() throws Exception {
+        riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-riot-id/Caido/LAS")).willReturn(aResponse().withStatus(500)));
+
+        JsonNode error = problema("/perfiles/la2/Caido-LAS", 502);
+
+        assertThat(error.get("codigo").asString()).isEqualTo("RIOT_NO_DISPONIBLE");
+        assertThat(error.toString()).doesNotContain("Exception").doesNotContain("riotgames");
+    }
+
+    @Test
+    void elHistorialSePaginaDeLaMasNuevaALaMasViejaYSoloTraeNotaYPuesto() throws Exception {
+        enRiot("Paginas", "puuid-paginas", partida("LA2_83000", 420, -1, false), partida("LA2_83001", 420, -1, false),
+                partida("LA2_83002", 420, -1, false));
+        ok("/perfiles/la2/Paginas-LAS");
+
+        JsonNode primera = ok("/perfiles/la2/Paginas-LAS/partidas?tamano=2");
+        JsonNode segunda = ok("/perfiles/la2/Paginas-LAS/partidas?pagina=1&tamano=2");
+
+        assertThat(primera.get("hayMas").asBoolean()).isTrue();
+        assertThat(StreamSupport.stream(primera.get("items").spliterator(), false).map(i -> i.get("id").asString()))
+                .containsExactly("LA2_83000", "LA2_83001");
+        assertThat(segunda.get("hayMas").asBoolean()).isFalse();
+        assertThat(segunda.get("items").size()).isEqualTo(1);
+        JsonNode fila = primera.get("items").get(0);
+        assertThat(fila.get("estado").asString()).isEqualTo("EVALUADA");
+        assertThat(fila.get("nota").isNumber()).isTrue();
+        assertThat(fila.get("puesto").asInt()).isBetween(1, 10);
+        assertThat(fila.has("desglose")).isFalse();
+    }
+
+    @Test
+    void elDetalleTraeLosDiezParticipantesConNotaPuestoYDesglose() throws Exception {
+        enRiot("Detalle", "puuid-detalle", partida("LA2_84000", 420, -1, false));
+        ok("/perfiles/la2/Detalle-LAS");
+
+        JsonNode detalle = ok("/partidas/LA2_84000");
+
+        assertThat(detalle.get("versionFormula").asString()).isEqualTo("v1");
+        assertThat(detalle.get("marcada").asBoolean()).isFalse();
+        JsonNode participantes = detalle.get("participantes");
+        assertThat(participantes.size()).isEqualTo(10);
+        // Ordenados por Puesto, cada uno con las 7 métricas de su Desglose.
+        for (int i = 0; i < 10; i++) {
+            assertThat(participantes.get(i).get("puesto").asInt()).isEqualTo(i + 1);
+            assertThat(participantes.get(i).get("desglose").size()).isEqualTo(7);
+        }
+        assertThat(participantes.get(0).get("desglose").get(0).has("referencia")).isTrue();
+        assertThat(detalle.toString()).doesNotContain("puuid");
+    }
+
+    @Test
+    void marcadaRemakeYAramSeIdentificanConSuEstado() throws Exception {
+        enRiot("Marcas", "puuid-marcas", partida("LA2_85000", 420, 3, false), partida("LA2_85001", 420, -1, true),
+                partida("LA2_85002", 450, -1, false));
+        ok("/perfiles/la2/Marcas-LAS");
+
+        JsonNode marcada = ok("/partidas/LA2_85000");
+        JsonNode remake = ok("/partidas/LA2_85001");
+        JsonNode aram = ok("/partidas/LA2_85002");
+
+        assertThat(marcada.get("marcada").asBoolean()).isTrue();
+        JsonNode ultimo = marcada.get("participantes").get(9);
+        assertThat(ultimo.get("estado").asString()).isEqualTo("ABANDONO");
+        assertThat(ultimo.get("nota").isNull()).isTrue();
+        assertThat(ultimo.get("desglose").size()).isZero();
+        assertThat(remake.get("remake").asBoolean()).isTrue();
+        assertThat(remake.get("participantes").get(0).get("estado").asString()).isEqualTo("REMAKE");
+        assertThat(aram.get("participantes").get(0).get("estado").asString()).isEqualTo("COLA_NO_EVALUABLE");
+        assertThat(aram.get("participantes").get(0).get("nota").isNull()).isTrue();
+        JsonNode historial = ok("/perfiles/la2/Marcas-LAS/partidas").get("items");
+        assertThat(historial.findValuesAsString("estado")).containsExactlyInAnyOrder("EVALUADA", "REMAKE", "COLA_NO_EVALUABLE");
+        assertThat(StreamSupport.stream(historial.spliterator(), false)
+                .filter(i -> i.get("id").asString().equals("LA2_85000")).findFirst().orElseThrow()
+                .get("marcada").asBoolean()).isTrue();
+    }
+
+    @Test
+    void losParametrosInvalidosDan400SinTocarARiot() throws Exception {
+        assertThat(problema("/perfiles/xx9/Alguien-LAS", 400).get("codigo").asString()).isEqualTo("PARAMETRO_INVALIDO");
+        assertThat(problema("/perfiles/la2/SinGuion", 400).get("codigo").asString()).isEqualTo("PARAMETRO_INVALIDO");
+        problema("/perfiles/la2/Alguien-LAS/partidas?tamano=0", 400);
+        problema("/perfiles/la2/Alguien-LAS/partidas?tamano=51", 400);
+        problema("/perfiles/la2/Alguien-LAS/partidas?pagina=-1", 400);
+        problema("/perfiles/la2/Alguien-LAS/partidas?pagina=abc", 400);
+        problema("/partidas/no-es-un-id", 400);
+        assertThat(problema("/partidas/LA2_999999", 404).get("codigo").asString()).isEqualTo("PARTIDA_NO_ENCONTRADA");
+        riot.verify(0, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/Alguien/LAS")));
+    }
+
+    @Test
+    void elContratoQuedaDocumentadoEnOpenApi() throws Exception {
+        JsonNode contrato = json.readTree(pedir("/v3/api-docs").body());
+
+        assertThat(contrato.get("paths").has("/perfiles/{region}/{riotId}")).isTrue();
+        assertThat(contrato.get("paths").has("/perfiles/{region}/{riotId}/partidas")).isTrue();
+        assertThat(contrato.get("paths").has("/partidas/{id}")).isTrue();
+        assertThat(contrato.get("paths").get("/partidas/{id}").get("get").get("responses").has("404")).isTrue();
+    }
+}

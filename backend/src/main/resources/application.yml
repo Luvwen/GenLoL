@@ -27,6 +27,11 @@ server:
     include-stacktrace: never
     include-message: never
 
+springdoc:
+  api-docs:
+    # El contrato se publica solo donde se pida (local/dev): nunca abierto en prod por defecto.
+    enabled: ${OPENAPI_ENABLED:false}
+
 management:
   endpoints:
     web:

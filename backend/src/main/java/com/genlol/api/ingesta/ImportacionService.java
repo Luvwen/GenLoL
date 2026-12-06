@@ -117,9 +117,9 @@ public class ImportacionService {
         try {
             var existente = repositorio.perfilPorPuuid(cuenta.puuid());
             if (existente.isPresent() && existente.get().ultimaActualizacion() != null) {
-                // Ya importado: solo se refrescan Riot ID y región, que pueden haber cambiado.
-                tx.executeWithoutResult(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
-                        nombre, etiqueta));
+                // Ya importado: solo se refresca el Riot ID. La región pedida no se aplica: cualquiera
+                // podría mudar el Perfil buscándolo con otra región.
+                tx.executeWithoutResult(s -> repositorio.actualizarRiotId(existente.get().id(), nombre, etiqueta));
                 return new Resultado(existente.get().id(), true, 0);
             }
 
