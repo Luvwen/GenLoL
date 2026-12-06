@@ -145,8 +145,10 @@ class EstiloDeJuegoIT {
     @Test
     void laMigracionSeAplicaSobreUnaBaseConDatosYLosDejaIntactosConLasColumnasNuevasNulas() throws Exception {
         String esquema = "kan28_migracion";
-        // Una conexión propia, fuera del pool: el search_path cambiado nunca llega a otros tests.
-        var conexion = new SingleConnectionDataSource(dataSource.getConnection(), true);
+        // Una sola conexión para todo el test. Al final se resetea su search_path y se desaloja del
+        // pool (Hikari no deshace un SET hecho por SQL): ningún otro test la vuelve a recibir.
+        java.sql.Connection fisica = dataSource.getConnection();
+        var conexion = new SingleConnectionDataSource(fisica, true);
         try {
             Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
                     .schemas(esquema).defaultSchema(esquema).target("7").load().migrate();
@@ -187,7 +189,12 @@ class EstiloDeJuegoIT {
                         .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             }
         } finally {
-            conexion.destroy();   // cierra la conexión: no vuelve al pool
+            new JdbcTemplate(conexion).execute("RESET search_path");
+            dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).evictConnection(fisica);
+        }
+        // Ninguna conexión del pool quedó apuntando al esquema de la prueba.
+        for (int i = 0; i < 12; i++) {
+            assertThat(jdbc.queryForObject("SELECT current_schema()", String.class)).isEqualTo("public");
         }
     }
 }
