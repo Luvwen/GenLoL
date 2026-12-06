@@ -12,6 +12,17 @@ for (const ancho of [360, 768, 1440]) {
   })
 }
 
+test.describe('con el navegador en francés', () => {
+  test.use({ locale: 'fr-FR' })
+
+  test('arranca en inglés', async ({ page }) => {
+    await page.goto('/')
+
+    await expect(page.getByText('How well you played every match.')).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  })
+})
+
 test('la página de inicio pasa axe (incluido el contraste)', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'GenLoL' })).toBeVisible()

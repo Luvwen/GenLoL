@@ -19,7 +19,7 @@ export function EstadoApi({ retryDelaysMs = DEFAULT_RETRY_DELAYS_MS }: { retryDe
   return (
     <p className="estado-api" data-status={estado} aria-live="polite">
       <span className="estado-api__punto" aria-hidden="true" />
-      {t('api.estado')}: <span data-testid="api-status">{texto}</span>
+      {t('api.estado')} <span data-testid="api-status">{texto}</span>
     </p>
   )
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiGet, SIN_CONEXION, segmento } from './cliente'
+import { ApiError, apiGet, RESPUESTA_INVALIDA, SIN_CONEXION, segmento } from './cliente'
 
 describe('cliente de la API', () => {
   afterEach(() => {
@@ -34,6 +34,28 @@ describe('cliente de la API', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('network'))))
 
     await expect(apiGet('/algo')).rejects.toMatchObject({ estado: 0, codigo: SIN_CONEXION })
+  })
+
+  it('un OK con cuerpo que no es JSON da RESPUESTA_INVALIDA', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>proxy</html>', { status: 200 })))
+
+    await expect(apiGet('/algo')).rejects.toMatchObject({ estado: 200, codigo: RESPUESTA_INVALIDA })
+  })
+
+  it('abortar no se confunde con falta de conexión', async () => {
+    const controller = new AbortController()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        controller.abort()
+        throw new DOMException('aborted', 'AbortError')
+      }),
+    )
+
+    const error = await apiGet('/algo', controller.signal).catch((e: unknown) => e)
+
+    expect(error).not.toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ name: 'AbortError' })
   })
 
   it('codifica los segmentos de ruta', () => {

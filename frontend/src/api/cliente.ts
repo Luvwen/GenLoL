@@ -17,6 +17,8 @@ export class ApiError extends Error {
 
 /** Sin respuesta del servidor (red caída, API dormida que no despertó, CORS). */
 export const SIN_CONEXION = 'SIN_CONEXION'
+/** La API respondió OK pero con un cuerpo que no es JSON. */
+export const RESPUESTA_INVALIDA = 'RESPUESTA_INVALIDA'
 
 async function pedir<T>(metodo: 'GET' | 'POST', ruta: string, signal?: AbortSignal): Promise<T> {
   let respuesta: Response
@@ -26,13 +28,22 @@ async function pedir<T>(metodo: 'GET' | 'POST', ruta: string, signal?: AbortSign
     if (signal?.aborted) throw e
     throw new ApiError(0, SIN_CONEXION)
   }
-  if (respuesta.ok) return (await respuesta.json()) as T
+  if (respuesta.ok) {
+    try {
+      return (await respuesta.json()) as T
+    } catch (e) {
+      if (signal?.aborted) throw e
+      // Cuerpo vacío o no JSON (p. ej. una página del proxy): error tipado, no un SyntaxError suelto.
+      throw new ApiError(respuesta.status, RESPUESTA_INVALIDA)
+    }
+  }
 
   let codigo = 'ERROR_HTTP'
   try {
     const cuerpo = (await respuesta.json()) as { codigo?: unknown }
     if (typeof cuerpo.codigo === 'string') codigo = cuerpo.codigo
-  } catch {
+  } catch (e) {
+    if (signal?.aborted) throw e
     // Cuerpo vacío o no JSON: queda el código genérico.
   }
   const reintento = Number(respuesta.headers.get('Retry-After'))

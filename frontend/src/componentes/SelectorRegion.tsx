@@ -28,7 +28,7 @@ export function SelectorRegion({ valor, onCambio }: Props) {
       >
         {REGIONES.map((r) => (
           <option key={r.codigo} value={r.codigo}>
-            {r.nombre}
+            {t(`region.${r.codigo}`)}
           </option>
         ))}
       </select>

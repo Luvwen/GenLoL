@@ -9,10 +9,13 @@ export function SelectorIdioma() {
           key={opcion}
           type="button"
           className="selector-idioma__opcion"
+          lang={opcion}
           aria-pressed={idioma === opcion}
+          // El nombre accesible incluye el texto visible (WCAG 2.5.3) y el nombre del idioma.
+          aria-label={`${t(`idioma.${opcion}.corto`)} · ${t(`idioma.${opcion}.nombre`)}`}
           onClick={() => cambiarIdioma(opcion)}
         >
-          {opcion.toUpperCase()}
+          {t(`idioma.${opcion}.corto`)}
         </button>
       ))}
     </div>

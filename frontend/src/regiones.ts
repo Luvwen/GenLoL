@@ -1,20 +1,21 @@
 // Regiones (plataformas) de Riot que soporta la API. Lista cerrada: coincide con Plataforma.java.
+// El nombre visible sale de i18n (region.<codigo>).
 export const REGIONES = [
-  { codigo: 'br1', nombre: 'BR' },
-  { codigo: 'la1', nombre: 'LAN' },
-  { codigo: 'la2', nombre: 'LAS' },
-  { codigo: 'na1', nombre: 'NA' },
-  { codigo: 'euw1', nombre: 'EUW' },
-  { codigo: 'eun1', nombre: 'EUNE' },
-  { codigo: 'tr1', nombre: 'TR' },
-  { codigo: 'ru', nombre: 'RU' },
-  { codigo: 'me1', nombre: 'ME' },
-  { codigo: 'kr', nombre: 'KR' },
-  { codigo: 'jp1', nombre: 'JP' },
-  { codigo: 'oc1', nombre: 'OCE' },
-  { codigo: 'sg2', nombre: 'SG' },
-  { codigo: 'tw2', nombre: 'TW' },
-  { codigo: 'vn2', nombre: 'VN' },
+  { codigo: 'br1' },
+  { codigo: 'la1' },
+  { codigo: 'la2' },
+  { codigo: 'na1' },
+  { codigo: 'euw1' },
+  { codigo: 'eun1' },
+  { codigo: 'tr1' },
+  { codigo: 'ru' },
+  { codigo: 'me1' },
+  { codigo: 'kr' },
+  { codigo: 'jp1' },
+  { codigo: 'oc1' },
+  { codigo: 'sg2' },
+  { codigo: 'tw2' },
+  { codigo: 'vn2' },
 ] as const
 
 export type CodigoRegion = (typeof REGIONES)[number]['codigo']

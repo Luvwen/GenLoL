@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { REGIONES, regionGuardada, type CodigoRegion } from '../regiones'
+import { regionGuardada, type CodigoRegion } from '../regiones'
 import { renderizar } from '../test-utils'
 import { Boton } from './Boton'
 import { CampoTexto } from './CampoTexto'
@@ -62,7 +62,11 @@ describe('componentes base', () => {
   it('el selector lista todas las regiones y guarda la elegida', async () => {
     const { unmount } = renderizar(<RegionControlada />)
     const selector = screen.getByLabelText('Región')
-    expect(screen.getAllByRole('option')).toHaveLength(REGIONES.length)
+    // Las 15 plataformas de Plataforma.java, ni una más ni una menos.
+    expect(screen.getAllByRole('option').map((o) => (o as HTMLOptionElement).value).sort()).toEqual(
+      ['br1', 'eun1', 'euw1', 'jp1', 'kr', 'la1', 'la2', 'me1', 'na1', 'oc1', 'ru', 'sg2', 'tr1', 'tw2', 'vn2'],
+    )
+    expect(screen.getByRole('option', { name: 'LAS · Latinoamérica Sur' })).toBeInTheDocument()
     expect(selector).toHaveValue('la2')
 
     await userEvent.selectOptions(selector, 'euw1')
@@ -88,9 +92,9 @@ describe('componentes base', () => {
     expect(resultado.violations).toEqual([])
 
     await userEvent.tab()
-    expect(screen.getByRole('button', { name: 'ES' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: /^ES/ })).toHaveFocus()
     await userEvent.tab()
-    expect(screen.getByRole('button', { name: 'EN' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: /^EN/ })).toHaveFocus()
     await userEvent.tab()
     expect(screen.getByLabelText('Riot ID')).toHaveFocus()
   })

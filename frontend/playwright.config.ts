@@ -7,6 +7,10 @@ export default defineConfig({
   retries: 1,
   timeout: 120_000,
   expect: { timeout: 60_000 },
+  // Sin SMOKE_BASE_URL se prueba el build local (vite preview).
+  webServer: process.env.SMOKE_BASE_URL
+    ? undefined
+    : { command: 'npm run build && npx vite preview --port 5173 --strictPort', url: 'http://localhost:5173', reuseExistingServer: true },
   use: {
     baseURL: process.env.SMOKE_BASE_URL ?? 'http://localhost:5173',
     // Los textos de los tests están en español; sin esto el navegador arranca en inglés.
