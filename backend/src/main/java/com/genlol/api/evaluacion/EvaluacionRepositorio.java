@@ -27,11 +27,6 @@ class EvaluacionRepositorio {
                                  JOIN evaluacion e ON e.participante_id = x.id AND e.formula_version_id = :version
                                 WHERE x.partida_id = p.id)""";
 
-    /** Versión con la que se leen las Notas: la recalculada más reciente (KAN-19). */
-    private static final String VERSION_DE_LECTURA = """
-            SELECT id FROM formula_version WHERE recalculada_en IS NOT NULL
-             ORDER BY recalculada_en DESC, id DESC LIMIT 1""";
-
     Optional<Formula> formulaVigente() {
         return jdbc.sql("SELECT id FROM formula_version WHERE vigente").query(Short.class).optional()
                 .flatMap(this::formula);
@@ -43,7 +38,7 @@ class EvaluacionRepositorio {
     }
 
     Optional<Short> versionDeLectura() {
-        return jdbc.sql(VERSION_DE_LECTURA).query(Short.class).optional();
+        return jdbc.sql(VersionDeLectura.SQL).query(Short.class).optional();
     }
 
     /** Partidas evaluables sin Evaluación con {@code version}, por id ascendente desde {@code despuesDe}. */
