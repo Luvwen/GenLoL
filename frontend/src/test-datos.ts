@@ -64,6 +64,7 @@ export function participante(n: number, cambios: Partial<Participante> = {}): Pa
     puesto: n,
     estado: 'EVALUADA',
     desglose: DESGLOSE,
+    rasgos: { estado: 'SIN_DATOS', fortalezas: [], puntosDebiles: [] },
     ...cambios,
   }
 }

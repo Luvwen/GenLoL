@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../api/cliente'
-import { ID_PARTIDA, obtenerPartida, type Participante, type Partida } from '../api/partidas'
+import { ID_PARTIDA, obtenerPartida, type Participante, type Partida, type Rasgos } from '../api/partidas'
 import { Campeon } from '../componentes/Campeon'
 import { Desglose } from '../componentes/Desglose'
+import { RasgosEstilo } from '../componentes/RasgosEstilo'
 import { Cargando, ErrorEstado } from '../componentes/Estados'
 import { Tarjeta } from '../componentes/Tarjeta'
 import type { Clave } from '../i18n/es'
@@ -189,9 +190,18 @@ function TarjetaJugador({ participante: p, partida }: { participante: Participan
       ) : (
         <p className="detalle__ayuda">{t(`detalle.explicacion.${p.estado}` as Clave)}</p>
       )}
+      <section className="jugador__estilo" aria-labelledby="titulo-estilo">
+        <h3 id="titulo-estilo" className="jugador__subtitulo">
+          {t('rasgos.titulo')}
+        </h3>
+        <RasgosEstilo rasgos={p.rasgos ?? SIN_DATOS} />
+      </section>
     </Tarjeta>
   )
 }
+
+/** Una API anterior a KAN-31 no manda rasgos: se ven como datos insuficientes. */
+const SIN_DATOS: Rasgos = { estado: 'SIN_DATOS', fortalezas: [], puntosDebiles: [] }
 
 function NotaCorta({ participante: p }: { participante: Participante }) {
   const { t, idioma } = useIdioma()

@@ -34,6 +34,43 @@ describe('detalle de Partida', () => {
     expect(within(tarjeta).getByText('Puesto 1 de 10')).toBeInTheDocument()
   })
 
+  it('la tarjeta del consultado muestra su estilo de juego y la tabla no muestra el de los demás', async () => {
+    const participantes = detalle().participantes.map((_, i) =>
+      i === 0
+        ? participante(1, {
+            rasgos: {
+              estado: 'CLASIFICADO',
+              fortalezas: [{ rasgo: 'CS_10', valor: 80, media: 50, diferenciaPorcentual: 60, muestra: 40 }],
+              puntosDebiles: [{ rasgo: 'MUERTES', valor: 0.4, media: 0.21, diferenciaPorcentual: -92, muestra: 40 }],
+            },
+          })
+        : participante(i + 1, {
+            rasgos: {
+              estado: 'CLASIFICADO',
+              fortalezas: [{ rasgo: 'VISION_NEGADA', valor: 1, media: 0.5, diferenciaPorcentual: 100, muestra: 40 }],
+              puntosDebiles: [],
+            },
+          }),
+    )
+    responder(200, detalle({ participantes }))
+    renderizar(rutas, { ruta: URL_DETALLE })
+
+    const tarjeta = await screen.findByRole('region', { name: 'Jugador Uno#LAS' })
+    const estilo = within(tarjeta).getByRole('region', { name: 'Estilo de juego' })
+    expect(within(estilo).getByText('CS a los 10 minutos')).toBeInTheDocument()
+    expect(within(estilo).getByText('muere un 92 % más que la media')).toBeInTheDocument()
+    expect(screen.queryByText('Visión negada')).not.toBeInTheDocument()
+  })
+
+  it('sin rasgos (o con una API anterior) la tarjeta dice que no hay datos suficientes', async () => {
+    const { rasgos: _sinRasgos, ...anterior } = participante(1)
+    responder(200, detalle({ participantes: [anterior as never, ...detalle().participantes.slice(1)] }))
+    renderizar(rutas, { ruta: URL_DETALLE })
+
+    const tarjeta = await screen.findByRole('region', { name: 'Jugador Uno#LAS' })
+    expect(within(tarjeta).getByText('Datos insuficientes para mostrar rasgos.')).toBeInTheDocument()
+  })
+
   it('el Desglose explica la Nota métrica por métrica frente al promedio', async () => {
     responder(200, detalle())
     renderizar(rutas, { ruta: URL_DETALLE })

@@ -29,6 +29,14 @@ const participante = (n: number, cambios: Record<string, unknown> = {}) => ({
   puesto: n,
   estado: 'EVALUADA',
   desglose: DESGLOSE,
+  rasgos:
+    n === 1
+      ? {
+          estado: 'CLASIFICADO',
+          fortalezas: [{ rasgo: 'CS_10', valor: 80, media: 50, diferenciaPorcentual: 60, muestra: 40 }],
+          puntosDebiles: [{ rasgo: 'MUERTES', valor: 0.4, media: 0.21, diferenciaPorcentual: -92, muestra: 40 }],
+        }
+      : { estado: 'SIN_DATOS', fortalezas: [], puntosDebiles: [] },
   ...cambios,
 })
 
@@ -116,6 +124,10 @@ test('flujo completo: buscar, abrir el Perfil y ver el detalle con Nota, Puesto 
   await expect(tarjeta.getByText('Puesto 1 de 10')).toBeVisible()
   await expect(tarjeta.getByText('Desglose de la Nota')).toBeVisible()
   await expect(tarjeta.getByRole('term')).toHaveCount(3)
+  // Estilo de juego del consultado: Fortalezas y Puntos débiles, con "muere poco" en palabras.
+  const estilo = tarjeta.getByRole('region', { name: 'Estilo de juego' })
+  await expect(estilo.getByText('CS a los 10 minutos')).toBeVisible()
+  await expect(estilo.getByText('muere un 92 % más que la media')).toBeVisible()
   await expect(page.getByRole('row')).toHaveCount(11)
 
   // Volver al Perfil: el historial sigue ahí.
