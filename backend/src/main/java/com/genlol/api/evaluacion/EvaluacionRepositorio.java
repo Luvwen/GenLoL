@@ -18,13 +18,65 @@ class EvaluacionRepositorio {
         this.jdbc = jdbc;
     }
 
+    /** Partidas que llevan Nota: cola evaluable, sin Remake y con Participantes. */
+    private static final String PARTIDAS_EVALUABLES = """
+              FROM partida p JOIN cola c ON c.id = p.cola_id
+             WHERE c.evaluable AND NOT p.es_remake
+               AND EXISTS (SELECT 1 FROM participante x WHERE x.partida_id = p.id)
+               AND NOT EXISTS (SELECT 1 FROM participante x
+                                 JOIN evaluacion e ON e.participante_id = x.id AND e.formula_version_id = :version
+                                WHERE x.partida_id = p.id)""";
+
+    /** Versión con la que se leen las Notas: la recalculada más reciente (KAN-19). */
+    private static final String VERSION_DE_LECTURA = """
+            SELECT id FROM formula_version WHERE recalculada_en IS NOT NULL
+             ORDER BY recalculada_en DESC, id DESC LIMIT 1""";
+
     Optional<Formula> formulaVigente() {
+        return jdbc.sql("SELECT id FROM formula_version WHERE vigente").query(Short.class).optional()
+                .flatMap(this::formula);
+    }
+
+    /** Fórmula de la versión de lectura; durante un recálculo, la anterior a la vigente. */
+    Optional<Formula> formulaDeLectura() {
+        return versionDeLectura().flatMap(this::formula);
+    }
+
+    Optional<Short> versionDeLectura() {
+        return jdbc.sql(VERSION_DE_LECTURA).query(Short.class).optional();
+    }
+
+    /** Partidas evaluables sin Evaluación con {@code version}, por id ascendente desde {@code despuesDe}. */
+    List<Long> partidasSinEvaluar(short version, long despuesDe, int lote) {
+        return jdbc.sql("SELECT p.id " + PARTIDAS_EVALUABLES + " AND p.id > :despues ORDER BY p.id LIMIT :lote")
+                .param("version", version).param("despues", despuesDe).param("lote", lote)
+                .query(Long.class).list();
+    }
+
+    /** Chequeo barato para el arranque: corta en la primera pendiente. */
+    boolean hayPartidasSinEvaluar(short version) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 " + PARTIDAS_EVALUABLES + ")").param("version", version)
+                .query(Boolean.class).single();
+    }
+
+    long contarPartidasSinEvaluar(short version) {
+        return jdbc.sql("SELECT count(*) " + PARTIDAS_EVALUABLES).param("version", version).query(Long.class).single();
+    }
+
+    /** Publica la versión para lectura, solo si sigue vigente. */
+    boolean marcarRecalculada(short version) {
+        return jdbc.sql("UPDATE formula_version SET recalculada_en = now() WHERE id = :version AND vigente")
+                .param("version", version).update() == 1;
+    }
+
+    private Optional<Formula> formula(short versionId) {
         record Fila(short id, String codigo, String rol, String metrica, double peso) {
         }
         List<Fila> filas = jdbc.sql("""
                         SELECT v.id, v.codigo, p.rol, p.metrica_codigo, p.peso
                           FROM formula_version v JOIN formula_peso p ON p.formula_version_id = v.id
-                         WHERE v.vigente""")
+                         WHERE v.id = :id""")
+                .param("id", versionId)
                 .query((rs, n) -> new Fila(rs.getShort("id"), rs.getString("codigo"), rs.getString("rol"),
                         rs.getString("metrica_codigo"), rs.getDouble("peso")))
                 .list();

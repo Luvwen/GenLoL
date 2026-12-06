@@ -70,5 +70,10 @@ genlol:
     cooldown: 5m
     cooldown-fallo: 1m
     actualizaciones-por-minuto: 10
+  evaluacion:
+    recalculo:
+      al-iniciar: true
+      lote: 100
+      pausa-entre-lotes: 200ms
   cors:
     allowed-origins: ${FRONTEND_ORIGINS:}

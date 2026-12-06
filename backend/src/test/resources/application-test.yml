@@ -3,6 +3,11 @@ genlol:
     api-key: test-key
   cors:
     allowed-origins: http://localhost:5173
+  evaluacion:
+    recalculo:
+      # En tests se lanza a mano: al arrancar podría evaluar datos sembrados por otros tests.
+      al-iniciar: false
+      pausa-entre-lotes: 0s
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/test-callback
