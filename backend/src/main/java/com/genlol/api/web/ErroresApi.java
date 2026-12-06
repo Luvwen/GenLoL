@@ -8,10 +8,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -52,6 +54,23 @@ class ErroresApi extends ResponseEntityExceptionHandler {
         }
         log.warn("Servicio no disponible ({})", e.motivo());
         return respuesta(HttpStatus.SERVICE_UNAVAILABLE, "SERVICIO_OCUPADO", "Servicio ocupado, probá de nuevo en un rato", REINTENTO_SEGUNDOS);
+    }
+
+    /** Errores propios de Spring MVC (parámetro mal tipado, ruta inexistente, 405...): también con codigo. */
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
+            HttpStatusCode statusCode, WebRequest request) {
+        ResponseEntity<Object> respuesta = super.handleExceptionInternal(ex, body, headers, statusCode, request);
+        if (respuesta != null && respuesta.getBody() instanceof ProblemDetail problema
+                && (problema.getProperties() == null || !problema.getProperties().containsKey("codigo"))) {
+            problema.setProperty("codigo", switch (statusCode.value()) {
+                case 400 -> "PARAMETRO_INVALIDO";
+                case 404 -> "RECURSO_NO_ENCONTRADO";
+                case 405 -> "METODO_NO_PERMITIDO";
+                default -> "ERROR_HTTP";
+            });
+        }
+        return respuesta;
     }
 
     /** Cualquier otro error: 500 genérico; el detalle va solo al log. */

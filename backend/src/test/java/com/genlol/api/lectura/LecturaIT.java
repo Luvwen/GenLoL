@@ -22,9 +22,11 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -55,6 +57,9 @@ class LecturaIT {
 
     @LocalServerPort
     int port;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -122,6 +127,36 @@ class LecturaIT {
         ok("/perfiles/la2/GUARDADO-las");
 
         riot.verify(1, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/Guardado/LAS")));
+    }
+
+    @Test
+    void buscarElMismoRiotIdConOtraRegionNoMudaElPerfil() throws Exception {
+        enRiot("Mudanza", "puuid-mudanza", partida("LA2_86000", 420, -1, false));
+        ok("/perfiles/la2/Mudanza-LAS");
+
+        JsonNode otraRegion = ok("/perfiles/euw1/Mudanza-LAS");
+
+        assertThat(otraRegion.get("region").asString()).isEqualTo("la2");
+        assertThat(ok("/perfiles/la2/Mudanza-LAS").get("region").asString()).isEqualTo("la2");
+        assertThat(jdbc.queryForObject("SELECT region_codigo FROM perfil WHERE puuid = 'puuid-mudanza'", String.class))
+                .isEqualTo("la2");
+    }
+
+    @Test
+    void elHistorialNoImportaUnPerfilQueNoEstaGuardado() throws Exception {
+        enRiot("SinGuardar", "puuid-sin-guardar", partida("LA2_87000", 420, -1, false));
+
+        assertThat(problema("/perfiles/la2/SinGuardar-LAS/partidas", 404).get("codigo").asString())
+                .isEqualTo("PERFIL_NO_ENCONTRADO");
+
+        riot.verify(0, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/SinGuardar/LAS")));
+    }
+
+    @Test
+    void losErroresDeSpringTambienTraenCodigo() throws Exception {
+        assertThat(problema("/perfiles/la2/Alguien-LAS/partidas?pagina=abc", 400).get("codigo").asString())
+                .isEqualTo("PARAMETRO_INVALIDO");
+        assertThat(problema("/no-existe", 404).get("codigo").asString()).isEqualTo("RECURSO_NO_ENCONTRADO");
     }
 
     @Test
@@ -202,8 +237,11 @@ class LecturaIT {
         assertThat(remake.get("participantes").get(0).get("estado").asString()).isEqualTo("REMAKE");
         assertThat(aram.get("participantes").get(0).get("estado").asString()).isEqualTo("COLA_NO_EVALUABLE");
         assertThat(aram.get("participantes").get(0).get("nota").isNull()).isTrue();
-        assertThat(ok("/perfiles/la2/Marcas-LAS/partidas").get("items").findValuesAsString("estado"))
-                .containsExactlyInAnyOrder("EVALUADA", "REMAKE", "COLA_NO_EVALUABLE");
+        JsonNode historial = ok("/perfiles/la2/Marcas-LAS/partidas").get("items");
+        assertThat(historial.findValuesAsString("estado")).containsExactlyInAnyOrder("EVALUADA", "REMAKE", "COLA_NO_EVALUABLE");
+        assertThat(StreamSupport.stream(historial.spliterator(), false)
+                .filter(i -> i.get("id").asString().equals("LA2_85000")).findFirst().orElseThrow()
+                .get("marcada").asBoolean()).isTrue();
     }
 
     @Test
@@ -226,5 +264,6 @@ class LecturaIT {
         assertThat(contrato.get("paths").has("/perfiles/{region}/{riotId}")).isTrue();
         assertThat(contrato.get("paths").has("/perfiles/{region}/{riotId}/partidas")).isTrue();
         assertThat(contrato.get("paths").has("/partidas/{id}")).isTrue();
+        assertThat(contrato.get("paths").get("/partidas/{id}").get("get").get("responses").has("404")).isTrue();
     }
 }

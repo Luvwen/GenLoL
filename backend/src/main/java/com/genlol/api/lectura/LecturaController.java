@@ -8,7 +8,13 @@ import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotId;
 import com.genlol.api.web.ParametroInvalidoException;
 
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+
 import org.springframework.http.CacheControl;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,6 +43,16 @@ class LecturaController {
      * {@code GET /perfiles/la2/Nombre-TAG}: el Perfil y la primera página de su historial. Si el
      * Perfil no está guardado, lo importa (KAN-13); si ya está, no consulta a Riot.
      */
+    @ApiResponses({
+            @ApiResponse(responseCode = "200"),
+            @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description = "PERFIL_NO_ENCONTRADO", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "502", description = "RIOT_NO_DISPONIBLE (con Retry-After)", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "503", description = "SERVICIO_OCUPADO (con Retry-After)", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))})
     @GetMapping("/perfiles/{region}/{riotId}")
     ResponseEntity<Respuestas.Perfil> perfil(@PathVariable String region, @PathVariable String riotId) {
         Plataforma plataforma = plataforma(region);
@@ -50,6 +66,13 @@ class LecturaController {
     }
 
     /** {@code GET /perfiles/la2/Nombre-TAG/partidas?pagina=0&tamano=20}: historial de un Perfil ya guardado. */
+    @ApiResponses({
+            @ApiResponse(responseCode = "200"),
+            @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description = "PERFIL_NO_ENCONTRADO (no importa: usar GET del Perfil)",
+                    content = @Content(mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))})
     @GetMapping("/perfiles/{region}/{riotId}/partidas")
     ResponseEntity<Respuestas.Pagina<Respuestas.PartidaResumen>> historial(@PathVariable String region,
             @PathVariable String riotId, @RequestParam(defaultValue = "0") int pagina,
@@ -63,6 +86,12 @@ class LecturaController {
     }
 
     /** {@code GET /partidas/LA2_123}: detalle con Participantes, Nota, Puesto y Desglose. */
+    @ApiResponses({
+            @ApiResponse(responseCode = "200"),
+            @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description = "PARTIDA_NO_ENCONTRADA", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))})
     @GetMapping("/partidas/{id}")
     ResponseEntity<Respuestas.Partida> partida(@PathVariable String id) {
         if (!ID_PARTIDA.matcher(id).matches()) {
