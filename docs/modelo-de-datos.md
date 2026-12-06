@@ -76,6 +76,35 @@ erDiagram
   tablas. `V3__permisos_app.sql` le da los permisos; cómo crear el rol está en `docs/setup.md`.
   Cualquier borrado lo confirma el usuario antes (ver `claude.md`).
 
+## Ingesta (cómo llegan los datos de Riot)
+
+`ImportacionService` (KAN-13) importa las últimas 20 Partidas en la primera búsqueda de un Perfil.
+
+- **Una transacción por Partida**: se guarda entera (con sus Participantes) o no se guarda. Si Riot
+  falla a mitad, quedan las Partidas completas y el Perfil sin `ultima_actualizacion`; la próxima
+  búsqueda completa lo que falta. Un Perfil con `ultima_actualizacion` no se reimporta (traer
+  Partidas nuevas es la Actualización, KAN-14).
+- **Idempotente y concurrente**: `partida.riot_id` con `ON CONFLICT DO NOTHING`; los Perfiles de
+  los Participantes con un upsert que siempre devuelve el id, en orden de PUUID (sin deadlocks).
+  Un error transitorio al guardar una Partida se reintenta una vez. Dos búsquedas simultáneas del
+  mismo Perfil comparten una sola importación. `actualizado_en` cambia solo si cambian datos (V4).
+- **Datos de Riot no confiables**: se validan antes de guardar (id pedido = id recibido, PUUIDs
+  válidos y sin repetir, valores no negativos). Una Partida que no cierra se descarta entera.
+- **Abandono**: Riot no da una marca confiable de AFK en Match-v5. Se toma como Abandono a quien
+  jugó menos del 75 % de la duración (`timePlayed`), es decir, estuvo fuera más del 25 %. En un
+  Remake no hay Abandonos. **Limitación**: detecta a quien se va y no vuelve; no a quien se
+  desconecta un rato y reconecta, ni al que queda AFK en base sin desconectarse.
+- **Otros Perfiles**: los demás Participantes se crean como Perfiles con el Riot ID que trae la
+  Partida; si ya existen, no se pisa (la Partida puede ser vieja).
+- **Partida sin detalle**: si Riot la lista pero responde 404 al pedir el detalle, se omite y la
+  importación sigue (si no, el Perfil quedaría reintentando para siempre).
+- **Bots y colas nuevas**: los bots (Coop vs IA) no se guardan. Una cola que el catálogo no
+  conoce se agrega como no evaluable.
+- **Cuota**: una importación son ~21 llamadas a Riot. Con la development key (100 cada 2 min)
+  entran ~4 Perfiles nuevos cada 2 minutos; hay como mucho 2 importaciones en paralelo y los
+  Riot ID inexistentes se recuerdan 5 minutos. El cupo y la deduplicación son por instancia de la
+  API (en dev hay una). Los límites por IP van en KAN-25.
+
 ## Cambios futuros
 
 - Todo cambio de esquema es una migración nueva `V<n>__<descripcion>.sql`; las aplicadas no se
