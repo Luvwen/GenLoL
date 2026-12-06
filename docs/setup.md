@@ -54,6 +54,8 @@ Prueba manual contra la Riot API real (consume cuota de la clave; no corre en la
 ```bash
 set -a && . ./.env && set +a
 cd backend && RIOT_SMOKE=true ./mvnw test-compile failsafe:integration-test -Dit.test=RiotClientRealIT
+# Qué campos de estilo de juego (challenges) trae Match-v5 en cada cola evaluable (KAN-28):
+cd backend && RIOT_SMOKE=true ./mvnw test-compile failsafe:integration-test -Dit.test=ChallengesRealIT
 # Importación inicial real (guarda en un Postgres local de Testcontainers, no en Neon):
 cd backend && RIOT_SMOKE=true ./mvnw test-compile failsafe:integration-test -Dit.test=ImportacionRealIT
 ```

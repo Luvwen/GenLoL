@@ -3,6 +3,7 @@ package com.genlol.api.ingesta;
 import java.time.Duration;
 import java.time.Instant;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -165,9 +166,12 @@ class IngestaRepositorio {
             jdbc.sql("""
                             INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, abandono,
                                 segundo_salida, asesinatos, muertes, asistencias, cs, oro, dano_campeones,
-                                puntaje_vision, dano_objetivos, torres, dragones, barones)
+                                puntaje_vision, dano_objetivos, torres, dragones, barones, rasgo_cs_10,
+                                rasgo_presion_temprana, rasgo_vision_colocada, rasgo_vision_negada,
+                                rasgo_participacion_kills, rasgo_kills_bajo_torre, rasgo_muertes)
                             VALUES (:partida, :perfil, :equipo, :rol, :campeon, :gano, :abandono, :salida, :k, :d, :a,
-                                :cs, :oro, :dano, :vision, :objetivos, :torres, :dragones, :barones)""")
+                                :cs, :oro, :dano, :vision, :objetivos, :torres, :dragones, :barones, :cs10,
+                                :presion, :visionColocada, :visionNegada, :kp, :bajoTorre, :muertesMin)""")
                     .param("partida", partidaId.get()).param("perfil", perfilId).param("equipo", j.equipo())
                     .param("rol", j.rol()).param("campeon", j.campeonId()).param("gano", j.gano())
                     .param("abandono", j.abandono()).param("salida", j.segundoSalida())
@@ -175,6 +179,13 @@ class IngestaRepositorio {
                     .param("cs", j.cs()).param("oro", j.oro()).param("dano", j.danoCampeones())
                     .param("vision", j.puntajeVision()).param("objetivos", j.danoObjetivos())
                     .param("torres", j.torres()).param("dragones", j.dragones()).param("barones", j.barones())
+                    .param("cs10", j.estilo().cs10(), Types.DOUBLE)
+                    .param("presion", j.estilo().presionTemprana(), Types.DOUBLE)
+                    .param("visionColocada", j.estilo().visionColocada(), Types.DOUBLE)
+                    .param("visionNegada", j.estilo().visionNegada(), Types.DOUBLE)
+                    .param("kp", j.estilo().participacionKills(), Types.DOUBLE)
+                    .param("bajoTorre", j.estilo().killsBajoTorre(), Types.DOUBLE)
+                    .param("muertesMin", j.estilo().muertes(), Types.DOUBLE)
                     .update();
         }
         return partidaId;

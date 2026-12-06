@@ -31,7 +31,7 @@ erDiagram
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
 | `perfil` | Un Perfil (cuenta de Riot), su última Actualización y desde cuándo puede actualizarse (`actualizable_desde`) | `puuid` |
 | `partida` | Una Partida: cola, inicio, duración, versión, Remake | `riot_id` |
-| `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono | `(partida_id, perfil_id)` |
+| `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8) | `(partida_id, perfil_id)` |
 | `formula_version` | Versiones de la Fórmula; a lo sumo una vigente | `codigo` |
 | `formula_peso` | Peso de cada Métrica por Rol en una versión | `(versión, rol, métrica)` |
 | `evaluacion` | Nota y Puesto de un Participante con una versión | `(participante, versión)` |
