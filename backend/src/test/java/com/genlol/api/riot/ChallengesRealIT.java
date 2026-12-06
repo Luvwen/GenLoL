@@ -28,7 +28,8 @@ class ChallengesRealIT {
             "takedownsFirstXMinutes", "controlWardsPlaced", "wardTakedowns", "killParticipation",
             "killsNearEnemyTurret");
     static final List<String> PARTICIPANTE = List.of("wardsPlaced", "wardsKilled", "detectorWardsPlaced", "deaths");
-    static final Map<String, String> JUGADORES = Map.of("kr", "Hide on bush/KR1");
+    /** Jugador público inicial (el mismo que RiotClientRealIT); se puede cambiar con RIOT_SMOKE_JUGADOR. */
+    static final String JUGADOR = System.getenv().getOrDefault("RIOT_SMOKE_JUGADOR", "Hide on bush/KR1");
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -37,14 +38,15 @@ class ChallengesRealIT {
     private JsonNode get(String url) throws Exception {
         var r = http.send(HttpRequest.newBuilder(URI.create(url)).header("X-Riot-Token", clave).build(),
                 HttpResponse.BodyHandlers.ofString());
-        assertThat(r.statusCode()).as(url.replaceAll("by-puuid/[^/]+", "by-puuid/***")).isEqualTo(200);
+        // Sin Riot IDs ni PUUIDs en el mensaje de un assert que falle.
+        assertThat(r.statusCode()).as(url.replaceAll("by-(puuid|riot-id)/.+?(/ids|$)", "by-$1/***$2")).isEqualTo(200);
         Thread.sleep(1300);   // muy por debajo de 100 cada 2 min
         return json.readTree(r.body());
     }
 
     @Test
     void camposDeEstiloPorCola() throws Exception {
-        String[] id = JUGADORES.get("kr").split("/");
+        String[] id = JUGADOR.split("/");
         String puuid = get("https://asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/"
                 + URLEncoder.encode(id[0], StandardCharsets.UTF_8).replace("+", "%20") + "/" + id[1]).get("puuid").asString();
         Map<String, Map<Integer, int[]>> tabla = new TreeMap<>();

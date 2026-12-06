@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -100,6 +101,20 @@ class EstiloDeJuegoIT {
     }
 
     @Test
+    void losDatosDeEstiloNoCambianLaNota() {
+        importar("ConEstilo", "puuid-con-estilo", "LA2_84000", conEstilo("LA2_84000", "puuid-con-estilo",
+                ",\"wardsPlaced\":24,\"wardsKilled\":9,\"detectorWardsPlaced\":6," + CHALLENGES));
+        importar("SinEstilo", "puuid-sin-estilo", "LA2_85000", conEstilo("LA2_85000", "puuid-sin-estilo", ""));
+
+        String notas = """
+                SELECT e.nota FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                  JOIN partida p ON p.id = x.partida_id WHERE p.riot_id = ? ORDER BY e.puesto""";
+        var conEstilo = jdbc.queryForList(notas, java.math.BigDecimal.class, "LA2_84000");
+        assertThat(conEstilo).hasSize(10);
+        assertThat(conEstilo).isEqualTo(jdbc.queryForList(notas, java.math.BigDecimal.class, "LA2_85000"));
+    }
+
+    @Test
     void unaPartidaSinChallengesSeImportaConLosRasgosNulos() {
         importar("SinChal", "puuid-sinchal", "LA2_82000", conEstilo("LA2_82000", "puuid-sinchal", ""));
 
@@ -128,13 +143,15 @@ class EstiloDeJuegoIT {
     }
 
     @Test
-    void laMigracionSeAplicaSobreUnaBaseConDatosYLosDejaIntactosConLasColumnasNuevasNulas() {
+    void laMigracionSeAplicaSobreUnaBaseConDatosYLosDejaIntactosConLasColumnasNuevasNulas() throws Exception {
         String esquema = "kan28_migracion";
-        Flyway hastaV7 = Flyway.configure().configuration(flyway.getConfiguration()).dataSource(dataSource)
-                .schemas(esquema).defaultSchema(esquema).target("7").load();
-        hastaV7.migrate();
-        jdbc.execute("SET search_path TO " + esquema);
+        // Una conexión propia, fuera del pool: el search_path cambiado nunca llega a otros tests.
+        var conexion = new SingleConnectionDataSource(dataSource.getConnection(), true);
         try {
+            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
+                    .schemas(esquema).defaultSchema(esquema).target("7").load().migrate();
+            JdbcTemplate jdbc = new JdbcTemplate(conexion);
+            jdbc.execute("SET search_path TO " + esquema);
             jdbc.update("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) "
                     + "SELECT 'mig-' || n, 'la2', 'Mig' || n, 'LAS' FROM generate_series(0, 9) n");
             // Una sola sentencia (una transacción): la cantidad de Participantes se verifica al confirmar.
@@ -147,7 +164,7 @@ class EstiloDeJuegoIT {
                     SELECT p.id, f.id, 100, 'TOP', 1, true, 3, 2, 1, 150, 9000, 12000, 20, 3000, 1, 0, 0
                       FROM p CROSS JOIN perfil f""");
 
-            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(dataSource)
+            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
                     .schemas(esquema).defaultSchema(esquema).load().migrate();
 
             jdbc.execute("SET search_path TO " + esquema);
@@ -170,7 +187,7 @@ class EstiloDeJuegoIT {
                         .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             }
         } finally {
-            jdbc.execute("SET search_path TO public");
+            conexion.destroy();   // cierra la conexión: no vuelve al pool
         }
     }
 }

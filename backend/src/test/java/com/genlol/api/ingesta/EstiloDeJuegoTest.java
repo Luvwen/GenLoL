@@ -90,16 +90,20 @@ class EstiloDeJuegoTest {
     }
 
     @Test
-    void enRemakeOConTiempoJugadoCeroLosValoresPorMinutoSonNulos() {
-        EstiloDeJuego remake = EstiloDeJuego.de(conEstilo(COMPLETO), true);
-        assertThat(remake.visionColocada()).isNull();
-        assertThat(remake.visionNegada()).isNull();
-        assertThat(remake.killsBajoTorre()).isNull();
-        assertThat(remake.muertes()).isNull();
+    void unaParticipacionApenasMayorAUnoSeLlevaAUnoYUnaAbsurdaQuedaNula() {
+        assertThat(EstiloDeJuego.de(conEstilo(COMPLETO.replace("0.55", "1.03")), false).participacionKills()).isEqualTo(1.0);
+        assertThat(EstiloDeJuego.de(conEstilo(COMPLETO.replace("0.55", "1.2")), false).participacionKills()).isNull();
+    }
+
+    @Test
+    void enRemakeTodoEsNuloYConTiempoJugadoCeroLosValoresPorMinuto() {
+        assertThat(EstiloDeJuego.de(conEstilo(COMPLETO), true)).isEqualTo(EstiloDeJuego.VACIO);
 
         EstiloDeJuego cero = EstiloDeJuego.de(JSON.readValue("""
                 {"puuid":"yo","teamId":100,"championId":1,"win":true,"gameEndedInEarlySurrender":false,"kills":1,"assists":1,"totalMinionsKilled":1,"neutralMinionsKilled":0,"goldEarned":1,"totalDamageDealtToChampions":1,"visionScore":1,"damageDealtToObjectives":1,"turretKills":0,"dragonKills":0,"baronKills":0,"timePlayed":0,"deaths":6%s}""".formatted(COMPLETO),
                 PartidaRiot.Participante.class), false);
         assertThat(cero.muertes()).isNull();
+        assertThat(cero.visionColocada()).isNull();
+        assertThat(cero.cs10()).isEqualTo(78);   // no es por minuto
     }
 }

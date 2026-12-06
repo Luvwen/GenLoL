@@ -53,7 +53,10 @@ public record PartidaRiot(Metadata metadata, Info info) {
             JsonNode detectorWardsPlaced,
             JsonNode challenges) {
 
-        /** Sin datos de estilo (Partidas de prueba y respuestas viejas). */
+        /**
+         * Sin datos de estilo: para armar Partidas en tests. Jackson usa el constructor canónico (los
+         * records sin {@code @JsonCreator} siempre lo hacen).
+         */
         public Participante(String puuid, String riotIdGameName, String riotIdTagline, int teamId,
                 String teamPosition, int championId, boolean win, boolean gameEndedInEarlySurrender,
                 int timePlayed, int kills, int deaths, int assists, int totalMinionsKilled,
