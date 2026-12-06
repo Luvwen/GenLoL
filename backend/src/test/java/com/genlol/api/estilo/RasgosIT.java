@@ -19,6 +19,10 @@ import com.genlol.api.ingesta.ImportacionService;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotId;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -29,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -37,6 +42,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Medias por personaje y Rol y clasificación de los rasgos de punta a punta (KAN-29). Cada test usa
@@ -45,8 +52,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers(disabledWithoutDocker = true)
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles("test")
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class RasgosIT {
+
+    @LocalServerPort
+    int port;
 
     @RegisterExtension
     static WireMockExtension riot = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
@@ -266,5 +276,123 @@ class RasgosIT {
         assertThat(rasgos.dePartida(partidaId)).hasSize(10).allSatisfy((id, r) -> assertThat(r).isEqualTo(RasgosDeEstilo.NINGUNO));
         verify(repositorio, never()).mediasDePartida(anyLong());
         assertThat(rasgos.dePartida(Long.MAX_VALUE)).isEmpty();
+    }
+
+    private long perfil(String puuid) {
+        return jdbc.queryForObject("SELECT id FROM perfil WHERE puuid = ?", Long.class, puuid);
+    }
+
+    @Test
+    void porPersonajeTomaElRolMasJugadoLasMasRecientesYSoloClasificables() {
+        var partidas = new java.util.LinkedHashMap<String, String>();
+        // De la más nueva a la más vieja: 2 MIDDLE recientes, después 3 TOP, y 3 TOP que no cuentan.
+        partidas.put("LA2_97001", partida("LA2_97001", 420, false, diez("LA2_97001", new J("puuid-pj", 701, "MIDDLE"))));
+        partidas.put("LA2_97002", partida("LA2_97002", 420, false, diez("LA2_97002", new J("puuid-pj", 701, "MIDDLE"))));
+        partidas.put("LA2_97003", partida("LA2_97003", 420, false, diez("LA2_97003", new J("puuid-pj", 701, "TOP"))));
+        partidas.put("LA2_97004", partida("LA2_97004", 420, false, diez("LA2_97004", new J("puuid-pj", 701, "TOP"))));
+        partidas.put("LA2_97005", partida("LA2_97005", 420, false, diez("LA2_97005", new J("puuid-pj", 701, "TOP"))));
+        partidas.put("LA2_97006", partida("LA2_97006", 420, true, diez("LA2_97006", new J("puuid-pj", 701, "TOP", 1, 6, 200))));
+        partidas.put("LA2_97007", partida("LA2_97007", 450, false, diez("LA2_97007", new J("puuid-pj", 701, "TOP"))));
+        partidas.put("LA2_97008", partida("LA2_97008", 440, false, diez("LA2_97008", new J("puuid-pj", 701, "TOP", 1, 6, 600))));
+        partidas.put("LA2_97009", partida("LA2_97009", 420, false, diez("LA2_97009", new J("puuid-pj", 702, "TOP"))));
+        importar("Personaje", "puuid-pj", enOrden(partidas));
+        long perfil = perfil("puuid-pj");
+
+        List<MediasRepositorio.Participante> top = repositorio.ultimasDelPersonaje(perfil, 701, 20);
+        // TOP gana 3 a 2; Remake, ARAM, Abandono y el otro personaje no cuentan.
+        assertThat(top).hasSize(3).allSatisfy(p -> assertThat(p.rol()).isEqualTo("TOP"));
+        // El tope se aplica sobre las más recientes.
+        assertThat(repositorio.ultimasDelPersonaje(perfil, 701, 2)).hasSize(2);
+        assertThat(repositorio.ultimasDelPersonaje(perfil, 999, 20)).isEmpty();
+    }
+
+    @Test
+    void porPersonajeAIgualCantidadGanaElRolDeLaPartidaMasReciente() {
+        var partidas = new java.util.LinkedHashMap<String, String>();
+        partidas.put("LA2_97101", partida("LA2_97101", 420, false, diez("LA2_97101", new J("puuid-empate", 711, "JUNGLE"))));
+        partidas.put("LA2_97102", partida("LA2_97102", 420, false, diez("LA2_97102", new J("puuid-empate", 711, "TOP"))));
+        partidas.put("LA2_97103", partida("LA2_97103", 420, false, diez("LA2_97103", new J("puuid-empate", 711, "TOP"))));
+        partidas.put("LA2_97104", partida("LA2_97104", 420, false, diez("LA2_97104", new J("puuid-empate", 711, "JUNGLE"))));
+        importar("Empate", "puuid-empate", enOrden(partidas));
+
+        assertThat(repositorio.ultimasDelPersonaje(perfil("puuid-empate"), 711, 20))
+                .hasSize(2).allSatisfy(p -> assertThat(p.rol()).isEqualTo("JUNGLE"));
+    }
+
+    @Test
+    void porPersonajeDePuntaAPuntaConMinimoDeCinco() {
+        var partidas = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < 12; i++) {
+            String id = "LA2_9720" + (10 + i);
+            // 5 Partidas con 721 (el doble en todo) y 7 con 722, cuya media no llega a 10 Partidas.
+            J yo = i < 5 ? new J("puuid-pj5", 721, "TOP", 2, 6, 1800) : new J("puuid-pj5", 722, "TOP");
+            partidas.put(id, partida(id, 420, false, diez(id, yo, new J("pj5-otro-" + i, 721, "TOP"),
+                    new J("pj5-otro2-" + i, 721, "TOP"))));
+        }
+        importar("Cinco", "puuid-pj5", enOrden(partidas));
+
+        RasgosDePersonaje r = rasgos.dePersonaje(perfil("puuid-pj5"), 721);
+
+        assertThat(r.estado()).isEqualTo(RasgosDePersonaje.Estado.OK);
+        assertThat(r.rol()).isEqualTo("TOP");
+        assertThat(r.partidasUsadas()).isEqualTo(5);
+        assertThat(r.fortalezas()).isNotEmpty().hasSizeLessThanOrEqualTo(3);
+        assertThat(rasgos.dePersonaje(perfil("puuid-pj5"), 722)).isEqualTo(RasgosDePersonaje.INSUFICIENTES);
+    }
+
+    @Test
+    void porHttpConMasDeVeintePartidasUsaSoloLasUltimasVeinteConValores() throws Exception {
+        // 5 Partidas propias y 20 de otro Perfil donde también juega: 25 con el personaje 731 en TOP.
+        // Farmea el doble que los otros 731 TOP de esas Partidas, que arman la media.
+        var propias = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < 5; i++) {
+            String id = "LA2_97301" + i;
+            propias.put(id, partida(id, 420, false, diez(id, new J("puuid-mucho", 731, "TOP", 2, 6, 1800),
+                    new J("mucho-otro-" + i, 731, "TOP"))));
+        }
+        importar("Mucho", "puuid-mucho", enOrden(propias));
+        var ajenas = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < 20; i++) {
+            String id = "LA2_9732" + (10 + i);
+            ajenas.put(id, partida(id, 420, false, diez(id, new J("puuid-mucho-a", 732, "JUNGLE"),
+                    new J("puuid-mucho", 731, "TOP", 2, 6, 1800), new J("mucho-otra-" + i, 731, "TOP"))));
+        }
+        importar("MuchoA", "puuid-mucho-a", enOrden(ajenas));
+        // Dos sin ningún valor (como las anteriores a V8): no ocupan lugar en las 20.
+        String sinValores = Arrays.stream(Rasgo.values()).map(r -> r.columna() + " = NULL").collect(Collectors.joining(", "));
+        assertThat(jdbc.update("UPDATE participante SET " + sinValores
+                + " WHERE perfil_id = ? AND partida_id IN (SELECT id FROM partida WHERE riot_id IN ('LA2_973010', 'LA2_973210'))",
+                perfil("puuid-mucho"))).isEqualTo(2);
+
+        var respuesta = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/perfiles/la2/Mucho-LAS/personajes/731/rasgos")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(respuesta.statusCode()).as(respuesta.body()).isEqualTo(200);
+        JsonNode r = JsonMapper.builder().build().readTree(respuesta.body());
+        assertThat(r.get("estado").asString()).isEqualTo("OK");
+        assertThat(r.get("campeonId").asInt()).isEqualTo(731);
+        assertThat(r.get("rol").asString()).isEqualTo("TOP");
+        assertThat(r.get("partidasUsadas").asInt()).isEqualTo(20);
+        assertThat(r.get("fortalezas").size()).isBetween(1, 3);
+        assertThat(r.get("puntosDebiles").isArray()).isTrue();
+        for (JsonNode rasgo : r.get("fortalezas")) {
+            assertThat(rasgo.get("rasgo").asString()).isIn(Arrays.stream(Rasgo.values()).map(Rasgo::name).toArray());
+            assertThat(rasgo.get("valor").isNumber() && rasgo.get("media").isNumber()).isTrue();
+            assertThat(rasgo.get("diferenciaPorcentual").asDouble()).isGreaterThanOrEqualTo(30.0);
+            assertThat(rasgo.get("muestra").asLong()).isGreaterThanOrEqualTo(10);
+        }
+        assertThat(respuesta.body()).doesNotContain("puuid").doesNotContain("perfilId");
+    }
+
+    /** Inicios distintos según el orden del mapa: la primera es la más reciente (un día entre cada una). */
+    private static Map<String, String> enOrden(Map<String, String> partidas) {
+        var salida = new java.util.LinkedHashMap<String, String>();
+        long inicio = 1767225600000L;
+        for (var e : partidas.entrySet()) {
+            salida.put(e.getKey(), e.getValue().replace("\"gameStartTimestamp\":1767225600000", "\"gameStartTimestamp\":" + inicio));
+            inicio -= 86_400_000L;
+        }
+        return salida;
     }
 }

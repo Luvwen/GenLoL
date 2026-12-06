@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -70,7 +71,7 @@ class MediasRepositorio {
 
     /** Valores de estilo y si cuenta para clasificar; une partida, cola y Participante. */
     private static final String PARTICIPANTES = """
-            SELECT x.id, x.campeon_id, x.rol,
+            SELECT x.id, x.campeon_id, x.rol, p.inicio,
                    (c.evaluable AND NOT p.es_remake AND NOT x.abandono) AS clasificable, %s
               FROM participante x
               JOIN partida p ON p.id = x.partida_id
@@ -96,6 +97,33 @@ class MediasRepositorio {
                 .list();
         return salida;
     }
+
+    /**
+     * Las últimas {@code limite} Partidas clasificables de un Perfil con un personaje, solo del Rol
+     * que más jugó con él (a igual cantidad, el de la Partida más reciente). Clasificable = cola
+     * evaluable, sin Remake ni Abandono, con Rol y con algún valor de rasgo (las anteriores a V8 no
+     * tienen): así el tope se aplica sobre Partidas útiles. Una consulta, acotada al Perfil y al
+     * personaje por el índice {@code participante_perfil_campeon_idx} (V10).
+     */
+    List<Participante> ultimasDelPersonaje(long perfilId, int campeonId, int limite) {
+        return lectura.sql("""
+                        WITH elegibles AS (
+                        %s
+                         WHERE x.perfil_id = :perfil AND x.campeon_id = :campeon AND x.rol IS NOT NULL
+                           AND c.evaluable AND NOT p.es_remake AND NOT x.abandono AND COALESCE(%s) IS NOT NULL
+                        ), rol AS (
+                            SELECT rol FROM elegibles GROUP BY rol ORDER BY count(*) DESC, max(inicio) DESC LIMIT 1
+                        )
+                        SELECT e.* FROM elegibles e JOIN rol r ON r.rol = e.rol ORDER BY e.inicio DESC, e.id DESC LIMIT :limite"""
+                        .formatted(PARTICIPANTES, ALGUN_VALOR))
+                .param("perfil", perfilId).param("campeon", campeonId).param("limite", limite)
+                .query((rs, n) -> participante(rs))
+                .list();
+    }
+
+    /** Columnas de todos los rasgos, para pedir que al menos una tenga valor. */
+    private static final String ALGUN_VALOR =
+            Arrays.stream(Rasgo.values()).map(r -> "x." + r.columna()).collect(Collectors.joining(", "));
 
     private static Participante participante(ResultSet rs) throws SQLException {
         Map<Rasgo, Double> valores = new EnumMap<>(Rasgo.class);
