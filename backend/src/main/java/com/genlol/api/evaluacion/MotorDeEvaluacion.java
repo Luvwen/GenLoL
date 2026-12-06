@@ -3,6 +3,7 @@ package com.genlol.api.evaluacion;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -33,7 +34,8 @@ public final class MotorDeEvaluacion {
     public record Evaluacion(long participanteId, BigDecimal nota, int puesto, Map<Metrica, Desglose> desglose) {
 
         public Evaluacion {
-            desglose = Map.copyOf(desglose);
+            // EnumMap: el Desglose se recorre siempre en el orden de las Métricas.
+            desglose = desglose.isEmpty() ? Map.of() : Collections.unmodifiableMap(new EnumMap<>(desglose));
         }
     }
 

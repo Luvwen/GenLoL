@@ -52,10 +52,10 @@ _Avoid_: ranking, MVP, ACE
 La explicación de una Nota, métrica por métrica, frente a los otros jugadores de la Partida.
 
 **Fortaleza**:
-Una métrica del Desglose en la que el jugador se destacó.
+Un rasgo de estilo de juego en el que el jugador queda claramente por encima de la media de ese personaje y Rol. Describe cómo juega, no cuánto rinde: no forma parte del Desglose ni de la Nota.
 
 **Punto débil**:
-Una métrica del Desglose en la que el jugador quedó por debajo.
+Un rasgo de estilo de juego en el que el jugador queda claramente por debajo de la media de ese personaje y Rol.
 _Avoid_: error, falla
 
 **Fórmula**:
