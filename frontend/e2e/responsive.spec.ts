@@ -19,7 +19,7 @@ test.describe('con el navegador en francés', () => {
     await page.goto('/')
 
     await expect(page.getByText('How well you played every match.')).toBeVisible()
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page.getByRole('button', { name: 'EN · English' })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 

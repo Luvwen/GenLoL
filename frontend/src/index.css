@@ -295,7 +295,6 @@ p {
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;
-    border-top-color: var(--borde);
     border-color: var(--acento);
     opacity: 0.7;
   }
