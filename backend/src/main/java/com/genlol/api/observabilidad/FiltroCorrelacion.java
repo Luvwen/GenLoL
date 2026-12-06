@@ -1,6 +1,8 @@
 package com.genlol.api.observabilidad;
 
 import com.genlol.api.limites.ClienteIp;
+import com.genlol.api.limites.RutaPedido;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +29,7 @@ import org.springframework.web.servlet.HandlerMapping;
 class FiltroCorrelacion extends OncePerRequestFilter {
 
     static final String CABECERA = "X-Request-Id";
+    private static final String ATRIBUTO = FiltroCorrelacion.class.getName() + ".id";
     private static final Pattern ID_VALIDO = Pattern.compile("^[A-Za-z0-9-]{8,64}$");
     private static final Logger acceso = LoggerFactory.getLogger("genlol.acceso");
 
@@ -38,23 +41,46 @@ class FiltroCorrelacion extends OncePerRequestFilter {
         this.alertas = alertas;
     }
 
+    /** También en el dispatch de error del contenedor, para que sus logs lleven el requestId. */
+    @Override
+    protected boolean shouldNotFilterErrorDispatch() {
+        return false;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest pedido, HttpServletResponse respuesta, FilterChain cadena)
             throws ServletException, IOException {
+        if (pedido.getDispatcherType() == DispatcherType.ERROR) {
+            Object id = pedido.getAttribute(ATRIBUTO);
+            if (id != null) {
+                MDC.put("requestId", id.toString());
+            }
+            try {
+                cadena.doFilter(pedido, respuesta);
+            } finally {
+                MDC.remove("requestId");
+            }
+            return;
+        }
         String recibido = pedido.getHeader(CABECERA);
         String id = recibido != null && ID_VALIDO.matcher(recibido).matches()
                 ? recibido
                 : UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         MDC.put("requestId", id);
+        pedido.setAttribute(ATRIBUTO, id);
         respuesta.setHeader(CABECERA, id);
         long inicio = System.nanoTime();
+        boolean escapo = false;
         try {
             cadena.doFilter(pedido, respuesta);
+        } catch (IOException | ServletException | RuntimeException e) {
+            escapo = true;   // el contenedor la convierte en 500
+            throw e;
         } finally {
-            if (!"/health".equals(pedido.getRequestURI())) {
+            if (!"/health".equals(RutaPedido.de(pedido))) {
                 Object plantilla = pedido.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
                 acceso.info("{} {} -> {} en {} ms (cliente {})", pedido.getMethod(),
-                        plantilla == null ? "(sin ruta)" : plantilla, respuesta.getStatus(),
+                        plantilla == null ? "(sin ruta)" : plantilla, escapo ? 500 : respuesta.getStatus(),
                         (System.nanoTime() - inicio) / 1_000_000, Privacidad.seudonimo(clienteIp.de(pedido)));
             }
             alertas.evaluarSiToca();

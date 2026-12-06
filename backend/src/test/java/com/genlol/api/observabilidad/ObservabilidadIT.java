@@ -2,7 +2,6 @@ package com.genlol.api.observabilidad;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
-import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
@@ -90,6 +89,20 @@ class ObservabilidadIT {
     }
 
     @Test
+    void siRiotFallaElWarnTampocoTieneDatosPersonales(CapturedOutput salida) throws Exception {
+        riot.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(
+                urlEqualTo("/riot/account/v1/accounts/by-riot-id/Fallido%20Nombre/QQBAR"))
+                .willReturn(aResponse().withStatus(500)));
+
+        var respuesta = get("/perfiles/la2/Fallido%20Nombre-QQBAR", "X-Forwarded-For", "198.51.100.88");
+
+        assertThat(respuesta.statusCode()).isGreaterThanOrEqualTo(500);
+        String logs = salida.getAll();
+        assertThat(logs).contains("WARN");
+        assertThat(logs).doesNotContain("Fallido").doesNotContain("QQBAR").doesNotContain("198.51.100.88");
+    }
+
+    @Test
     void unIdDeCorrelacionValidoQueMandaElClienteSeRespetaYUnoRaroNo() throws Exception {
         assertThat(get("/partidas/LA2_1", "X-Request-Id", "front-abc12345").headers().firstValue("X-Request-Id"))
                 .hasValue("front-abc12345");
@@ -101,8 +114,15 @@ class ObservabilidadIT {
     void lasMetricasSoloSeVenConElTokenEIncluyenLatenciaErroresYCuotaDeRiot() throws Exception {
         get("/partidas/LA2_1");   // genera http.server.requests
 
-        assertThat(get("/metrics").statusCode()).isEqualTo(404);
+        var sinToken = get("/metrics");
+        assertThat(sinToken.statusCode()).isEqualTo(404);
+        assertThat(sinToken.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/problem+json");
+        assertThat(sinToken.body()).contains("\"codigo\":\"RECURSO_NO_ENCONTRADO\"");
         assertThat(get("/metrics", "Authorization", "Bearer otro").statusCode()).isEqualTo(404);
+        // Codificar la ruta o agregarle parámetros no saltea el token.
+        assertThat(get("/%6Detrics").statusCode()).isEqualTo(404);
+        assertThat(get("/metrics;x=1").statusCode()).isEqualTo(404);
+        assertThat(get("/metrics;x=1/genlol.alertas").statusCode()).isEqualTo(404);
         var metricas = get("/metrics", "Authorization", "Bearer " + TOKEN);
         assertThat(metricas.statusCode()).isEqualTo(200);
         assertThat(metricas.body()).contains("http.server.requests");

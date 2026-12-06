@@ -36,6 +36,7 @@ class Alertas {
     private final Map<Tipo, Double> anterior = new EnumMap<>(Tipo.class);
     private final Map<Tipo, Instant> ultimaAlerta = new EnumMap<>(Tipo.class);
     private final AtomicReference<Instant> proxima;
+    private Instant ultimaEvaluacion;
 
     @Autowired
     Alertas(MeterRegistry registro, AlertasProperties props) {
@@ -47,6 +48,7 @@ class Alertas {
         this.props = props;
         this.reloj = reloj;
         this.proxima = new AtomicReference<>(reloj.instant().plus(props.intervalo()));
+        this.ultimaEvaluacion = reloj.instant();
         anterior.put(Tipo.ERRORES_5XX, errores5xx());
         anterior.put(Tipo.ACTUALIZACIONES_FALLIDAS, actualizacionesFallidas());
     }
@@ -63,13 +65,17 @@ class Alertas {
         }
     }
 
-    void evaluar() {
-        revisar(Tipo.ERRORES_5XX, errores5xx(), props.errores5xx(), "errores 5xx");
+    /** Con la API dormida el lapso real puede ser mayor que el intervalo: se loguea el real. */
+    synchronized void evaluar() {
+        Instant ahora = reloj.instant();
+        long lapso = Math.max(1, java.time.Duration.between(ultimaEvaluacion, ahora).toSeconds());
+        ultimaEvaluacion = ahora;
+        revisar(Tipo.ERRORES_5XX, errores5xx(), props.errores5xx(), "errores 5xx", lapso);
         revisar(Tipo.ACTUALIZACIONES_FALLIDAS, actualizacionesFallidas(), props.actualizacionesFallidas(),
-                "Actualizaciones fallidas");
+                "Actualizaciones fallidas", lapso);
     }
 
-    private void revisar(Tipo tipo, double total, int umbral, String que) {
+    private void revisar(Tipo tipo, double total, int umbral, String que, long lapso) {
         double nuevos = total - anterior.getOrDefault(tipo, 0d);
         anterior.put(tipo, total);
         if (nuevos < umbral) {
@@ -83,7 +89,7 @@ class Alertas {
         ultimaAlerta.put(tipo, ahora);
         registro.counter("genlol.alertas", "tipo", tipo.name()).increment();
         log.error("ALERTA {}: {} {} en los últimos {} s (umbral {})", tipo, (long) nuevos, que,
-                props.intervalo().toSeconds(), umbral);
+                lapso, umbral);
     }
 
     private double errores5xx() {

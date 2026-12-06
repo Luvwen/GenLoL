@@ -3,8 +3,6 @@ package com.genlol.api.limites;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
-import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
-import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,15 +121,47 @@ class LimitesIT {
         assertThat(rechazadas).isEqualTo(16);
         // Bloqueada por enumeración: tampoco puede leer otras cosas por un rato.
         assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.30").statusCode()).isEqualTo(429);
-        assertThat(riot.findAll(getRequestedFor(urlEqualTo("/health")))).isEmpty();
     }
 
     @Test
-    void healthYPreflightNoCuentan() throws Exception {
-        for (int i = 0; i < 40; i++) {
-            assertThat(pedir("GET", "/health", "203.0.113.40").statusCode()).isEqualTo(200);
+    void conElLimiteAgotadoHealthYElPreflightSiguenRespondiendo() throws Exception {
+        riotNoLoConoce();
+        for (int i = 0; i < 2; i++) {
+            pedir("POST", perfil("Prefl") + "/actualizar", "203.0.113.40");
         }
-        assertThat(pedir("OPTIONS", perfil("Otro"), "203.0.113.40").statusCode()).isNotEqualTo(429);
-        riot.stubFor(get(urlPathMatching("/riot/account/v1/accounts/by-riot-id/.*")).willReturn(okJson("{}")));
+        assertThat(pedir("POST", perfil("Prefl") + "/actualizar", "203.0.113.40").statusCode()).isEqualTo(429);
+
+        assertThat(pedir("GET", "/health", "203.0.113.40").statusCode()).isEqualTo(200);
+        var preflight = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + perfil("Prefl") + "/actualizar"))
+                .header("X-Forwarded-For", "203.0.113.40")
+                .header("Origin", "http://localhost:5173")
+                .header("Access-Control-Request-Method", "POST")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(preflight.statusCode()).isEqualTo(200);
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).hasValue("http://localhost:5173");
+    }
+
+    @Test
+    void codificarLaRutaNoEsquivaElLimite() throws Exception {
+        riotNoLoConoce();
+        String[] variantes = {"/perfile%73/la2/Codif-LAS", "/perfiles;a=b/la2/Codif-LAS", "/perfiles/la2/Codif-LAS"};
+        int rechazadas = 0;
+        for (int i = 0; i < 12; i++) {
+            if (pedir("GET", variantes[i % 3], "203.0.113.50").statusCode() == 429) {
+                rechazadas++;
+            }
+        }
+        assertThat(rechazadas).isEqualTo(2);   // tope de búsqueda 10: las tres formas cuentan igual
+    }
+
+    @Test
+    void elRechazoLlevaLasCabecerasDeSeguridad() throws Exception {
+        riotNoLoConoce();
+        for (int i = 0; i < 2; i++) {
+            pedir("POST", perfil("Cabe") + "/actualizar", "203.0.113.60");
+        }
+        var rechazo = pedir("POST", perfil("Cabe") + "/actualizar", "203.0.113.60");
+        assertThat(rechazo.statusCode()).isEqualTo(429);
+        assertThat(rechazo.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
     }
 }

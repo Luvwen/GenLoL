@@ -7,6 +7,14 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 class IpClienteTest {
 
+    @Test
+    void ipv6SeAgrupaPorSlash64YIpv4QuedaIgual() {
+        assertThat(IpCliente.clave("2001:db8:1:2:aaaa::1")).isEqualTo(IpCliente.clave("2001:db8:1:2:bbbb::9"))
+                .isEqualTo("20010db800010002::/64");
+        assertThat(IpCliente.clave("2001:db8:1:3::1")).isNotEqualTo(IpCliente.clave("2001:db8:1:2::1"));
+        assertThat(IpCliente.clave("203.0.113.5")).isEqualTo("203.0.113.5");
+    }
+
     private static MockHttpServletRequest pedido(String xff) {
         var pedido = new MockHttpServletRequest();
         pedido.setRemoteAddr("10.0.0.9");

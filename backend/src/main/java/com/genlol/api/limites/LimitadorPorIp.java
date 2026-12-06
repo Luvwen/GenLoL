@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Contadores por clave (nivel + IP) en ventanas fijas, y detección de enumeración (muchos Riot IDs
@@ -25,22 +26,28 @@ final class LimitadorPorIp {
     private final ConcurrentHashMap<String, Distintos> distintos = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Instant> bloqueos = new ConcurrentHashMap<>();
     private final AtomicInteger llamadas = new AtomicInteger();
+    private final AtomicReference<Instant> ultimaPurga;
     private final LimitesProperties props;
     private final Clock reloj;
 
     LimitadorPorIp(LimitesProperties props, Clock reloj) {
         this.props = props;
         this.reloj = reloj;
+        this.ultimaPurga = new AtomicReference<>(reloj.instant());
     }
 
     /**
-     * Cuenta una petición.
+     * Cuenta una petición. Con {@code maxClaves} claves vigentes (tope duro de memoria) una clave
+     * nueva se rechaza: a esa escala es un ataque distribuido y es preferible cerrar a quedarse sin memoria.
      *
      * @return 0 si pasa; si no, los segundos hasta que vuelva a poder (al menos 1)
      */
     long intentar(String clave, int tope) {
         purgarSiHaceFalta();
         Instant ahora = reloj.instant();
+        if (ventanas.size() >= props.maxClaves() && !ventanas.containsKey(clave)) {
+            return segundosHasta(ahora, ahora.plus(props.ventana()));
+        }
         Ventana v = ventanas.compute(clave, (k, actual) -> actual == null || !ahora.isBefore(actual.fin())
                 ? new Ventana(ahora.plus(props.ventana()), 1)
                 : new Ventana(actual.fin(), actual.cuenta() + 1));
@@ -69,14 +76,19 @@ final class LimitadorPorIp {
      */
     long registrarBusqueda(String ip, String riotIdNormalizado) {
         Instant ahora = reloj.instant();
-        Distintos d = distintos.compute(ip, (k, actual) -> {
+        int[] cantidad = new int[1];
+        distintos.compute(ip, (k, actual) -> {
             Distintos vigente = actual == null || !ahora.isBefore(actual.fin())
                     ? new Distintos(ahora.plus(props.ventanaEnumeracion()), new HashSet<>())
                     : actual;
-            vigente.claves().add(riotIdNormalizado);
+            // El tamaño se lee dentro del compute: el Set solo se toca con el lock de la clave.
+            if (vigente.claves().size() <= props.distintos()) {
+                vigente.claves().add(riotIdNormalizado);
+            }
+            cantidad[0] = vigente.claves().size();
             return vigente;
         });
-        if (d.claves().size() <= props.distintos()) {
+        if (cantidad[0] <= props.distintos()) {
             return 0;
         }
         Instant hasta = ahora.plus(props.bloqueo());
@@ -85,11 +97,19 @@ final class LimitadorPorIp {
         return segundosHasta(ahora, hasta);
     }
 
+    /**
+     * Borra las ventanas vencidas cada 1000 llamadas o al llegar al tope de claves, y como mucho una
+     * vez por segundo: recorrer los mapas en cada petición sería un costo de CPU provocable.
+     */
     private void purgarSiHaceFalta() {
         if (llamadas.incrementAndGet() % 1000 != 0 && ventanas.size() < props.maxClaves()) {
             return;
         }
         Instant ahora = reloj.instant();
+        Instant ultima = ultimaPurga.get();
+        if (ahora.isBefore(ultima.plusSeconds(1)) || !ultimaPurga.compareAndSet(ultima, ahora)) {
+            return;
+        }
         ventanas.values().removeIf(v -> !ahora.isBefore(v.fin()));
         distintos.values().removeIf(d -> !ahora.isBefore(d.fin()));
         bloqueos.values().removeIf(hasta -> !ahora.isBefore(hasta));

@@ -12,7 +12,14 @@
 - **IP real**: `PROXY_SALTOS` dice cuántos proxies confiables agregan su entrada a `X-Forwarded-For`.
   El cliente es esa entrada contando desde la derecha; lo que el cliente mande a la izquierda se ignora,
   así no se puede falsificar. En Render vale 1. Render no documenta el formato: **verificar después
-  de cada cambio de infraestructura** que dos clientes distintos no compartan límite.
+  de cada cambio de infraestructura** que dos clientes distintos no compartan límite. Si llegan
+  peticiones sin esa entrada, se usa la IP de la conexión, sube `genlol.limites.ip_fallback` y sale
+  un WARN (como mucho uno por minuto): es la señal de un `PROXY_SALTOS` mal puesto.
+- **IPv6**: se limita por /64 (un cliente suele tener la /64 entera y podría rotar direcciones).
+- **Ruta**: los filtros deciden sobre la ruta normalizada (decodificada, sin `;parámetros`), la misma
+  que atiende Spring MVC: `/perfile%73/...` o `/metrics;x=1` no esquivan nada.
+- **Memoria**: tope duro de 50.000 claves vigentes (`max-claves`); con el tope lleno, una IP nueva
+  recibe 429. Las ventanas vencidas se purgan como mucho una vez por segundo.
 - **Alcance**: en memoria, por instancia. Con una sola instancia (plan gratis) alcanza; con varias,
   cada una limita lo suyo y la cuota de Riot la siguen cuidando los topes globales.
 
@@ -32,15 +39,16 @@
 ## Métricas
 
 `/metrics` (Actuator) solo con `Authorization: Bearer <METRICS_TOKEN>`; sin token, o con uno
-incorrecto, responde 404.
+incorrecto, responde el mismo 404 problem+json que una ruta inexistente.
 
 | Métrica | Qué mide |
 | --- | --- |
 | `http.server.requests` | Latencia y estado por plantilla de ruta (errores 4xx/5xx) |
-| `genlol.riot.solicitudes` | Uso de la cuota de Riot: cada intento, por cluster y resultado |
-| `genlol.actualizaciones` | Actualizaciones por resultado (`exito`, `en_espera`, `fallo`) |
+| `genlol.riot.solicitudes` | Uso de la cuota de Riot: cada intento, por cluster y resultado (`2xx`, `404`, `429`, `5xx`, `otro`, `red`) |
+| `genlol.actualizaciones` | Actualizaciones por resultado (`exito`, `en_espera`, `ocupado`, `fallo`) |
 | `genlol.limites.rechazos` | Rechazos por límite, por nivel |
 | `genlol.alertas` | Alertas disparadas, por tipo |
+| `genlol.limites.ip_fallback` | Peticiones sin la entrada del proxy en X-Forwarded-For |
 
 Ejemplo: `curl -H "Authorization: Bearer $METRICS_TOKEN" https://genlol-api-dev.onrender.com/metrics/genlol.riot.solicitudes`.
 

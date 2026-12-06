@@ -29,7 +29,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 class FiltroLimites extends OncePerRequestFilter {
 
-    private static final Pattern PERFIL = Pattern.compile("^/perfiles/[^/]+/([^/]+)$");
+    private static final Pattern PERFIL = Pattern.compile("^/perfiles/([^/]+)/([^/]+)$");
     private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
     private static final String CUERPO = """
             {"type":"about:blank","title":"Too Many Requests","status":429,\
@@ -38,16 +38,18 @@ class FiltroLimites extends OncePerRequestFilter {
     private final LimitesProperties props;
     private final LimitadorPorIp limitador;
     private final Set<String> origenes;
-
     private final MeterRegistry metricas;
+    private final ClienteIp clienteIp;
 
     @Autowired
-    FiltroLimites(LimitesProperties props, GenlolProperties genlol, MeterRegistry metricas) {
-        this(props, genlol, metricas, Clock.systemUTC());
+    FiltroLimites(LimitesProperties props, GenlolProperties genlol, MeterRegistry metricas, ClienteIp clienteIp) {
+        this(props, genlol, metricas, clienteIp, Clock.systemUTC());
     }
 
-    FiltroLimites(LimitesProperties props, GenlolProperties genlol, MeterRegistry metricas, Clock reloj) {
+    FiltroLimites(LimitesProperties props, GenlolProperties genlol, MeterRegistry metricas, ClienteIp clienteIp,
+            Clock reloj) {
         this.metricas = metricas;
+        this.clienteIp = clienteIp;
         this.props = props;
         this.limitador = new LimitadorPorIp(props, reloj);
         this.origenes = Set.copyOf(genlol.cors().allowedOrigins());
@@ -55,7 +57,7 @@ class FiltroLimites extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest pedido) {
-        String ruta = pedido.getRequestURI();
+        String ruta = RutaPedido.de(pedido);
         return !props.habilitado() || "OPTIONS".equals(pedido.getMethod())
                 || !(ruta.startsWith("/perfiles/") || ruta.startsWith("/partidas/"));
     }
@@ -63,8 +65,8 @@ class FiltroLimites extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest pedido, HttpServletResponse respuesta, FilterChain cadena)
             throws ServletException, IOException {
-        String ip = IpCliente.de(pedido, props.saltosProxy());
-        String ruta = pedido.getRequestURI();
+        String ip = clienteIp.clave(pedido);
+        String ruta = RutaPedido.de(pedido);
         long espera = limitador.bloqueada(ip);
         String nivel = "enumeracion";
         if (espera == 0) {
@@ -81,8 +83,9 @@ class FiltroLimites extends OncePerRequestFilter {
             espera = limitador.intentar("b|" + ip, props.busqueda());
             if (espera == 0) {
                 nivel = "enumeracion";
-                // Solo se guarda el Riot ID normalizado de la URL, en memoria y por poco tiempo.
-                espera = limitador.registrarBusqueda(ip, perfil.group(1).toLowerCase(Locale.ROOT));
+                // Región + Riot ID normalizados de la URL, solo en memoria y por poco tiempo.
+                espera = limitador.registrarBusqueda(ip,
+                        (perfil.group(1) + "/" + perfil.group(2)).toLowerCase(Locale.ROOT));
             }
         }
         if (espera > 0) {

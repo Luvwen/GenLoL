@@ -37,6 +37,21 @@ public class LimitadorPorIpTest {
             reloj);
 
     @Test
+    void conElTopeDeClavesLlenoUnaClaveNuevaSeRechazaYLasConocidasSiguen() {
+        var chico = new LimitadorPorIp(
+                new LimitesProperties(true, Duration.ofMinutes(1), 3, 2, 1, 2, Duration.ofMinutes(10), Duration.ofMinutes(10), 0, 2),
+                reloj);
+        assertThat(chico.intentar("g|1", 3)).isZero();
+        assertThat(chico.intentar("g|2", 3)).isZero();
+
+        assertThat(chico.intentar("g|3", 3)).isPositive();
+        assertThat(chico.intentar("g|1", 3)).isZero();
+
+        reloj.ahora = reloj.ahora.plusSeconds(61);   // vencen: la purga libera lugar
+        assertThat(chico.intentar("g|3", 3)).isZero();
+    }
+
+    @Test
     void dejaPasarHastaElTopeYDespuesPideEsperarHastaElFinDeLaVentana() {
         assertThat(limitador.intentar("g|1.1.1.1", 3)).isZero();
         assertThat(limitador.intentar("g|1.1.1.1", 3)).isZero();

@@ -94,6 +94,10 @@ public class ActualizacionService {
             Resultado resultado = importar(perfil, plataforma);
             contar("exito");
             return resultado;
+        } catch (IngestaException.Reintentable e) {
+            // Importaciones simultáneas llenas: es saturación, no falla (no dispara la alerta).
+            contar(e.motivo() == IngestaException.Reintentable.Motivo.OCUPADO ? "ocupado" : "fallo");
+            throw e;
         } catch (RuntimeException | Error e) {
             contar("fallo");
             throw e;

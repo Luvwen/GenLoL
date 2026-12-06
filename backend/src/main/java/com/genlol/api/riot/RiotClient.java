@@ -144,7 +144,7 @@ public class RiotClient {
             int estado = respuesta.estado();
             // Uso de la cuota de Riot: cada intento cuenta, con su resultado (sin URL ni parámetros).
             metricas.counter("genlol.riot.solicitudes", "cluster", cluster.host(),
-                    "resultado", estado == -1 ? "red" : Integer.toString(estado)).increment();
+                    "resultado", resultadoMetrica(estado)).increment();
             if (estado >= 200 && estado < 300) {
                 circuito.exito();
                 return respuesta.cuerpo();
@@ -191,5 +191,19 @@ public class RiotClient {
     }
 
     private record Respuesta<T>(int estado, String retryAfter, T cuerpo) {
+    }
+
+    /** Estado agrupado para la métrica: cardinalidad fija y lo que importa para la cuota. */
+    static String resultadoMetrica(int estado) {
+        if (estado == -1) {
+            return "red";
+        }
+        if (estado == 404 || estado == 429) {
+            return Integer.toString(estado);
+        }
+        if (estado >= 200 && estado < 300) {
+            return "2xx";
+        }
+        return estado >= 500 && estado < 600 ? "5xx" : "otro";
     }
 }
