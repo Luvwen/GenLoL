@@ -29,14 +29,16 @@ class PoliticaDeReintentos {
         return Duration.ofMillis(conJitter);
     }
 
-    /** Espera para un 429: los segundos de Retry-After (con tope) o, si no viene, el backoff. */
+    /**
+     * Espera para un 429: los segundos de Retry-After o, si no viene o no es válido, el backoff.
+     * No se recorta: si supera la espera máxima, quien llama falla en vez de reintentar antes.
+     */
     Duration espera429(String retryAfter, int n) {
         if (retryAfter != null) {
             try {
                 long segundos = Long.parseLong(retryAfter.strip());
                 if (segundos >= 0) {
-                    Duration espera = Duration.ofSeconds(segundos);
-                    return espera.compareTo(esperaMaxima) > 0 ? esperaMaxima : espera;
+                    return Duration.ofSeconds(segundos);
                 }
             } catch (NumberFormatException ignorado) {
                 // Retry-After con fecha HTTP o inválido: se usa el backoff.

@@ -142,6 +142,7 @@ public class RiotClient {
             }
             boolean reintentable = estado == 429 || estado >= 500 || estado == -1;
             if (!reintentable) {
+                circuito.exito();      // Riot respondió: no es una caída
                 throw new RiotException.SolicitudRechazada(estado);
             }
             if (intento >= props.maxReintentos()) {
@@ -152,6 +153,10 @@ public class RiotClient {
             if (estado == 429) {
                 // El 429 frena a todo el cluster, no solo a este hilo.
                 espera = reintentos.espera429(respuesta.retryAfter(), intento);
+                if (espera.compareTo(props.esperaMaxima()) > 0) {
+                    circuito.falla();
+                    throw new RiotException.NoDisponible("Riot pidió esperar más de lo permitido", null);
+                }
                 limitador.bloquear(cluster.host(), reloj.instant().plus(espera));
             } else {
                 espera = reintentos.backoff(intento);

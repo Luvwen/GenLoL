@@ -30,11 +30,11 @@ class PoliticaDeReintentosTest {
     }
 
     @Test
-    void un429RespetaRetryAfterConTope() {
+    void un429RespetaRetryAfterSinRecortarlo() {
         PoliticaDeReintentos p = politica(1.0);
 
         assertThat(p.espera429("7", 0)).isEqualTo(Duration.ofSeconds(7));
-        assertThat(p.espera429("3600", 0)).isEqualTo(Duration.ofSeconds(130));
+        assertThat(p.espera429("3600", 0)).isEqualTo(Duration.ofSeconds(3600));
     }
 
     @Test

@@ -160,6 +160,17 @@ class RiotClientIT {
     }
 
     @Test
+    void unRetryAfterMayorQueLaEsperaMaximaFallaSinReintentarAntes() {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_6"))
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "3600")));
+
+        assertThatThrownBy(() -> cliente().partida("LA2_6", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+
+        riot.verify(1, getRequestedFor(urlEqualTo("/lol/match/v5/matches/LA2_6")));
+        assertThat(reloj.esperas).isEmpty();
+    }
+
+    @Test
     void unCuerpoIlegibleEsUnErrorGenericoSinElContenido() {
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_8")).willReturn(okJson("{secreto-roto")));
 

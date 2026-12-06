@@ -41,19 +41,20 @@ class LimitadorDeTasaTest {
     }
 
     @Test
-    void lasPeticionesEnColaReservanTurnosSucesivos() {
-        for (int i = 0; i < 20; i++) {
-            limitador.adquirir("asia");
+    void lasPeticionesSimultaneasReservanTurnosFuturosEnOrden() {
+        // El reloj no avanza al dormir: simula muchas peticiones que llegan en el mismo instante.
+        var esperas = new java.util.ArrayList<Duration>();
+        var quieto = new LimitadorDeTasa(List.of(new RiotClienteProperties.Limite(20, Duration.ofSeconds(1))),
+                Duration.ofSeconds(130), reloj, esperas::add);
+
+        for (int i = 0; i < 41; i++) {
+            quieto.adquirir("asia");
         }
-        // Dos peticiones que llegan juntas sin turno libre: una sale al segundo 1, la otra también
-        // (entran 20 por segundo), no se pisan ni se pierden.
-        reloj.esperas.clear();
-        var turnos = new java.util.ArrayList<Duration>();
-        for (int i = 0; i < 21; i++) {
-            limitador.adquirir("asia");
-        }
-        turnos.addAll(reloj.esperas);
-        assertThat(turnos).containsExactly(Duration.ofSeconds(1), Duration.ofSeconds(1));
+
+        // 1-20 salen ya, 21-40 al segundo 1, la 41 al segundo 2.
+        assertThat(esperas).hasSize(21);
+        assertThat(esperas.subList(0, 20)).containsOnly(Duration.ofSeconds(1));
+        assertThat(esperas.get(20)).isEqualTo(Duration.ofSeconds(2));
     }
 
     @Test
