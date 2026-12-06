@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router'
 import { ProveedorIdioma } from './i18n/idioma'
+import { ProveedorCampeones } from './componentes/Campeon'
 import { Layout } from './Layout'
 import { Inicio } from './paginas/Inicio'
 import { NoEncontrada } from './paginas/NoEncontrada'
@@ -30,7 +31,9 @@ export default function App({ retryDelaysMs }: AppProps) {
   const [router] = useState(() => createBrowserRouter(rutas(retryDelaysMs)))
   return (
     <ProveedorIdioma>
-      <RouterProvider router={router} />
+      <ProveedorCampeones>
+        <RouterProvider router={router} />
+      </ProveedorCampeones>
     </ProveedorIdioma>
   )
 }

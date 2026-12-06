@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../api/cliente'
 import { ID_PARTIDA, obtenerPartida, type Participante, type Partida } from '../api/partidas'
+import { Campeon } from '../componentes/Campeon'
 import { Desglose } from '../componentes/Desglose'
 import { Cargando, ErrorEstado } from '../componentes/Estados'
 import { Tarjeta } from '../componentes/Tarjeta'
@@ -116,7 +117,7 @@ function PantallaPartida({ id }: { id: string }) {
                       <span className="participantes__etiqueta">#{p.etiqueta}</span>
                     </button>
                     <span className="participantes__campeon">
-                      {t('partida.campeon').replace('{id}', String(p.campeonId))}
+                      <Campeon id={p.campeonId} />
                     </span>
                   </th>
                   <td className="participantes__kda">

@@ -67,12 +67,14 @@ services:
       - path: /*
         name: X-Frame-Options
         value: DENY
+      # Sin Referer: las rutas llevan el Riot ID y no deben llegar a terceros (Data Dragon, KAN-35).
       - path: /*
         name: Referrer-Policy
-        value: strict-origin-when-cross-origin
+        value: no-referrer
       - path: /*
         name: Strict-Transport-Security
         value: max-age=31536000; includeSubDomains
+      # Data Dragon (CDN de Riot) solo en connect-src e img-src: nombres e imágenes de campeones (KAN-35).
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; connect-src 'self' https://genlol-api-dev.onrender.com; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'"
+        value: "default-src 'self'; connect-src 'self' https://genlol-api-dev.onrender.com https://ddragon.leagueoflegends.com; img-src 'self' data: https://ddragon.leagueoflegends.com; style-src 'self'; frame-ancestors 'none'"
