@@ -16,6 +16,8 @@ Todas están documentadas en [`.env.example`](../.env.example). Si falta alguna 
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | backend | Sí |
 | `RIOT_API_KEY` | backend (nunca en el frontend) | Sí |
 | `FRONTEND_ORIGINS` | backend (CORS) | No |
+| `PROXY_SALTOS` | backend (IP real para los límites; Render: 1) | No |
+| `METRICS_TOKEN` | backend (acceso a `/metrics`) | Sí |
 | `VITE_API_URL` | frontend (queda en el bundle) | No |
 
 ## Desarrollo local
@@ -84,7 +86,7 @@ Plan gratis (Free). Por ahora solo hay entorno dev; prod se crea cuando la web e
 Todo en plan gratis: sin tarjeta y sin servicios pagos (ADR 0004).
 
 1. New → Blueprint → elegir este repo: Render crea la API (`free`) y el static site de `render.yaml`.
-2. Completar el Environment Group `genlol-dev` con los valores de Neon, la clave de Riot y `FRONTEND_ORIGINS` (la URL del static site).
+2. Completar el Environment Group `genlol-dev` con los valores de Neon, la clave de Riot, `FRONTEND_ORIGINS` (la URL del static site) y `METRICS_TOKEN` (un valor largo y aleatorio, p. ej. `openssl rand -hex 32`).
 3. dev se despliega solo cuando la CI pasa en `develop`.
 4. La API gratis se duerme tras 15 min sin tráfico: la primera petición después tarda en responder.
 5. Verificar: `https://genlol-api-dev.onrender.com/health` → `{"status":"UP"}` y lanzar el workflow **Smoke dev**.

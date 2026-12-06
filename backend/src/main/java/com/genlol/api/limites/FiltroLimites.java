@@ -1,0 +1,114 @@
+package com.genlol.api.limites;
+
+import com.genlol.api.config.GenlolProperties;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.time.Clock;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * Límites por IP (KAN-25): toda la API pública, más estrictos en la búsqueda (puede importar desde
+ * Riot) y en la Actualización, y bloqueo temporal ante enumeración. Al pasarse responde 429
+ * {@code LIMITE_EXCEDIDO} con Retry-After, sin llegar a los controladores.
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 20)
+class FiltroLimites extends OncePerRequestFilter {
+
+    private static final Pattern PERFIL = Pattern.compile("^/perfiles/([^/]+)/([^/]+)$");
+    private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
+    private static final String CUERPO = """
+            {"type":"about:blank","title":"Too Many Requests","status":429,\
+            "detail":"Demasiadas peticiones: probá de nuevo en unos segundos.","codigo":"LIMITE_EXCEDIDO"}""";
+
+    private final LimitesProperties props;
+    private final LimitadorPorIp limitador;
+    private final Set<String> origenes;
+    private final MeterRegistry metricas;
+    private final ClienteIp clienteIp;
+
+    @Autowired
+    FiltroLimites(LimitesProperties props, GenlolProperties genlol, MeterRegistry metricas, ClienteIp clienteIp) {
+        this(props, genlol, metricas, clienteIp, Clock.systemUTC());
+    }
+
+    FiltroLimites(LimitesProperties props, GenlolProperties genlol, MeterRegistry metricas, ClienteIp clienteIp,
+            Clock reloj) {
+        this.metricas = metricas;
+        this.clienteIp = clienteIp;
+        this.props = props;
+        this.limitador = new LimitadorPorIp(props, reloj);
+        this.origenes = Set.copyOf(genlol.cors().allowedOrigins());
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest pedido) {
+        String ruta = RutaPedido.de(pedido);
+        return !props.habilitado() || "OPTIONS".equals(pedido.getMethod())
+                || !(ruta.startsWith("/perfiles/") || ruta.startsWith("/partidas/"));
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest pedido, HttpServletResponse respuesta, FilterChain cadena)
+            throws ServletException, IOException {
+        String ip = clienteIp.clave(pedido);
+        String ruta = RutaPedido.de(pedido);
+        long espera = limitador.bloqueada(ip);
+        String nivel = "enumeracion";
+        if (espera == 0) {
+            nivel = "general";
+            espera = limitador.intentar("g|" + ip, props.general());
+        }
+        if (espera == 0 && "POST".equals(pedido.getMethod()) && ACTUALIZAR.matcher(ruta).matches()) {
+            nivel = "actualizar";
+            espera = limitador.intentar("a|" + ip, props.actualizar());
+        }
+        Matcher perfil = PERFIL.matcher(ruta);
+        if (espera == 0 && "GET".equals(pedido.getMethod()) && perfil.matches()) {
+            nivel = "busqueda";
+            espera = limitador.intentar("b|" + ip, props.busqueda());
+            if (espera == 0) {
+                nivel = "enumeracion";
+                // Región + Riot ID normalizados de la URL, solo en memoria y por poco tiempo.
+                espera = limitador.registrarBusqueda(ip,
+                        (perfil.group(1) + "/" + perfil.group(2)).toLowerCase(Locale.ROOT));
+            }
+        }
+        if (espera > 0) {
+            metricas.counter("genlol.limites.rechazos", "nivel", nivel).increment();
+            rechazar(pedido, respuesta, espera);
+            return;
+        }
+        cadena.doFilter(pedido, respuesta);
+    }
+
+    private void rechazar(HttpServletRequest pedido, HttpServletResponse respuesta, long segundos) throws IOException {
+        respuesta.setStatus(429);
+        respuesta.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(segundos));
+        respuesta.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        // El filtro corta antes del CORS de MVC: sin estas cabeceras el navegador vería un error de red.
+        String origen = pedido.getHeader(HttpHeaders.ORIGIN);
+        if (origen != null && origenes.contains(origen)) {
+            respuesta.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origen);
+            respuesta.setHeader(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, HttpHeaders.RETRY_AFTER);
+            respuesta.addHeader(HttpHeaders.VARY, HttpHeaders.ORIGIN);
+        }
+        respuesta.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        respuesta.setCharacterEncoding("UTF-8");
+        respuesta.getWriter().write(CUERPO);
+    }
+}
