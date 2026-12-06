@@ -33,13 +33,18 @@ final class PartidasDePrueba {
     }
 
     static String json(String id, String puuidBuscado, int cola, int jugadores) {
+        return json(id, puuidBuscado, cola, jugadores, id.toLowerCase().replace('_', '-'));
+    }
+
+    /** Con {@code prefijoOtros} se controla el PUUID de los demás jugadores (para compartirlos entre Partidas). */
+    static String json(String id, String puuidBuscado, int cola, int jugadores, String prefijoOtros) {
         StringBuilder sb = new StringBuilder();
         sb.append("{\"metadata\":{\"matchId\":\"").append(id).append("\",\"participants\":[]},")
                 .append("\"info\":{\"platformId\":\"LA2\",\"queueId\":").append(cola)
                 .append(",\"gameStartTimestamp\":1767225600000,\"gameDuration\":1800,\"gameVersion\":\"16.1.1\",")
                 .append("\"participants\":[");
         for (int i = 0; i < jugadores; i++) {
-            String puuid = i == 0 ? puuidBuscado : id.toLowerCase().replace('_', '-') + "-j" + i;
+            String puuid = i == 0 ? puuidBuscado : prefijoOtros + "-j" + i;
             if (i > 0) {
                 sb.append(',');
             }

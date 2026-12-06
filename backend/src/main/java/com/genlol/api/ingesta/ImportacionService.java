@@ -2,9 +2,14 @@ package com.genlol.api.ingesta;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.genlol.api.riot.CuentaRiot;
 import com.genlol.api.riot.PartidaRiot;
@@ -16,7 +21,9 @@ import com.genlol.api.riot.RiotId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -27,6 +34,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Un Perfil ya importado (con última Actualización) no se reimporta: traer Partidas nuevas es
  * la Actualización a demanda (KAN-14). Si la importación anterior se cortó, se completa.
+ *
+ * <p>El cupo de importaciones simultáneas y la deduplicación por PUUID son por instancia de la
+ * API (en dev hay una sola); con varias instancias, la idempotencia de la base evita duplicados.
  */
 @Service
 public class ImportacionService {
@@ -43,6 +53,8 @@ public class ImportacionService {
     private final Clock reloj;
     private final Semaphore cupos;
     private final CacheNoEncontrados noEncontrados;
+    /** Importaciones en curso por PUUID: una segunda búsqueda del mismo Perfil espera a la primera. */
+    private final ConcurrentHashMap<String, CompletableFuture<Resultado>> enCurso = new ConcurrentHashMap<>();
 
     @Autowired
     public ImportacionService(RiotClient riot, IngestaRepositorio repositorio, TransactionTemplate tx,
@@ -63,7 +75,7 @@ public class ImportacionService {
 
     /**
      * @throws IngestaException.PerfilNoEncontrado si el Riot ID no existe (no se guarda nada)
-     * @throws IngestaException.Reintentable si Riot falla o no hay cupo; lo guardado se conserva
+     * @throws IngestaException.Reintentable si Riot o la base fallan, o no hay cupo; lo guardado se conserva
      */
     public Resultado importarPrimeraVez(RiotId riotId, Plataforma plataforma) {
         if (noEncontrados.contiene(riotId, plataforma)) {
@@ -79,52 +91,113 @@ public class ImportacionService {
             throw new IngestaException.Reintentable("No se pudo consultar a Riot, reintentar más tarde", e);
         }
 
-        var existente = repositorio.perfilPorPuuid(cuenta.puuid());
-        if (existente.isPresent() && existente.get().ultimaActualizacion() != null) {
-            return new Resultado(existente.get().id(), true, 0);
-        }
-
-        if (!tomarCupo()) {
-            throw new IngestaException.Reintentable("Hay muchas importaciones en curso, reintentar en unos segundos", null);
+        CompletableFuture<Resultado> propia = new CompletableFuture<>();
+        CompletableFuture<Resultado> otra = enCurso.putIfAbsent(cuenta.puuid(), propia);
+        if (otra != null) {
+            return esperar(otra);
         }
         try {
-            long perfilId = tx.execute(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
-                    riotId.nombre(), riotId.etiqueta()));
-            int nuevas = importarPartidas(cuenta.puuid(), plataforma);
-            tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, reloj.instant()));
-            return new Resultado(perfilId, false, nuevas);
+            Resultado resultado = importar(cuenta, riotId, plataforma);
+            propia.complete(resultado);
+            return resultado;
+        } catch (RuntimeException e) {
+            propia.completeExceptionally(e);
+            throw e;
         } finally {
-            cupos.release();
+            enCurso.remove(cuenta.puuid(), propia);
+        }
+    }
+
+    private Resultado importar(CuentaRiot cuenta, RiotId riotId, Plataforma plataforma) {
+        try {
+            var existente = repositorio.perfilPorPuuid(cuenta.puuid());
+            if (existente.isPresent() && existente.get().ultimaActualizacion() != null) {
+                // Ya importado: solo se refrescan Riot ID y región, que pueden haber cambiado.
+                tx.executeWithoutResult(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
+                        riotId.nombre(), riotId.etiqueta()));
+                return new Resultado(existente.get().id(), true, 0);
+            }
+
+            if (!tomarCupo()) {
+                throw new IngestaException.Reintentable("Hay muchas importaciones en curso, reintentar en unos segundos", null);
+            }
+            try {
+                long perfilId = tx.execute(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
+                        riotId.nombre(), riotId.etiqueta()));
+                int nuevas = importarPartidas(cuenta.puuid(), plataforma);
+                tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, reloj.instant()));
+                return new Resultado(perfilId, false, nuevas);
+            } finally {
+                cupos.release();
+            }
+        } catch (DataAccessException e) {
+            throw new IngestaException.Reintentable("Error al guardar la importación, reintentar más tarde", e);
         }
     }
 
     private int importarPartidas(String puuid, Plataforma plataforma) {
+        List<String> ids;
         try {
-            List<String> ids = riot.idsDePartidas(puuid, plataforma, 0, props.partidasIniciales());
-            Set<String> guardadas = repositorio.partidasGuardadas(ids);
-            int nuevas = 0;
-            for (String id : MapeoPartida.pendientes(ids, guardadas)) {
-                PartidaRiot detalle = riot.partida(id, plataforma);
-                var partida = MapeoPartida.mapear(id, plataforma, detalle);
-                if (partida.isEmpty()) {
-                    log.warn("Partida {} descartada: datos de Riot inválidos", id);
-                    continue;
-                }
-                try {
-                    if (Boolean.TRUE.equals(tx.execute(s -> repositorio.guardarPartida(partida.get())))) {
-                        nuevas++;
-                    }
-                } catch (DataIntegrityViolationException e) {
-                    // La base rechazó la Partida (p. ej. cantidad de Participantes): se descarta entera.
-                    log.warn("Partida {} descartada: no cumple las reglas del modelo", id);
-                }
-            }
-            return nuevas;
-        } catch (RiotException.NoEncontrado e) {
-            // Riot dejó de encontrar al jugador o una Partida a mitad: se corta, lo guardado queda.
-            throw new IngestaException.Reintentable("Riot no devolvió todas las Partidas, reintentar más tarde", e);
+            ids = riot.idsDePartidas(puuid, plataforma, 0, props.partidasIniciales());
         } catch (RiotException e) {
-            throw new IngestaException.Reintentable("Riot falló durante la importación, reintentar más tarde", e);
+            throw new IngestaException.Reintentable("Riot no devolvió las Partidas, reintentar más tarde", e);
+        }
+        Set<String> guardadas = repositorio.partidasGuardadas(ids);
+        int nuevas = 0;
+        for (String id : MapeoPartida.pendientes(ids, guardadas)) {
+            PartidaRiot detalle;
+            try {
+                detalle = riot.partida(id, plataforma);
+            } catch (RiotException.NoEncontrado e) {
+                // Riot lista la Partida pero no tiene el detalle: se omite para no cortar cada vez.
+                log.warn("Partida {} omitida: Riot no tiene el detalle", id);
+                continue;
+            } catch (RiotException e) {
+                throw new IngestaException.Reintentable("Riot falló durante la importación, reintentar más tarde", e);
+            }
+            Optional<PartidaImportada> partida = MapeoPartida.mapear(id, plataforma, detalle);
+            if (partida.isEmpty()) {
+                log.warn("Partida {} descartada: datos de Riot inválidos", id);
+                continue;
+            }
+            if (guardar(partida.get())) {
+                nuevas++;
+            }
+        }
+        return nuevas;
+    }
+
+    /** Guarda una Partida; reintenta una vez ante un error transitorio (deadlock, timeout). */
+    private boolean guardar(PartidaImportada partida) {
+        for (int intento = 1; ; intento++) {
+            try {
+                return Boolean.TRUE.equals(tx.execute(s -> repositorio.guardarPartida(partida)));
+            } catch (DataIntegrityViolationException e) {
+                // La base rechazó la Partida (p. ej. cantidad de Participantes): se descarta entera.
+                log.warn("Partida {} descartada: no cumple las reglas del modelo", partida.riotId());
+                return false;
+            } catch (TransientDataAccessException e) {   // incluye deadlocks y timeouts de lock
+                if (intento >= 2) {
+                    throw e;
+                }
+                log.warn("Partida {}: error transitorio al guardar, reintentando", partida.riotId());
+            }
+        }
+    }
+
+    private Resultado esperar(CompletableFuture<Resultado> otra) {
+        try {
+            return otra.get(props.esperaPorTurno().toMillis() + 60_000, TimeUnit.MILLISECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IngestaException ingesta) {
+                throw ingesta;
+            }
+            throw new IngestaException.Reintentable("La importación en curso falló, reintentar más tarde", e.getCause());
+        } catch (TimeoutException e) {
+            throw new IngestaException.Reintentable("La importación sigue en curso, reintentar en unos segundos", null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IngestaException.Reintentable("Importación interrumpida", e);
         }
     }
 

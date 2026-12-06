@@ -27,6 +27,14 @@ final class MapeoPartida {
     }
 
     static Optional<PartidaImportada> mapear(String idPedido, Plataforma plataforma, PartidaRiot riot) {
+        try {
+            return mapearValidando(idPedido, plataforma, riot);
+        } catch (DatoInvalido | ArithmeticException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<PartidaImportada> mapearValidando(String idPedido, Plataforma plataforma, PartidaRiot riot) {
         if (riot == null || riot.metadata() == null || riot.info() == null || riot.info().participants() == null
                 || !idPedido.equals(riot.metadata().matchId())) {
             return Optional.empty();
@@ -48,28 +56,31 @@ final class MapeoPartida {
             if (p.puuid() == null || !PUUID.matcher(p.puuid()).matches() || !vistos.add(p.puuid())) {
                 return Optional.empty();
             }
+            if (p.championId() <= 0 || p.teamId() <= 0) {
+                return Optional.empty();
+            }
             boolean abandono = !remake && duracion > 0 && p.timePlayed() < duracion * FRACCION_MINIMA_JUGADA;
             jugadores.add(new PartidaImportada.Jugador(
                     p.puuid(),
                     recortar(p.riotIdGameName(), 32),
                     recortar(p.riotIdTagline(), 8),
-                    (short) p.teamId(),
+                    corto(p.teamId()),
                     ROLES.contains(p.teamPosition()) ? p.teamPosition() : null,
                     p.championId(),
                     p.win(),
                     abandono,
-                    abandono ? Math.max(p.timePlayed(), 0) : null,
-                    (short) p.kills(),
-                    (short) p.deaths(),
-                    (short) p.assists(),
-                    p.totalMinionsKilled() + p.neutralMinionsKilled(),
-                    p.goldEarned(),
-                    p.totalDamageDealtToChampions(),
-                    p.visionScore(),
-                    p.damageDealtToObjectives(),
-                    (short) p.turretKills(),
-                    (short) p.dragonKills(),
-                    (short) p.baronKills()));
+                    abandono ? noNegativo(p.timePlayed()) : null,
+                    corto(p.kills()),
+                    corto(p.deaths()),
+                    corto(p.assists()),
+                    Math.addExact(noNegativo(p.totalMinionsKilled()), noNegativo(p.neutralMinionsKilled())),
+                    noNegativo(p.goldEarned()),
+                    noNegativo(p.totalDamageDealtToChampions()),
+                    noNegativo(p.visionScore()),
+                    noNegativo(p.damageDealtToObjectives()),
+                    corto(p.turretKills()),
+                    corto(p.dragonKills()),
+                    corto(p.baronKills())));
         }
         if (jugadores.isEmpty()) {
             return Optional.empty();
@@ -82,6 +93,28 @@ final class MapeoPartida {
     /** Ids de Riot (de la más nueva a la más vieja) que todavía no están guardados, en el mismo orden. */
     static List<String> pendientes(List<String> ids, Set<String> guardados) {
         return ids.stream().distinct().filter(id -> !guardados.contains(id)).toList();
+    }
+
+    /** Valor para una columna smallint no negativa; si no entra, la Partida no es válida. */
+    private static short corto(int valor) {
+        if (valor < 0 || valor > Short.MAX_VALUE) {
+            throw new DatoInvalido();
+        }
+        return (short) valor;
+    }
+
+    private static int noNegativo(int valor) {
+        if (valor < 0) {
+            throw new DatoInvalido();
+        }
+        return valor;
+    }
+
+    /** Señal interna de dato fuera de rango; sin stacktrace (no es un error del programa). */
+    private static final class DatoInvalido extends RuntimeException {
+        DatoInvalido() {
+            super(null, null, false, false);
+        }
     }
 
     private static String recortar(String valor, int maximo) {

@@ -2,8 +2,11 @@ package com.genlol.api.ingesta;
 
 import java.time.Instant;
 import java.sql.Timestamp;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -84,8 +87,14 @@ class IngestaRepositorio {
             return false;
         }
 
+        // Perfiles en orden de PUUID: dos importaciones que comparten jugadores toman los locks en
+        // el mismo orden y no se bloquean mutuamente (deadlock).
+        Map<String, Long> perfiles = new HashMap<>();
+        p.jugadores().stream().sorted(Comparator.comparing(PartidaImportada.Jugador::puuid))
+                .forEach(j -> perfiles.put(j.puuid(), idDePerfil(j, p.regionCodigo())));
+
         for (PartidaImportada.Jugador j : p.jugadores()) {
-            long perfilId = idDePerfil(j, p.regionCodigo());
+            long perfilId = perfiles.get(j.puuid());
             jdbc.sql("""
                             INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, abandono,
                                 segundo_salida, asesinatos, muertes, asistencias, cs, oro, dano_campeones,
@@ -106,19 +115,16 @@ class IngestaRepositorio {
 
     /**
      * Id del Perfil de otro Participante. Si no existe se crea con lo que trae la Partida; si existe
-     * no se pisa (la Partida puede ser vieja y su Riot ID estar desactualizado).
+     * no se pisan sus datos (la Partida puede ser vieja y su Riot ID estar desactualizado). El
+     * {@code DO UPDATE} sin cambios hace que siempre devuelva el id, también si otra transacción
+     * lo creó mientras tanto (con {@code DO NOTHING} no devolvería nada).
      */
     private long idDePerfil(PartidaImportada.Jugador j, String region) {
         return jdbc.sql("""
-                        WITH nuevo AS (
-                            INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta)
-                            VALUES (:puuid, :region, :nombre, :etiqueta)
-                            ON CONFLICT (puuid) DO NOTHING
-                            RETURNING id)
-                        SELECT id FROM nuevo
-                        UNION ALL
-                        SELECT id FROM perfil WHERE puuid = :puuid
-                        LIMIT 1""")
+                        INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta)
+                        VALUES (:puuid, :region, :nombre, :etiqueta)
+                        ON CONFLICT (puuid) DO UPDATE SET puuid = EXCLUDED.puuid
+                        RETURNING id""")
                 .param("puuid", j.puuid()).param("region", region).param("nombre", j.nombreJuego())
                 .param("etiqueta", j.etiqueta())
                 .query(Long.class).single();

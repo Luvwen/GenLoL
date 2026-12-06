@@ -86,6 +86,26 @@ class MapeoPartidaTest {
     }
 
     @Test
+    void descartaValoresFueraDeRangoEnLugarDeTruncarlos() {
+        assertThat(conPrimerJugador(new PartidaRiot.Participante("yo", "N", "T", 100, "TOP", 64, true, false, 1800,
+                65541, 1, 1, 10, 10, 1, 1, 1, 1, 0, 0, 0))).isEmpty();          // kills: 65541 truncado daría 5
+        assertThat(conPrimerJugador(new PartidaRiot.Participante("yo", "N", "T", 100, "TOP", 64, true, false, 1800,
+                1, 1, 1, Integer.MAX_VALUE, 1, 1, 1, 1, 1, 0, 0, 0))).isEmpty(); // CS: la suma desborda
+        assertThat(conPrimerJugador(new PartidaRiot.Participante("yo", "N", "T", 100, "TOP", 64, true, false, 1800,
+                1, 1, 1, 10, 10, -5, 1, 1, 1, 0, 0, 0))).isEmpty();              // oro negativo
+        assertThat(conPrimerJugador(new PartidaRiot.Participante("yo", "N", "T", 100, "TOP", 0, true, false, 1800,
+                1, 1, 1, 10, 10, 1, 1, 1, 1, 0, 0, 0))).isEmpty();               // sin campeón
+        assertThat(conPrimerJugador(new PartidaRiot.Participante("yo", "N", "T", 0, "TOP", 64, true, false, 1800,
+                1, 1, 1, 10, 10, 1, 1, 1, 1, 0, 0, 0))).isEmpty();               // sin equipo
+    }
+
+    private static java.util.Optional<PartidaImportada> conPrimerJugador(PartidaRiot.Participante p) {
+        List<PartidaRiot.Participante> jugadores = new ArrayList<>(diez("yo", "LA2_6"));
+        jugadores.set(0, p);
+        return MapeoPartida.mapear("LA2_6", Plataforma.LA2, partida("LA2_6", 420, 1800, jugadores));
+    }
+
+    @Test
     void lasPendientesSonLasNoGuardadasEnElMismoOrden() {
         assertThat(MapeoPartida.pendientes(List.of("LA2_9", "LA2_8", "LA2_7", "LA2_8", "LA2_6"), Set.of("LA2_8")))
                 .containsExactly("LA2_9", "LA2_7", "LA2_6");

@@ -64,7 +64,9 @@ class ImportacionIT {
     }
 
     private List<String> partidas(String puuid, String prefijo, int cantidad) {
-        List<String> ids = IntStream.range(0, cantidad).mapToObj(i -> "LA2_" + prefijo + i).toList();
+        // Ancho fijo (prefijo de 2 dígitos + índice de 3) para que los ids de distintos tests no choquen.
+        List<String> ids = IntStream.range(0, cantidad)
+                .mapToObj(i -> String.format("LA2_%02d%03d", Integer.parseInt(prefijo), i)).toList();
         String lista = ids.stream().map(id -> "\"" + id + "\"").reduce((a, b) -> a + "," + b).map(s -> "[" + s + "]").orElse("[]");
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids?start=0&count=20")).willReturn(okJson(lista)));
         for (String id : ids) {
@@ -80,6 +82,15 @@ class ImportacionIT {
 
     private int perfilesCon(String puuid) {
         return jdbc.queryForObject("SELECT count(*) FROM perfil WHERE puuid = ?", Integer.class, puuid);
+    }
+
+    private List<String> partidasCompartidas(String puuid, String prefijo, int cantidad, String otros) {
+        List<String> ids = partidas(puuid, prefijo, cantidad);
+        for (String id : ids) {
+            riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + id))
+                    .willReturn(okJson(PartidasDePrueba.json(id, puuid, 420, 10, otros))));
+        }
+        return ids;
     }
 
     // --- tests -------------------------------------------------------------
@@ -152,7 +163,7 @@ class ImportacionIT {
         // Las dos primeras quedaron enteras; ninguna a medias; el Perfil sin Actualización.
         assertThat(partidasDe("puuid-cuatro")).isEqualTo(2);
         assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM partida p WHERE p.riot_id LIKE 'LA2_4%'
+                SELECT count(*) FROM partida p WHERE p.riot_id LIKE 'LA2_04___'
                    AND (SELECT count(*) FROM participante x WHERE x.partida_id = p.id) <> 10""", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT ultima_actualizacion FROM perfil WHERE puuid = 'puuid-cuatro'",
                 java.sql.Timestamp.class)).isNull();
@@ -178,6 +189,71 @@ class ImportacionIT {
 
         assertThat(resultado.partidasNuevas()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM partida WHERE riot_id = ?", Integer.class, ids.get(1))).isZero();
+    }
+
+    @Test
+    void dosImportacionesEnParaleloQueCompartenJugadoresNuevosNoChocan() throws Exception {
+        cuenta("Siete", "LAS", "puuid-siete");
+        cuenta("Ocho", "LAS", "puuid-ocho");
+        // Las 20 Partidas de cada uno tienen a los mismos 9 jugadores nuevos.
+        partidasCompartidas("puuid-siete", "7", 20, "compartido");
+        partidasCompartidas("puuid-ocho", "8", 20, "compartido");
+
+        try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var a = hilos.submit(() -> importacion.importarPrimeraVez(RiotId.parsear("Siete#LAS"), Plataforma.LA2));
+            var b = hilos.submit(() -> importacion.importarPrimeraVez(RiotId.parsear("Ocho#LAS"), Plataforma.LA2));
+            assertThat(a.get().partidasNuevas()).isEqualTo(20);
+            assertThat(b.get().partidasNuevas()).isEqualTo(20);
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM perfil WHERE puuid LIKE 'compartido-j%'", Integer.class))
+                .isEqualTo(9);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM participante x JOIN perfil p ON p.id = x.perfil_id "
+                + "WHERE p.puuid = 'compartido-j1'", Integer.class)).isEqualTo(40);
+    }
+
+    @Test
+    void dosBusquedasSimultaneasDelMismoPerfilImportanUnaSolaVez() throws Exception {
+        cuenta("Nueve", "LAS", "puuid-nueve");
+        partidas("puuid-nueve", "9", 20);
+
+        try (var hilos = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var a = hilos.submit(() -> importacion.importarPrimeraVez(RiotId.parsear("Nueve#LAS"), Plataforma.LA2));
+            var b = hilos.submit(() -> importacion.importarPrimeraVez(RiotId.parsear("Nueve#LAS"), Plataforma.LA2));
+            assertThat(a.get().perfilId()).isEqualTo(b.get().perfilId());
+        }
+
+        assertThat(partidasDe("puuid-nueve")).isEqualTo(20);
+        riot.verify(1, getRequestedFor(urlEqualTo("/lol/match/v5/matches/by-puuid/puuid-nueve/ids?start=0&count=20")));
+    }
+
+    @Test
+    void unaPartidaSinDetalleEnRiotSeOmiteYLaImportacionTermina() {
+        cuenta("Diez", "LAS", "puuid-diez");
+        List<String> ids = partidas("puuid-diez", "10", 3);
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + ids.get(1))).willReturn(aResponse().withStatus(404)));
+
+        var resultado = importacion.importarPrimeraVez(RiotId.parsear("Diez#LAS"), Plataforma.LA2);
+
+        assertThat(resultado.partidasNuevas()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT ultima_actualizacion IS NOT NULL FROM perfil WHERE puuid = 'puuid-diez'",
+                Boolean.class)).isTrue();
+    }
+
+    @Test
+    void reencontrarUnPerfilEnOtraPartidaNoCambiaSuFechaDeModificacion() {
+        cuenta("Once", "LAS", "puuid-once");
+        partidasCompartidas("puuid-once", "11", 1, "repetido");
+        importacion.importarPrimeraVez(RiotId.parsear("Once#LAS"), Plataforma.LA2);
+        var antes = jdbc.queryForObject("SELECT actualizado_en FROM perfil WHERE puuid = 'repetido-j1'",
+                java.sql.Timestamp.class);
+
+        cuenta("Doce", "LAS", "puuid-doce");
+        partidasCompartidas("puuid-doce", "12", 1, "repetido");
+        importacion.importarPrimeraVez(RiotId.parsear("Doce#LAS"), Plataforma.LA2);
+
+        assertThat(jdbc.queryForObject("SELECT actualizado_en FROM perfil WHERE puuid = 'repetido-j1'",
+                java.sql.Timestamp.class)).isEqualTo(antes);
     }
 
     @Test
