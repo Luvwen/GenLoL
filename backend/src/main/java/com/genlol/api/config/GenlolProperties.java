@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -27,6 +28,10 @@ public record GenlolProperties(
         }
     }
 
-    public record Cors(@NotEmpty(message = "falta FRONTEND_ORIGINS") List<String> allowedOrigins) {
+    public record Cors(
+            @NotEmpty(message = "falta FRONTEND_ORIGINS")
+            List<@Pattern(regexp = "^https?://[^*\\s,]+$",
+                    message = "FRONTEND_ORIGINS solo admite orígenes exactos http(s)://host, sin comodines") String>
+                    allowedOrigins) {
     }
 }

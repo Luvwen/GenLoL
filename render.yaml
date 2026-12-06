@@ -58,5 +58,8 @@ services:
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
       - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; connect-src 'self' https://*.onrender.com; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'"
+        value: "default-src 'self'; connect-src 'self' https://genlol-api-dev.onrender.com; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'"

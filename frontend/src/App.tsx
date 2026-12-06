@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchApiStatus, type ApiStatus } from './api/health'
+import { DEFAULT_RETRY_DELAYS_MS, fetchApiStatus, type ApiStatus } from './api/health'
 
 const STATUS_LABEL: Record<ApiStatus, string> = {
   checking: 'Comprobando…',
@@ -7,16 +7,20 @@ const STATUS_LABEL: Record<ApiStatus, string> = {
   down: 'Sin conexión',
 }
 
-export default function App() {
+type AppProps = {
+  retryDelaysMs?: readonly number[]
+}
+
+export default function App({ retryDelaysMs = DEFAULT_RETRY_DELAYS_MS }: AppProps) {
   const [status, setStatus] = useState<ApiStatus>('checking')
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchApiStatus(controller.signal).then((result) => {
+    fetchApiStatus(controller.signal, retryDelaysMs).then((result) => {
       if (!controller.signal.aborted) setStatus(result)
     })
     return () => controller.abort()
-  }, [])
+  }, [retryDelaysMs])
 
   return (
     <main className="shell">

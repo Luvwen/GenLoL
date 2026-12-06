@@ -49,4 +49,11 @@ class GenlolPropertiesTest {
                 .run(context -> assertThat(context).hasFailed()
                         .getFailure().rootCause().hasMessageContaining("falta FRONTEND_ORIGINS"));
     }
+
+    @Test
+    void rechazaComodinesEnLosOrigenes() {
+        runner.withPropertyValues("genlol.riot.api-key=clave", "genlol.cors.allowed-origins=*")
+                .run(context -> assertThat(context).hasFailed()
+                        .getFailure().rootCause().hasMessageContaining("sin comodines"));
+    }
 }
