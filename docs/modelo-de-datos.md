@@ -169,6 +169,10 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
   sin datos de jugadores.
 - **Reanudable e idempotente**: si se corta, el próximo arranque sigue con las que faltan; las ya
   recalculadas no se tocan. Repetir no cambia nada (upsert).
+- **Fallos pasajeros**: si al terminar una pasada quedan pendientes (una Partida falló, o llegó una
+  evaluada solo con la versión anterior), se repite hasta 3 pasadas con espera creciente. Si aun así
+  quedan, la versión no se publica y se retoma en el próximo arranque. Al apagar la API corta entre
+  Partidas.
 - **Lectura sin mezclas**: `formula_version.recalculada_en` (V7) marca las versiones completas. Las
   Notas se leen con la **versión de lectura**, la recalculada más reciente. La vigente pasa a ser
   la de lectura recién cuando no queda ninguna Partida pendiente. Mientras tanto, una Partida
@@ -178,6 +182,12 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
   le falten y vuelve a ser la de lectura. Las Evaluaciones viejas se conservan (ADR 0002).
 - **Límite**: supone una sola instancia de la API (dev en Render). Con varias, dos recálculos
   harían trabajo repetido pero inocuo (upsert).
+  - En un deploy sin corte, la instancia vieja convive unos segundos con la nueva: puede guardar
+    Partidas evaluadas solo con la versión que tenía cacheada (hasta 1 minuto). Si no tienen la
+    nueva, el reintento por pasadas las completa. Si no tienen la de lectura, se leen sin Nota
+    hasta que el recálculo termine.
+  - Hoy cada Evaluación y fila de Desglose es un INSERT suelto: antes de recalcular un volumen
+    grande conviene pasarlos a batch.
 
 ## Cambios futuros
 

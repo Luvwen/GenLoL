@@ -1,7 +1,10 @@
 package com.genlol.api.evaluacion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyShort;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -12,6 +15,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +64,7 @@ class EvaluacionServiceTest {
     }
 
     private static final DatosPartida PARTIDA = new DatosPartida(1, true, false, 1800,
-            java.util.stream.LongStream.rangeClosed(1, 10).mapToObj(id -> new DatosPartida.Participante(id,
+            LongStream.rangeClosed(1, 10).mapToObj(id -> new DatosPartida.Participante(id,
                     (short) (id <= 5 ? 100 : 200), "TOP", false, null, 3, 3, 6, 150, 9000, 15000, 20, 5000)).toList());
 
     private static final Formula V2 = new Formula((short) 2, "v2", MotorDeEvaluacionTest.V1.pesosPorRol());
@@ -73,9 +77,9 @@ class EvaluacionServiceTest {
 
         assertThat(servicio.evaluar(1)).isEqualTo(10);
 
-        verify(repositorio).guardar(org.mockito.ArgumentMatchers.eq((short) 2), org.mockito.ArgumentMatchers.anyList());
-        verify(repositorio).guardar(org.mockito.ArgumentMatchers.eq(MotorDeEvaluacionTest.V1.versionId()),
-                org.mockito.ArgumentMatchers.anyList());
+        verify(repositorio).guardar(eq((short) 2), anyList());
+        verify(repositorio).guardar(eq(MotorDeEvaluacionTest.V1.versionId()),
+                anyList());
     }
 
     @Test
@@ -86,7 +90,7 @@ class EvaluacionServiceTest {
 
         servicio.evaluar(1);
 
-        verify(repositorio, times(1)).guardar(org.mockito.ArgumentMatchers.anyShort(), org.mockito.ArgumentMatchers.anyList());
+        verify(repositorio, times(1)).guardar(anyShort(), anyList());
     }
 
     @Test

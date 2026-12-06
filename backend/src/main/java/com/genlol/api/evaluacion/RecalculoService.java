@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
@@ -20,6 +21,9 @@ import org.springframework.stereotype.Service;
  * se buscan las que todavía no tienen Evaluación con la versión vigente.</li>
  * <li>Consistente: la lectura usa la versión recalculada más reciente; la vigente pasa a ser la de
  * lectura recién cuando no queda ninguna Partida pendiente.</li>
+ * <li>Tolerante a fallos pasajeros: si al terminar una pasada quedan pendientes (una Partida falló,
+ * u otra instancia guardó una con la versión anterior), se repite con espera creciente. Si se
+ * agotan las pasadas, se retoma en el próximo arranque.</li>
  * </ul>
  */
 @Service
@@ -34,7 +38,12 @@ public class RecalculoService {
     private final EvaluacionRepositorio repositorio;
     private final EvaluacionService evaluacion;
     private final RecalculoProperties props;
+    /** Pasadas completas por corrida antes de dejarlo para el próximo arranque. */
+    static final int PASADAS = 3;
+
     private final AtomicBoolean enCurso = new AtomicBoolean();
+    private volatile boolean detenido;
+    private volatile Thread hilo;
 
     RecalculoService(EvaluacionRepositorio repositorio, EvaluacionService evaluacion, RecalculoProperties props) {
         this.repositorio = repositorio;
@@ -48,7 +57,7 @@ public class RecalculoService {
         if (!props.alIniciar()) {
             return;
         }
-        Thread.ofVirtual().name("recalculo-notas").start(() -> {
+        hilo = Thread.ofVirtual().name("recalculo-notas").start(() -> {
             try {
                 recalcular();
             } catch (RuntimeException e) {
@@ -56,6 +65,16 @@ public class RecalculoService {
                 log.error("Falló el recálculo de Notas: {}", e.getClass().getSimpleName());
             }
         });
+    }
+
+    /** Al apagar la API corta entre Partidas, sin esperar a que se cierre el pool de conexiones. */
+    @EventListener(ContextClosedEvent.class)
+    void alApagar() {
+        detenido = true;
+        Thread actual = hilo;
+        if (actual != null) {
+            actual.interrupt();
+        }
     }
 
     /** @return vacío si ya había un recálculo en curso o no hay Fórmula vigente */
@@ -79,38 +98,55 @@ public class RecalculoService {
             return null;
         }
         Formula formula = vigente.get();
-        long pendientes = repositorio.contarPartidasSinEvaluar(formula.versionId());
-        boolean publicada = repositorio.versionDeLectura().filter(v -> v == formula.versionId()).isPresent();
-        if (pendientes == 0 && publicada) {
+        short version = formula.versionId();
+        boolean publicada = repositorio.versionDeLectura().filter(v -> v == version).isPresent();
+        if (publicada && !repositorio.hayPartidasSinEvaluar(version)) {
             return new Resultado(formula.codigo(), 0, 0, 0, true);
         }
+        long pendientes = repositorio.contarPartidasSinEvaluar(version);
         log.info("Recálculo de Notas con la Fórmula {}: {} Partidas pendientes", formula.codigo(), pendientes);
 
         int recalculadas = 0;
         int fallidas = 0;
-        long ultima = 0;
-        boolean interrumpido = false;
-        while (!interrumpido) {
-            List<Long> lote = repositorio.partidasSinEvaluar(formula.versionId(), ultima, props.lote());
-            if (lote.isEmpty()) {
+        boolean completo = false;
+        for (int pasada = 1; pasada <= PASADAS && !cortar(); pasada++) {
+            fallidas = 0;
+            long ultima = 0;
+            while (!cortar()) {
+                List<Long> lote = repositorio.partidasSinEvaluar(version, ultima, props.lote());
+                if (lote.isEmpty()) {
+                    break;
+                }
+                for (long partidaId : lote) {
+                    if (cortar()) {
+                        break;
+                    }
+                    try {
+                        evaluacion.evaluarCon(partidaId, formula);
+                        recalculadas++;
+                    } catch (RuntimeException e) {
+                        fallidas++;
+                        log.warn("No se pudo recalcular la Partida {}: {}", partidaId, e.getClass().getSimpleName());
+                    }
+                    ultima = partidaId;
+                }
+                log.info("Recálculo {} (pasada {}): {}/{} Partidas ({} con error)", formula.codigo(), pasada,
+                        recalculadas + fallidas, pendientes, fallidas);
+                pausar(props.pausaEntreLotes());
+            }
+            if (cortar()) {
                 break;
             }
-            for (long partidaId : lote) {
-                try {
-                    evaluacion.evaluarCon(partidaId, formula);
-                    recalculadas++;
-                } catch (RuntimeException e) {
-                    fallidas++;
-                    log.warn("No se pudo recalcular la Partida {}: {}", partidaId, e.getClass().getSimpleName());
-                }
-                ultima = partidaId;
+            if (fallidas == 0 && !repositorio.hayPartidasSinEvaluar(version)) {
+                completo = true;
+                break;
             }
-            log.info("Recálculo {}: {}/{} Partidas ({} con error)", formula.codigo(), recalculadas + fallidas,
-                    pendientes, fallidas);
-            interrumpido = !pausar(props.pausaEntreLotes());
+            if (pasada < PASADAS) {
+                log.warn("Recálculo {}: quedan Partidas pendientes, se reintenta", formula.codigo());
+                pausar(props.pausaEntreLotes().multipliedBy(50L * pasada));
+            }
         }
 
-        boolean completo = !interrumpido && fallidas == 0 && repositorio.contarPartidasSinEvaluar(formula.versionId()) == 0;
         if (completo) {
             repositorio.marcarRecalculada(formula.versionId());
             evaluacion.invalidarFormula();
@@ -121,16 +157,18 @@ public class RecalculoService {
         return new Resultado(formula.codigo(), pendientes, recalculadas, fallidas, completo);
     }
 
-    private static boolean pausar(Duration pausa) {
+    private boolean cortar() {
+        return detenido || Thread.currentThread().isInterrupted();
+    }
+
+    private static void pausar(Duration pausa) {
         if (pausa.isZero()) {
-            return true;
+            return;
         }
         try {
             Thread.sleep(pausa);
-            return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return false;
         }
     }
 }

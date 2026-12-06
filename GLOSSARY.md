@@ -51,6 +51,9 @@ _Avoid_: ranking, MVP, ACE
 **Desglose**:
 La explicación de una Nota, métrica por métrica, frente a los otros jugadores de la Partida.
 
+**Versión de lectura**:
+La versión de la Fórmula con la que se muestran las Notas: la última que ya recalculó todas las Partidas. Mientras se recalcula una Fórmula nueva, se sigue mostrando la anterior.
+
 **Fortaleza**:
 Un rasgo de estilo de juego en el que el jugador queda claramente por encima de la media de ese personaje y Rol. Describe cómo juega, no cuánto rinde: no forma parte del Desglose ni de la Nota.
 

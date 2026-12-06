@@ -6,12 +6,18 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Timestamp;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.genlol.api.TestcontainersConfiguration;
 import com.genlol.api.evaluacion.EvaluacionService;
+import com.genlol.api.evaluacion.Formula;
+import com.genlol.api.evaluacion.Metrica;
 import com.genlol.api.evaluacion.RecalculoService;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotId;
@@ -69,7 +75,7 @@ class RecalculoIT {
         String puuid = "puuid-recalc-" + perfiles;
         riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-riot-id/" + nombre + "/LAS"))
                 .willReturn(okJson("{\"puuid\":\"" + puuid + "\",\"gameName\":\"" + nombre + "\",\"tagLine\":\"LAS\"}")));
-        String ids = java.util.Arrays.stream(partidas).map(p -> "\"" + p[0] + "\"").collect(Collectors.joining(","));
+        String ids = Arrays.stream(partidas).map(p -> "\"" + p[0] + "\"").collect(Collectors.joining(","));
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/" + puuid + "/ids?start=0&count=20"))
                 .willReturn(okJson("[" + ids + "]")));
         for (Object[] p : partidas) {
@@ -179,6 +185,27 @@ class RecalculoIT {
                  WHERE p.riot_id = 'LA2_72001' ORDER BY 1, 2""")).isEqualTo(desglose);
     }
 
+    /** La Fórmula tal como está en la base, para recalcular una Partida igual que lo haría el servicio. */
+    private Formula formula(String codigo) {
+        var pesos = new HashMap<String, java.util.Map<Metrica, Double>>();
+        short[] id = new short[1];
+        jdbc.query("""
+                SELECT v.id, p.rol, p.metrica_codigo, p.peso FROM formula_peso p
+                  JOIN formula_version v ON v.id = p.formula_version_id WHERE v.codigo = ?""", rs -> {
+            id[0] = rs.getShort("id");
+            pesos.computeIfAbsent(rs.getString("rol"), r -> new EnumMap<>(Metrica.class))
+                    .put(Metrica.valueOf(rs.getString("metrica_codigo")), rs.getBigDecimal("peso").doubleValue());
+        }, codigo);
+        return new Formula(id[0], codigo, pesos);
+    }
+
+    private Timestamp calculadaEn(long partidaId, String version) {
+        return jdbc.queryForObject("""
+                SELECT max(e.calculada_en) FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                  JOIN formula_version v ON v.id = e.formula_version_id WHERE x.partida_id = ? AND v.codigo = ?""",
+                Timestamp.class, partidaId, version);
+    }
+
     @Test
     void retomaSinReprocesarLasPartidasYaRecalculadas() {
         importar(partida("LA2_73000", 420, -1), partida("LA2_73001", 420, -1), partida("LA2_73002", 420, -1));
@@ -188,32 +215,38 @@ class RecalculoIT {
                    AND NOT EXISTS (SELECT 1 FROM participante x JOIN evaluacion e ON e.participante_id = x.id
                                     JOIN formula_version v ON v.id = e.formula_version_id
                                    WHERE x.partida_id = p.id AND v.codigo = 'v2-test')""", Long.class);
-        // Una corrida anterior se cortó después de recalcular la primera Partida.
+        // Una corrida anterior se cortó después de recalcular la primera Partida (igual que lo hace el servicio).
         long primera = jdbc.queryForObject("SELECT id FROM partida WHERE riot_id = 'LA2_73000'", Long.class);
-        short v2 = jdbc.queryForObject("SELECT id FROM formula_version WHERE codigo = 'v2-test'", Short.class);
-        var calculadaEn = jdbc.queryForObject("""
-                SELECT max(e.calculada_en) FROM evaluacion e JOIN participante x ON x.id = e.participante_id
-                 WHERE x.partida_id = ? AND e.formula_version_id = ?""", java.sql.Timestamp.class,
-                recalcularAMano(primera, v2), v2);
+        evaluacion.evaluarCon(primera, formula("v2-test"));
+        Timestamp yaRecalculada = calculadaEn(primera, "v2-test");
 
         var resultado = recalculo.recalcular().orElseThrow();
 
         assertThat(resultado.pendientes()).isEqualTo(pendientes - 1);
         assertThat(resultado.recalculadas()).isEqualTo((int) (pendientes - 1));
         assertThat(resultado.completo()).isTrue();
-        assertThat(jdbc.queryForObject("""
-                SELECT max(e.calculada_en) FROM evaluacion e JOIN participante x ON x.id = e.participante_id
-                 WHERE x.partida_id = ? AND e.formula_version_id = ?""", java.sql.Timestamp.class, primera, v2))
-                .isEqualTo(calculadaEn);
+        assertThat(calculadaEn(primera, "v2-test")).isEqualTo(yaRecalculada);
+        assertThat(filas("desglose", "LA2_73000", "v2-test")).isEqualTo(70);
+        assertThat(sinV2()).isZero();
     }
 
-    private long recalcularAMano(long partidaId, short version) {
-        evaluacion.invalidarFormula();
-        jdbc.update("""
-                INSERT INTO evaluacion (participante_id, formula_version_id, nota, puesto)
-                SELECT x.id, ?, NULL, row_number() OVER (ORDER BY x.id) FROM participante x WHERE x.partida_id = ?""",
-                version, partidaId);
-        return partidaId;
+    @Test
+    void volverALaVersionAnteriorLaRecuperaParaLecturaYConservaLaNueva() {
+        importar(partida("LA2_75000", 420, -1));
+        cambiarVigenteA("v2-test");
+        recalculo.recalcular();
+        assertThat(versionDeLectura()).isEqualTo("v2-test");
+        // Llega una Partida evaluada solo con v2 y se vuelve atrás.
+        importar(partida("LA2_75001", 420, -1));
+        jdbc.update("UPDATE formula_version SET vigente = false WHERE vigente");
+        jdbc.update("UPDATE formula_version SET vigente = true WHERE codigo = 'v1'");
+
+        var resultado = recalculo.recalcular().orElseThrow();
+
+        assertThat(resultado.completo()).isTrue();
+        assertThat(versionDeLectura()).isEqualTo("v1");
+        assertThat(notas("LA2_75001", "v1")).hasSize(10);
+        assertThat(notas("LA2_75000", "v2-test")).hasSize(10);
     }
 
     @Test
@@ -226,5 +259,11 @@ class RecalculoIT {
         assertThat(notas("LA2_74000", "v1")).hasSize(10);
         assertThat(notas("LA2_74000", "v2-test")).hasSize(10);
         assertThat(filas("desglose", "LA2_74000", "v1")).isEqualTo(70);
+
+        var resultado = recalculo.recalcular().orElseThrow();
+
+        // Ya estaba evaluada con v2: el recálculo no la toca y al terminar la lectura pasa a v2.
+        assertThat(resultado.completo()).isTrue();
+        assertThat(versionDeLectura()).isEqualTo("v2-test");
     }
 }

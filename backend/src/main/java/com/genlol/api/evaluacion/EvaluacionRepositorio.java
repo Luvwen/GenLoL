@@ -33,12 +33,13 @@ class EvaluacionRepositorio {
              ORDER BY recalculada_en DESC, id DESC LIMIT 1""";
 
     Optional<Formula> formulaVigente() {
-        return formula("v.vigente");
+        return jdbc.sql("SELECT id FROM formula_version WHERE vigente").query(Short.class).optional()
+                .flatMap(this::formula);
     }
 
     /** Fórmula de la versión de lectura; durante un recálculo, la anterior a la vigente. */
     Optional<Formula> formulaDeLectura() {
-        return formula("v.id = (" + VERSION_DE_LECTURA + ")");
+        return versionDeLectura().flatMap(this::formula);
     }
 
     Optional<Short> versionDeLectura() {
@@ -52,6 +53,12 @@ class EvaluacionRepositorio {
                 .query(Long.class).list();
     }
 
+    /** Chequeo barato para el arranque: corta en la primera pendiente. */
+    boolean hayPartidasSinEvaluar(short version) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 " + PARTIDAS_EVALUABLES + ")").param("version", version)
+                .query(Boolean.class).single();
+    }
+
     long contarPartidasSinEvaluar(short version) {
         return jdbc.sql("SELECT count(*) " + PARTIDAS_EVALUABLES).param("version", version).query(Long.class).single();
     }
@@ -62,14 +69,14 @@ class EvaluacionRepositorio {
                 .param("version", version).update() == 1;
     }
 
-    /** @param condicion filtro fijo sobre {@code formula_version v} (nunca datos de usuario) */
-    private Optional<Formula> formula(String condicion) {
+    private Optional<Formula> formula(short versionId) {
         record Fila(short id, String codigo, String rol, String metrica, double peso) {
         }
         List<Fila> filas = jdbc.sql("""
                         SELECT v.id, v.codigo, p.rol, p.metrica_codigo, p.peso
                           FROM formula_version v JOIN formula_peso p ON p.formula_version_id = v.id
-                         WHERE\s""" + condicion)
+                         WHERE v.id = :id""")
+                .param("id", versionId)
                 .query((rs, n) -> new Fila(rs.getShort("id"), rs.getString("codigo"), rs.getString("rol"),
                         rs.getString("metrica_codigo"), rs.getDouble("peso")))
                 .list();
