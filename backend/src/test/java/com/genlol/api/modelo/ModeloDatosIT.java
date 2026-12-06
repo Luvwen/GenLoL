@@ -323,6 +323,17 @@ class ModeloDatosIT {
     }
 
     @Test
+    void lasTablasDeMigracionesFuturasQuedanAccesiblesParaLaApp() {
+        tx.executeWithoutResult(status -> {
+            jdbc.execute("CREATE TABLE futura (id int)");
+            jdbc.execute("SET LOCAL ROLE genlol_test_app");
+            jdbc.update("INSERT INTO futura VALUES (1)");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM futura", Integer.class)).isEqualTo(1);
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
     void elRolDeLaAppNoPuedeCambiarElEsquema() {
         assertThatThrownBy(() -> comoRolApp("CREATE TABLE intrusa (id int)")).rootCause().hasMessageContaining("permission denied");
         assertThatThrownBy(() -> comoRolApp("DROP TABLE metrica")).rootCause().hasMessageContaining("must be owner");

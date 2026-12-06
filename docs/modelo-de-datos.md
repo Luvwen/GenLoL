@@ -58,7 +58,9 @@ erDiagram
   decida limpiarlas (borrado = consultar al usuario).
 - **Integridad en la base, no solo en el código.**
   - `CHECK` en rangos (Nota 0–10, stats ≥ 0) y Rol por FK al catálogo `rol`.
-  - El Puesto va de 1 a la cantidad de Participantes de la Partida (10, o 16 en Arena): trigger diferido.
+  - El Puesto va de 1 a la cantidad de Participantes de la Partida (10, o 16 en Arena): trigger diferido
+    al guardar la Evaluación. Que no se repita dentro de una Partida y versión lo garantiza el cálculo
+    de la evaluación (KAN-16), que escribe todos los Puestos de la Partida juntos.
   - Un Abandono puede tener `segundo_salida`; quien no abandonó, no.
   - Una Partida de una cola con cantidad fija (5v5 = 10, Arena = 16) debe tener exactamente esa
     cantidad de Participantes: triggers diferidos lo verifican al confirmar la transacción, cuando
@@ -67,7 +69,7 @@ erDiagram
   - Índice parcial único: a lo sumo una versión de la Fórmula vigente.
 - **Borrado.** Borrar una Partida arrastra sus Participantes, Evaluaciones y Desgloses (`ON DELETE
   CASCADE`): es la unidad de la retención. Un Perfil con Participaciones no se puede borrar: primero
-  se purgan sus Partidas (que también son de otros nueve jugadores). Índices por fecha para purgar:
+  se purgan sus Partidas (que también son de otros jugadores). Índices por fecha para purgar:
   `partida.inicio` y `perfil.ultima_actualizacion`.
 - **Roles.** Flyway migra con el rol dueño del esquema (`DB_MIGRATIONS_USERNAME`) y la app se
   conecta con uno solo de datos (`DB_USERNAME`), que no puede crear, alterar, borrar ni vaciar

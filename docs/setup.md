@@ -64,6 +64,8 @@ Plan gratis (Free). Por ahora solo hay entorno dev; prod se crea cuando la web e
      → `DB_USERNAME=genlol_app` / `DB_PASSWORD`.
    - La migración `V3__permisos_app.sql` le da a `genlol_app` SELECT/INSERT/UPDATE/DELETE sobre las tablas (sin DDL ni TRUNCATE), también para las que creen migraciones futuras. Si el rol no existe, la migración falla y la app no arranca.
    - Si `DB_MIGRATIONS_*` no se define, todo corre con `DB_USERNAME` (sirve en local, no en Render).
+   - V3 corre una sola vez: si los roles se separan o el rol de la app cambia **después** del primer
+     despliegue, hay que darle los permisos con una migración nueva (copia de V3).
 
 ## Render (una vez)
 

@@ -3,9 +3,12 @@
 -- SELECT/INSERT/UPDATE/DELETE, sin DDL ni TRUNCATE. ${app_role} lo reemplaza Flyway.
 DO $$
 DECLARE
-    v_app text := '${app_role}';
+    v_app text := btrim($r$ ${app_role} $r$);  -- dollar-quote: una comilla en el valor no rompe el SQL
 BEGIN
-    IF v_app = '' OR v_app = current_user THEN
+    IF v_app !~ '^[a-z_][a-z0-9_]{0,62}$' THEN
+        RAISE EXCEPTION 'Nombre de rol de la app invalido: %', v_app;
+    END IF;
+    IF v_app = current_user THEN
         RAISE NOTICE 'La app usa el mismo rol que las migraciones: sin permisos que otorgar';
         RETURN;
     END IF;
