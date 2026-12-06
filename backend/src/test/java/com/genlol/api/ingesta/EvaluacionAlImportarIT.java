@@ -152,14 +152,54 @@ class EvaluacionAlImportarIT {
         assertThat(evaluaciones("LA2_64000")).isEmpty();
     }
 
+    private List<Map<String, Object>> desglose(String partidaId) {
+        return jdbc.queryForList("""
+                SELECT d.metrica_codigo, d.valor, d.referencia, d.clasificacion, x.abandono, v.codigo
+                  FROM desglose d JOIN participante x ON x.id = d.participante_id
+                  JOIN partida p ON p.id = x.partida_id JOIN formula_version v ON v.id = d.formula_version_id
+                 WHERE p.riot_id = ?""", partidaId);
+    }
+
+    @Test
+    void cadaParticipanteConNotaTieneSuDesgloseDeSieteMetricas() {
+        importar("Desglosa", "puuid-desglosa", "LA2_66000", PartidasDePrueba.jsonVariado("LA2_66000", "puuid-desglosa", 420, -1));
+
+        var filas = desglose("LA2_66000");
+
+        assertThat(filas).hasSize(70).allSatisfy(f -> {
+            assertThat(f.get("clasificacion")).isNull();
+            assertThat(f.get("codigo")).isEqualTo("v1");
+        });
+        assertThat(filas).extracting(f -> f.get("metrica_codigo")).containsOnly("KDA", "PARTICIPACION_KILLS",
+                "PORCENTAJE_DANO", "ORO_POR_MINUTO", "CS_POR_MINUTO", "VISION", "OBJETIVOS");
+        // Visión del jugador 9 (10 + 27 = 37) contra la de los otros 9: (10 + 13 + ... + 34) / 9 = 22.
+        assertThat(jdbc.queryForObject("""
+                SELECT d.referencia FROM desglose d JOIN participante x ON x.id = d.participante_id
+                  JOIN partida p ON p.id = x.partida_id
+                 WHERE p.riot_id = 'LA2_66000' AND x.asesinatos = 9 AND d.metrica_codigo = 'VISION'""",
+                BigDecimal.class)).isEqualByComparingTo("22");
+    }
+
+    @Test
+    void elQueAbandonaYLasPartidasSinNotaNoTienenDesglose() {
+        importar("SinDesg", "puuid-sindesg", "LA2_67000", PartidasDePrueba.jsonVariado("LA2_67000", "puuid-sindesg", 420, 9));
+        importar("AramDesg", "puuid-aramdesg", "LA2_68000", PartidasDePrueba.jsonVariado("LA2_68000", "puuid-aramdesg", 450, -1));
+
+        assertThat(desglose("LA2_67000")).hasSize(63).allSatisfy(f -> assertThat(f.get("abandono")).isEqualTo(false));
+        assertThat(desglose("LA2_68000")).isEmpty();
+    }
+
     @Test
     void reevaluarConLaMismaVersionDaLoMismoYNoDuplica() {
         importar("Repite", "puuid-repite", "LA2_65000", PartidasDePrueba.jsonVariado("LA2_65000", "puuid-repite", 420, -1));
         var antes = evaluaciones("LA2_65000");
         long partidaId = jdbc.queryForObject("SELECT id FROM partida WHERE riot_id = 'LA2_65000'", Long.class);
 
+        var desgloseAntes = desglose("LA2_65000");
+
         assertThat(evaluacion.evaluar(partidaId)).isEqualTo(10);
 
         assertThat(evaluaciones("LA2_65000")).isEqualTo(antes);
+        assertThat(desglose("LA2_65000")).containsExactlyInAnyOrderElementsOf(desgloseAntes);
     }
 }
