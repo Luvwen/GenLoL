@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: genlol-api
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health
+      # Actuator no usa la config CORS de MVC: se le pasan los mismos orígenes.
+      cors:
+        allowed-origins: ${genlol.cors.allowed-origins}
+        allowed-methods: GET
+  endpoint:
+    health:
+      show-details: never
+
+genlol:
+  riot:
+    api-key: ${RIOT_API_KEY:}
+  cors:
+    allowed-origins: ${FRONTEND_ORIGINS:}
