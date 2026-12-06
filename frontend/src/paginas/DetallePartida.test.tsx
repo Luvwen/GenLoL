@@ -83,7 +83,7 @@ describe('detalle de Partida', () => {
     expect(within(tarjeta).queryByRole('term')).not.toBeInTheDocument()
   })
 
-  it('un Remake o una cola sin Nota explican por qué no hay Desglose', async () => {
+  it('una cola sin Nota explica por qué no hay Desglose', async () => {
     const sinNota = { nota: null, puesto: null, desglose: [] }
     responder(
       200,
@@ -97,6 +97,30 @@ describe('detalle de Partida', () => {
     expect(await screen.findAllByText(/no se evalúa/)).toHaveLength(2)
     expect(screen.queryByRole('term')).not.toBeInTheDocument()
     expect(screen.getAllByText('Sin Nota')).toHaveLength(10)
+  })
+
+  it('un Remake explica que nadie tiene Nota', async () => {
+    responder(
+      200,
+      detalle({
+        remake: true,
+        participantes: Array.from({ length: 10 }, (_, i) =>
+          participante(i + 1, { nota: null, puesto: null, desglose: [], estado: 'REMAKE' }),
+        ),
+      }),
+    )
+    renderizar(rutas, { ruta: URL_DETALLE })
+
+    expect(await screen.findAllByText(/terminada por Remake/)).toHaveLength(2)
+    expect(screen.queryByRole('term')).not.toBeInTheDocument()
+  })
+
+  it('si el jugador de la URL no está en la Partida, lo avisa', async () => {
+    responder(200, detalle())
+    renderizar(rutas, { ruta: '/partida/LA2_1?jugador=Otro-XYZ' })
+
+    expect(await screen.findByText(/no está en esta Partida/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /#/ })).not.toBeInTheDocument()
   })
 
   it('carga, error con reintento y no encontrada', async () => {

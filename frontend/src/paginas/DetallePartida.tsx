@@ -72,6 +72,7 @@ function PantallaPartida({ id }: { id: string }) {
       <AvisoPartida partida={partida} />
 
       {consultado && <TarjetaJugador participante={consultado} partida={partida} />}
+      {buscado && !consultado && <p className="aviso">{t('detalle.jugadorAusente')}</p>}
 
       <section aria-labelledby="titulo-participantes">
         <h2 id="titulo-participantes" className="detalle__subtitulo">
@@ -96,10 +97,11 @@ function PantallaPartida({ id }: { id: string }) {
             </tr>
           </thead>
           <tbody>
-            {partida.participantes.map((p) => {
+            {/* Orden del servidor, sin reordenar: el índice es una key estable (los nombres pueden repetirse). */}
+            {partida.participantes.map((p, i) => {
               const esConsultado = p === consultado
               return (
-                <tr key={`${p.equipo}-${p.nombre}-${p.etiqueta}`} className={esConsultado ? 'participantes__fila--actual' : undefined}>
+                <tr key={i} className={esConsultado ? 'participantes__fila--actual' : undefined}>
                   <td className="participantes__puesto">{p.puesto ?? '—'}</td>
                   <th scope="row" className="participantes__jugador">
                     <span className={`equipo equipo--${p.equipo === 100 ? 'azul' : 'rojo'}`} aria-hidden="true" />
