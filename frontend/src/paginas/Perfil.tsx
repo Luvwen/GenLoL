@@ -161,7 +161,7 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
         ) : (
           <ol className="historial">
             {lista.datos.items.map((partida) => (
-              <FilaPartida key={partida.id} partida={partida} />
+              <FilaPartida key={partida.id} partida={partida} jugador={{ nombre: perfil.nombre, etiqueta: perfil.etiqueta }} />
             ))}
           </ol>
         ))}

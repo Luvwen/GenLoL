@@ -4,6 +4,7 @@ import { ProveedorIdioma } from './i18n/idioma'
 import { Layout } from './Layout'
 import { Inicio } from './paginas/Inicio'
 import { NoEncontrada } from './paginas/NoEncontrada'
+import { DetallePartida } from './paginas/DetallePartida'
 import { Perfil } from './paginas/Perfil'
 
 export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
@@ -13,6 +14,7 @@ export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
       children: [
         { index: true, element: <Inicio /> },
         { path: 'perfil/:region/:riotId', element: <Perfil /> },
+        { path: 'partida/:id', element: <DetallePartida /> },
         { path: '*', element: <NoEncontrada /> },
       ],
     },
