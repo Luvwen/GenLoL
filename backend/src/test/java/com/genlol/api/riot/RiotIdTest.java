@@ -15,7 +15,8 @@ class RiotIdTest {
 
         assertThat(id.nombre()).isEqualTo("Hide on bush");
         assertThat(id.etiqueta()).isEqualTo("KR1");
-        assertThat(id).hasToString("Hide on bush#KR1");
+        assertThat(id.texto()).isEqualTo("Hide on bush#KR1");
+        assertThat(id.toString()).doesNotContain("Hide");
     }
 
     @Test

@@ -18,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
  * son los de la development key: 20 peticiones por segundo y 100 cada 2 minutos, por cluster.
  *
  * @param urlBase URL base; {@code {host}} se reemplaza por el cluster (americas, asia...)
+ * @param esperaMaxima tope de espera por Retry-After o por turno del límite de tasa; más que eso falla rápido
  */
 @Validated
 @ConfigurationProperties("genlol.riot.cliente")
@@ -28,7 +29,7 @@ public record RiotClienteProperties(
         @Min(0) @Max(5) int maxReintentos,
         @NotNull Duration backoffInicial,
         @NotNull Duration backoffMaximo,
-        @NotNull Duration esperaMaxima429,
+        @NotNull Duration esperaMaxima,
         @NotEmpty List<@Valid @NotNull Limite> limites,
         @Min(1) int fallasParaAbrirCircuito,
         @NotNull Duration circuitoAbierto) {

@@ -8,13 +8,13 @@ class PoliticaDeReintentos {
 
     private final Duration backoffInicial;
     private final Duration backoffMaximo;
-    private final Duration esperaMaxima429;
+    private final Duration esperaMaxima;
     private final DoubleSupplier azar;
 
-    PoliticaDeReintentos(Duration backoffInicial, Duration backoffMaximo, Duration esperaMaxima429, DoubleSupplier azar) {
+    PoliticaDeReintentos(Duration backoffInicial, Duration backoffMaximo, Duration esperaMaxima, DoubleSupplier azar) {
         this.backoffInicial = backoffInicial;
         this.backoffMaximo = backoffMaximo;
-        this.esperaMaxima429 = esperaMaxima429;
+        this.esperaMaxima = esperaMaxima;
         this.azar = azar;
     }
 
@@ -36,7 +36,7 @@ class PoliticaDeReintentos {
                 long segundos = Long.parseLong(retryAfter.strip());
                 if (segundos >= 0) {
                     Duration espera = Duration.ofSeconds(segundos);
-                    return espera.compareTo(esperaMaxima429) > 0 ? esperaMaxima429 : espera;
+                    return espera.compareTo(esperaMaxima) > 0 ? esperaMaxima : espera;
                 }
             } catch (NumberFormatException ignorado) {
                 // Retry-After con fecha HTTP o inválido: se usa el backoff.

@@ -53,7 +53,7 @@ genlol:
       max-reintentos: 3
       backoff-inicial: 500ms
       backoff-maximo: 8s
-      espera-maxima-429: 130s
+      espera-maxima: 130s
       # Límites de la development key, por cluster. Con la production key se suben.
       limites:
         - solicitudes: 20

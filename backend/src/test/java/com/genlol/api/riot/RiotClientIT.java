@@ -35,10 +35,14 @@ class RiotClientIT {
     private final RelojFalso reloj = new RelojFalso();
 
     private RiotClient cliente() {
+        return cliente(1.0);
+    }
+
+    private RiotClient cliente(double azar) {
         var props = new RiotClienteProperties(riot.baseUrl(), Duration.ofSeconds(2), Duration.ofSeconds(2), 3,
                 Duration.ofMillis(500), Duration.ofSeconds(8), Duration.ofSeconds(130),
                 List.of(new RiotClienteProperties.Limite(20, Duration.ofSeconds(1))), 5, Duration.ofSeconds(30));
-        return new RiotClient(CLAVE, props, reloj, reloj);
+        return new RiotClient(CLAVE, props, reloj, reloj, () -> azar);
     }
 
     @Test
@@ -127,8 +131,7 @@ class RiotClientIT {
                 .isInstanceOf(RiotException.NoDisponible.class);
 
         riot.verify(4, getRequestedFor(urlEqualTo("/lol/match/v5/matches/LA2_9")));
-        assertThat(reloj.esperas).hasSize(3);
-        assertThat(reloj.esperas.get(1)).isGreaterThan(reloj.esperas.get(0).minusMillis(1));
+        assertThat(reloj.esperas).containsExactly(Duration.ofMillis(500), Duration.ofMillis(1000), Duration.ofMillis(2000));
         assertThat(salida.getAll()).contains("reintento 3 de 3").doesNotContain(CLAVE);
     }
 
@@ -136,13 +139,57 @@ class RiotClientIT {
     void un401O403EsClaveInvalidaSinReintentar(CapturedOutput salida) {
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_1")).willReturn(aResponse().withStatus(401)));
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_2")).willReturn(aResponse().withStatus(403)));
-        RiotClient cliente = cliente();
 
-        assertThatThrownBy(() -> cliente.partida("LA2_1", Plataforma.LA2)).isInstanceOf(RiotException.ClaveInvalida.class);
-        assertThatThrownBy(() -> cliente.partida("LA2_2", Plataforma.LA2))
+        // Un cliente por caso: la clave rechazada abre el circuito (ver unaClaveRechazadaAbreElCircuito).
+        assertThatThrownBy(() -> cliente().partida("LA2_1", Plataforma.LA2)).isInstanceOf(RiotException.ClaveInvalida.class);
+        assertThatThrownBy(() -> cliente().partida("LA2_2", Plataforma.LA2))
                 .isInstanceOf(RiotException.ClaveInvalida.class).hasMessageNotContaining(CLAVE);
         riot.verify(1, getRequestedFor(urlEqualTo("/lol/match/v5/matches/LA2_1")));
         assertThat(salida.getAll()).doesNotContain(CLAVE);
+    }
+
+    @Test
+    void un429PersistenteAgotaLosReintentos() {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_7"))
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "2")));
+
+        assertThatThrownBy(() -> cliente().partida("LA2_7", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+
+        riot.verify(4, getRequestedFor(urlEqualTo("/lol/match/v5/matches/LA2_7")));
+        assertThat(reloj.esperas).containsExactly(Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofSeconds(2));
+    }
+
+    @Test
+    void unCuerpoIlegibleEsUnErrorGenericoSinElContenido() {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_8")).willReturn(okJson("{secreto-roto")));
+
+        assertThatThrownBy(() -> cliente().partida("LA2_8", Plataforma.LA2))
+                .isInstanceOf(RiotException.NoDisponible.class).hasMessageNotContaining("secreto");
+    }
+
+    @Test
+    void elCircuitoSeAbreTrasCincoFallasYCortaSinLlamar() {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_3")).willReturn(aResponse().withStatus(500)));
+        RiotClient cliente = cliente();
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> cliente.partida("LA2_3", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        }
+        riot.resetRequests();
+
+        assertThatThrownBy(() -> cliente.partida("LA2_3", Plataforma.LA2))
+                .isInstanceOf(RiotException.NoDisponible.class).hasMessageContaining("demasiadas fallas");
+        assertThat(riot.getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    void unaClaveRechazadaAbreElCircuito() {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_4")).willReturn(aResponse().withStatus(403)));
+        RiotClient cliente = cliente();
+        assertThatThrownBy(() -> cliente.partida("LA2_4", Plataforma.LA2)).isInstanceOf(RiotException.ClaveInvalida.class);
+        riot.resetRequests();
+
+        assertThatThrownBy(() -> cliente.partida("LA2_4", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        assertThat(riot.getAllServeEvents()).isEmpty();
     }
 
     @Test

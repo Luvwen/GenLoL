@@ -42,8 +42,14 @@ public record RiotId(String nombre, String etiqueta) {
         return Normalizer.normalize(valor, Normalizer.Form.NFC).strip().replaceAll("\\s+", " ");
     }
 
+    /** {@code Nombre#TAG}, para mostrar. */
+    public String texto() {
+        return nombre + "#" + etiqueta;
+    }
+
+    /** Enmascarado: el Riot ID es dato personal y no debe terminar en logs por accidente. */
     @Override
     public String toString() {
-        return nombre + "#" + etiqueta;
+        return "RiotId[***]";
     }
 }

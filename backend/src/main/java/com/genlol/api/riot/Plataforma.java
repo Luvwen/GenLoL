@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Región de juego (plataforma de Riot). Lista cerrada: es la única fuente de hosts a los que el
+ * La región del glosario, con el nombre que le da Riot (plataforma). Lista cerrada: es la única fuente de hosts a los que el
  * cliente se conecta. Los códigos coinciden con la tabla {@code region}.
  */
 public enum Plataforma {

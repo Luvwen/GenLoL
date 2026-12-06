@@ -2,9 +2,11 @@ package com.genlol.api.riot;
 
 import java.net.http.HttpClient;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
@@ -14,6 +16,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 
@@ -41,13 +44,20 @@ public class RiotClient {
     private final PoliticaDeReintentos reintentos;
     private final Circuito circuito;
     private final Dormidor dormidor;
+    private final Clock reloj;
 
     public RiotClient(String apiKey, RiotClienteProperties props, Clock reloj, Dormidor dormidor) {
+        this(apiKey, props, reloj, dormidor, () -> ThreadLocalRandom.current().nextDouble());
+    }
+
+    /** Con el azar del jitter inyectable (tests). */
+    RiotClient(String apiKey, RiotClienteProperties props, Clock reloj, Dormidor dormidor, DoubleSupplier azar) {
         this.props = props;
+        this.reloj = reloj;
         this.dormidor = dormidor;
-        this.limitador = new LimitadorDeTasa(props.limites(), reloj, dormidor);
+        this.limitador = new LimitadorDeTasa(props.limites(), props.esperaMaxima(), reloj, dormidor);
         this.reintentos = new PoliticaDeReintentos(props.backoffInicial(), props.backoffMaximo(),
-                props.esperaMaxima429(), () -> ThreadLocalRandom.current().nextDouble());
+                props.esperaMaxima(), azar);
         this.circuito = new Circuito(props.fallasParaAbrirCircuito(), props.circuitoAbierto(), reloj);
 
         var fabrica = new JdkClientHttpRequestFactory(
@@ -102,14 +112,19 @@ public class RiotClient {
             limitador.adquirir(cluster.host());
             Respuesta<T> respuesta;
             try {
+                // exchange(fn) cierra la respuesta al terminar, también en los errores.
                 respuesta = http.get().uri(url, variables).exchange((pedido, r) -> {
                     HttpStatusCode estado = r.getStatusCode();
                     T cuerpo = estado.is2xxSuccessful() ? r.bodyTo(tipo) : null;
                     return new Respuesta<>(estado.value(), r.getHeaders().getFirst("Retry-After"), cuerpo);
-                }, false);
+                });
             } catch (ResourceAccessException e) {
                 // Timeout o conexión fallida: se trata como 5xx (reintentable).
                 respuesta = new Respuesta<>(-1, null, null);
+            } catch (RestClientException e) {
+                // Cuerpo que no se pudo leer: error genérico, sin reflejar lo que mandó Riot.
+                circuito.falla();
+                throw new RiotException.NoDisponible("respuesta inválida de Riot", null);
             }
 
             int estado = respuesta.estado();
@@ -122,6 +137,7 @@ public class RiotClient {
                 throw new RiotException.NoEncontrado();
             }
             if (estado == 401 || estado == 403) {
+                circuito.abrir();
                 throw new RiotException.ClaveInvalida(estado);
             }
             boolean reintentable = estado == 429 || estado >= 500 || estado == -1;
@@ -132,10 +148,17 @@ public class RiotClient {
                 circuito.falla();
                 throw new RiotException.NoDisponible(estado == -1 ? "error de red" : "HTTP " + estado, null);
             }
-            var espera = estado == 429 ? reintentos.espera429(respuesta.retryAfter(), intento) : reintentos.backoff(intento);
+            Duration espera;
+            if (estado == 429) {
+                // El 429 frena a todo el cluster, no solo a este hilo.
+                espera = reintentos.espera429(respuesta.retryAfter(), intento);
+                limitador.bloquear(cluster.host(), reloj.instant().plus(espera));
+            } else {
+                espera = reintentos.backoff(intento);
+                dormidor.dormir(espera);
+            }
             log.warn("Riot respondió {} en {} {}; reintento {} de {} en {} ms", estado == -1 ? "error de red" : estado,
                     cluster.host(), plantilla, intento + 1, props.maxReintentos(), espera.toMillis());
-            dormidor.dormir(espera);
         }
     }
 
