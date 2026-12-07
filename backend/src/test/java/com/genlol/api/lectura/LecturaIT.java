@@ -12,7 +12,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -574,7 +576,7 @@ class LecturaIT {
     @Autowired
     javax.sql.DataSource dataSource;
 
-    private static java.util.List<String> ids(JsonNode pagina) {
+    private static List<String> ids(JsonNode pagina) {
         return StreamSupport.stream(pagina.get("items").spliterator(), false).map(i -> i.get("id").asString()).toList();
     }
 
@@ -650,7 +652,7 @@ class LecturaIT {
         ok("/perfiles/la2/Estable-LAS");
         String base = "/perfiles/la2/Estable-LAS/partidas?tamano=2&pagina=";
 
-        java.util.List<String> todas = new java.util.ArrayList<>();
+        List<String> todas = new ArrayList<>();
         for (int pagina = 0; pagina < 3; pagina++) {
             todas.addAll(ids(ok(base + pagina)));
         }
@@ -746,5 +748,109 @@ class LecturaIT {
                 .flatMap(f -> StreamSupport.stream(f.get("participantes").spliterator(), false))
                 .anyMatch(p -> p.get("duo").asBoolean())).isTrue();
         assertThat(ms).as("historial con duos en ms").isLessThan(1000);
+    }
+
+    // --- KAN-47: detalle con equipos, objetivos e ítems -------------------------------------
+
+    @Test
+    void elDetalleTraeLosDosEquiposConObjetivosYElEquipamientoDeCadaParticipante() throws Exception {
+        enRiot("Equipos", "puuid-equipos", partida("LA2_96000", 420, -1, false));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_96000"))
+                .willReturn(okJson(PartidasDePruebaPublicas.jsonCompleto("LA2_96000", "puuid-equipos"))));
+        ok("/perfiles/la2/Equipos-LAS");
+
+        JsonNode detalle = ok("/partidas/LA2_96000");
+
+        JsonNode equipos = detalle.get("equipos");
+        assertThat(equipos.size()).isEqualTo(2);
+        // jsonCompleto: cada jugador hace 1 kill; gana el 100 con 8 torres, 3 dragones y 1 barón.
+        assertThat(equipos.get(0).toString()).isEqualTo(
+                "{\"equipo\":100,\"gano\":true,\"asesinatos\":5,\"torres\":8,\"inhibidores\":1,\"dragones\":3,"
+                        + "\"heraldos\":1,\"barones\":1}");
+        assertThat(equipos.get(1).get("gano").asBoolean()).isFalse();
+        assertThat(equipos.get(1).get("torres").asInt()).isEqualTo(3);
+        JsonNode participantes = detalle.get("participantes");
+        assertThat(participantes.size()).isEqualTo(10);
+        for (JsonNode p : participantes) {
+            assertThat(p.get("items").toString()).isEqualTo("[3006,3031,null,6672,null,null,3340]");
+            assertThat(p.get("hechizo1").asInt()).isEqualTo(4);
+            assertThat(p.get("hechizo2").asInt()).isEqualTo(14);
+            assertThat(p.get("runaPrincipal").asInt()).isEqualTo(8005);
+            assertThat(p.get("estiloSecundario").asInt()).isEqualTo(8100);
+            assertThat(p.get("nivelCampeon").asInt()).isEqualTo(16);
+            assertThat(p.get("duo").asBoolean()).isFalse();
+            assertThat(p.has("rasgos")).isTrue();
+        }
+        assertThat(detalle.toString()).doesNotContain("puuid");
+    }
+
+    @Test
+    void unaPartidaViejaDevuelveDatosParcialesYUnaInexistenteOMalFormadaNoDa500() throws Exception {
+        enRiot("Antigua", "puuid-antigua", partida("LA2_96100", 420, -1, false));    // JSON sin datos de KAN-45
+        ok("/perfiles/la2/Antigua-LAS");
+
+        JsonNode detalle = ok("/partidas/LA2_96100");
+
+        assertThat(detalle.get("equipos").size()).isEqualTo(2);
+        for (JsonNode e : detalle.get("equipos")) {
+            assertThat(e.get("asesinatos").isInt()).isTrue();
+            assertThat(e.get("torres").isNull() && e.get("barones").isNull() && e.get("dragones").isNull()).isTrue();
+        }
+        for (JsonNode p : detalle.get("participantes")) {
+            assertThat(StreamSupport.stream(p.get("items").spliterator(), false)).hasSize(7).allMatch(JsonNode::isNull);
+            assertThat(p.get("runaPrincipal").isNull() && p.get("nivelCampeon").isNull()).isTrue();
+            assertThat(p.get("puesto").isInt()).isTrue();                       // regresión: Nota y Puesto siguen
+            assertThat(p.get("desglose").size()).isEqualTo(7);
+        }
+        assertThat(problema("/partidas/LA2_96199", 404).get("codigo").asString()).isEqualTo("PARTIDA_NO_ENCONTRADA");
+        for (String malo : new String[] {"..%2F..%2Fetc", "LA2_1%00", "LA2_" + "9".repeat(40), "la2_1", "LA2_"}) {
+            int estado = pedir("/partidas/" + malo).statusCode();
+            assertThat(estado).as(malo).isIn(400, 404);
+        }
+    }
+
+    @Test
+    void conLosCamposNuevosLaNotaElPuestoYElDesgloseDelBuscadoNoCambian() throws Exception {
+        enRiot("Regresion", "puuid-regresion", partida("LA2_96300", 420, -1, false));
+        ok("/perfiles/la2/Regresion-LAS");
+        JsonNode antes = ok("/partidas/LA2_96300");
+        // Lo mismo, pero leyendo la Partida con el equipamiento cargado en la base (como si fuera nueva).
+        jdbc.update("""
+                UPDATE participante x SET hechizo1 = 4, hechizo2 = 14, runa_principal = 8005, nivel_campeon = 16
+                  FROM partida p WHERE p.id = x.partida_id AND p.riot_id = 'LA2_96300'""");
+
+        JsonNode despues = ok("/partidas/LA2_96300");
+
+        for (int i = 0; i < 10; i++) {
+            JsonNode a = antes.get("participantes").get(i);
+            JsonNode d = despues.get("participantes").get(i);
+            assertThat(d.get("nombre")).isEqualTo(a.get("nombre"));
+            assertThat(d.get("nota")).isEqualTo(a.get("nota"));
+            assertThat(d.get("puesto")).isEqualTo(a.get("puesto"));
+            assertThat(d.get("estado")).isEqualTo(a.get("estado"));
+            assertThat(d.get("desglose")).isEqualTo(a.get("desglose"));
+            assertThat(d.get("nivelCampeon").asInt()).isEqualTo(16);
+        }
+        assertThat(despues.get("versionFormula")).isEqualTo(antes.get("versionFormula"));
+    }
+
+    @Test
+    void elDetalleMarcaLosDuosConLaMismaReglaQueElHistorial() throws Exception {
+        enRiot("DuoDetalle", "puuid-duo-detalle", partida("LA2_96200", 420, -1, false), partida("LA2_96201", 420, -1, false));
+        for (String id : new String[] {"LA2_96200", "LA2_96201"}) {
+            String prefijo = id.toLowerCase().replace('_', '-');
+            riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + id)).willReturn(okJson(
+                    PartidasDePruebaPublicas.jsonVariado(id, "puuid-duo-detalle", 420, -1)
+                            .replace("\"gameStartTimestamp\":1767225600000",
+                                    "\"gameStartTimestamp\":" + (id.endsWith("0") ? "1767225600000" : "1767000000000"))
+                            .replace("\"puuid\":\"" + prefijo + "-j2\"", "\"puuid\":\"puuid-companero\""))));
+        }
+        ok("/perfiles/la2/DuoDetalle-LAS");
+
+        JsonNode participantes = ok("/partidas/LA2_96200").get("participantes");
+
+        List<String> duos = StreamSupport.stream(participantes.spliterator(), false)
+                .filter(p -> p.get("duo").asBoolean()).map(p -> p.get("nombre").asString()).sorted().toList();
+        assertThat(duos).containsExactly("DuoDetalle", "J2");
     }
 }

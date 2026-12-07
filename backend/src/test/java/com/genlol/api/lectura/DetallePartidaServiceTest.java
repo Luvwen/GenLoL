@@ -12,6 +12,10 @@ import com.genlol.api.estilo.RasgoClasificado;
 import com.genlol.api.estilo.RasgosDeEstilo;
 import com.genlol.api.estilo.RasgosService;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,12 +31,13 @@ class DetallePartidaServiceTest {
 
     private static Respuestas.Participante participante(String nombre) {
         return new Respuestas.Participante(nombre, "LAS", 100, "TOP", 1, true, false, 1, 2, 3, 100, 9000, 10000, 20,
-                2000, new BigDecimal("7.5"), 1, EstadoNota.EVALUADA, List.of(), null);
+                2000, new BigDecimal("7.5"), 1, EstadoNota.EVALUADA, List.of(), null, Collections.nCopies(7, null),
+                null, null, null, null, null, false);
     }
 
     private void leida() {
         var partida = new Respuestas.Partida("LA2_1", new Respuestas.Cola(420, "Solo/Dúo", true), null, 1800, "16.1.1",
-                false, false, "v1", List.of(participante("Uno"), participante("Dos")));
+                false, false, "v1", List.of(), List.of(participante("Uno"), participante("Dos")));
         when(repositorio.partida("LA2_1")).thenReturn(Optional.of(new LecturaRepositorio.PartidaLeida(7, partida, List.of(70L, 71L))));
     }
 
@@ -62,6 +67,35 @@ class DetallePartidaServiceTest {
             assertThat(p.nota()).isEqualByComparingTo("7.5");
             assertThat(p.rasgos().estado()).isEqualTo("SIN_DATOS");
         });
+    }
+
+    @Test
+    void losDiezParticipantesRecibenSusRasgosYConservanSuEquipamiento() {
+        List<Respuestas.Participante> diez = new ArrayList<>();
+        List<Long> ids = new ArrayList<>();
+        Map<Long, RasgosDeEstilo> porId = new HashMap<>();
+        for (int i = 0; i < 10; i++) {
+            Respuestas.Participante p = participante("J" + i);
+            diez.add(new Respuestas.Participante(p.nombre(), p.etiqueta(), i < 5 ? 100 : 200, p.rol(), p.campeonId(),
+                    i < 5, false, 1, 2, 3, 100, 9000, 10000, 20, 2000, p.nota(), i + 1, p.estado(), List.of(), null,
+                    Arrays.asList(3006, null, null, null, null, null, 3340), 4, 14, 8005, 8100, 16, i == 0));
+            ids.add(100L + i);
+            porId.put(100L + i, new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO,
+                    List.of(new RasgoClasificado(Rasgo.CS_10, 80, 50, 60, 30)), List.of()));
+        }
+        var partida = new Respuestas.Partida("LA2_2", new Respuestas.Cola(420, "Solo/Dúo", true), null, 1800, "16.1.1",
+                false, false, "v1", List.of(), diez);
+        when(repositorio.partida("LA2_2")).thenReturn(Optional.of(new LecturaRepositorio.PartidaLeida(8, partida, ids)));
+        when(rasgos.dePartida(8)).thenReturn(porId);
+
+        List<Respuestas.Participante> p = servicio.partida("LA2_2").orElseThrow().participantes();
+
+        assertThat(p).hasSize(10).allSatisfy(x -> {
+            assertThat(x.rasgos().estado()).isEqualTo("CLASIFICADO");
+            assertThat(x.items()).containsExactly(3006, null, null, null, null, null, 3340);
+            assertThat(x.runaPrincipal()).isEqualTo(8005);
+        });
+        assertThat(p.get(0).duo()).isTrue();
     }
 
     @Test
