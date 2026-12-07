@@ -53,7 +53,6 @@ describe('encabezado del Perfil', () => {
   it('una respuesta vieja, sin los campos nuevos, se ve igual de completa', () => {
     encabezado()
     expect(insignias()).toEqual(['Solo/Duo Sin rango', 'Flex Sin rango'])
-    expect(screen.getByText('Todavía no hay partidas evaluables recientes.')).toBeInTheDocument()
     expect(screen.getByTestId('icono-reemplazo')).toHaveTextContent('J')
   })
 
@@ -96,34 +95,21 @@ describe('encabezado del Perfil', () => {
     }
   })
 
-  it('la forma reciente usa el N real y formatea WR, Nota y Puesto', () => {
-    encabezado({ forma: { partidas: 7, victorias: 4, winrate: 57.1, notaPromedio: 6.84, puestoPromedio: 4.29 } })
-
-    expect(screen.getByRole('heading', { name: 'Últimas 7 partidas evaluables' })).toBeInTheDocument()
-    const datos = document.querySelector('.forma__datos')!
-    expect(datos).toHaveTextContent('% de victorias57 %')
-    expect(datos).toHaveTextContent('Nota promedio6,8')
-    expect(datos).toHaveTextContent('Puesto promedio4,3')
-  })
-
-  it('con 0 partidas evaluables muestra un texto y no ceros', () => {
-    encabezado({ forma: { partidas: 0, victorias: 0, winrate: null, notaPromedio: null, puestoPromedio: null } })
-    expect(screen.getByText('Todavía no hay partidas evaluables recientes.')).toBeInTheDocument()
+  it('ya no muestra la forma reciente: el resumen está arriba del historial (KAN-48)', () => {
+    encabezado()
     expect(document.querySelector('.forma')).toBeNull()
+    expect(screen.queryByText(/partidas evaluables/i)).not.toBeInTheDocument()
   })
 
   it('cambia todos los textos a inglés', async () => {
     encabezado({
       ultimaActualizacion: '2026-12-07T09:00:00Z',
       nivel: 312,
-      forma: { partidas: 1, victorias: 1, winrate: 100, notaPromedio: 8, puestoPromedio: 1 },
     })
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
 
     expect(insignias()).toEqual(['Solo/Duo Unranked', 'Flex Unranked'])
     expect(screen.getByText('Updated 1 hour ago')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Last rated game' })).toBeInTheDocument()
-    expect(screen.getByText('Win rate')).toBeInTheDocument()
     expect(screen.getByText('Level')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Ranks' })).toBeInTheDocument()
   })

@@ -27,7 +27,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - Los rasgos se calculan para los 10 Participantes, solo con datos de la Partida y la media de su personaje y Rol: sin PUUID, sin historial cruzado y sin rango.
   - Un id con formato inválido da 400. Un id válido que no existe da 404 `PARTIDA_NO_ENCONTRADA`.
 - **Filtros del historial** (KAN-46): `cola` (400, 420, 440, 450 o 490), `campeon` (entero positivo) y `rol` (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM` o `UTILITY`). Sin filtros, todas. Un valor inválido da 400. Sin resultados, `items` vacío y `hayMas` false.
-- **Paginación del historial**: por número de página (offset acotado), `hayMas` indica si hay otra. "Ver más" pide `pagina + 1`. Son 4 consultas fijas por página, sin N+1.
+- **Paginación del historial**: por número de página (offset acotado), `hayMas` indica si hay otra. El scroll infinito de la web (KAN-48) pide `pagina + 1` al llegar al final y descarta repetidas por `id`. Son 4 consultas fijas por página, sin N+1.
 - **`estado`** de cada Participante:
   - `EVALUADA`: tiene Nota y Puesto.
   - `ABANDONO`: sin Nota y último.

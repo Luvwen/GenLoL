@@ -67,6 +67,17 @@ async function simularDataDragon(page: Page, disponible = true) {
     if (url.endsWith('/api/versions.json')) return r.fulfill({ json: ['26.23.1'] })
     if (url.endsWith('/champion.json'))
       return r.fulfill({ json: { data: { Ahri: { key: '101', id: 'Ahri', name: 'Ahri' }, Annie: { key: '102', id: 'Annie', name: 'Annie' } } } })
+    if (url.endsWith('/item.json'))
+      return r.fulfill({
+        json: {
+          data: {
+            '3089': { name: 'Sombrero', image: { full: '3089.png' } },
+            '1': { name: 'Escapada', image: { full: '../../../evil.png' } },
+            '2': { name: 'Externo', image: { full: 'https://evil.example/x.png' } },
+          },
+        },
+      })
+    if (url.endsWith('/summoner.json') || url.endsWith('/runesReforged.json')) return r.fulfill({ status: 404 })
     return r.fulfill({ body: PNG, contentType: 'image/png' })
   })
   return pedidos
@@ -101,6 +112,8 @@ async function simularApi(page: Page, detalle = partida()) {
               puesto: 1,
               estado: 'EVALUADA',
               marcada: false,
+              // 3089 existe; 1 y 2 vienen en item.json con rutas maliciosas y se descartan (KAN-48).
+              items: [3089, 1, 2, null, null, null, null],
             },
           ],
           pagina: 0,
@@ -164,10 +177,23 @@ for (const ancho of [360, 1440]) {
 test('el historial y el detalle muestran nombre e imagen del campeón desde Data Dragon, sin Referer', async ({ page }) => {
   await simularApi(page)
   const pedidos = await simularDataDragon(page)
+  const hosts = new Set<string>()
+  page.on('request', (req) => hosts.add(new URL(req.url()).host))
+  const violacionesCsp: string[] = []
+  page.on('console', (m) => {
+    if (/Content Security Policy/i.test(m.text())) violacionesCsp.push(m.text())
+  })
   await page.goto('/perfil/la2/Jugador%20Uno-LAS')
 
   const fila = page.getByRole('link').filter({ hasText: 'Puesto 1' })
-  await expect(fila.getByText('Ahri')).toBeVisible()
+  await expect(fila.getByRole('img', { name: 'Ahri' })).toBeVisible()
+  // Ítems: el bueno con su imagen; los de rutas maliciosas quedan como marcador y nunca se piden.
+  await expect(fila.getByRole('img', { name: 'Sombrero' })).toHaveAttribute('src', /\/cdn\/26\.23\.1\/img\/item\/3089\.png$/)
+  await expect(fila.getByRole('img', { name: 'Objeto 1' })).toBeVisible()
+  await expect(fila.getByRole('img', { name: 'Objeto 2' })).toBeVisible()
+  expect(pedidos.some((p) => /evil/.test(p.url))).toBe(false)
+  expect([...hosts].filter((h) => h !== 'ddragon.leagueoflegends.com' && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(h))).toEqual([])
+  expect(violacionesCsp).toEqual([])
   await fila.click()
 
   const filaAhri = page.getByRole('row').filter({ hasText: 'Jugador Uno' })

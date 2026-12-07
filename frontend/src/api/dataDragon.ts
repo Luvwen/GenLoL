@@ -148,3 +148,167 @@ function guardarCache(idioma: Idioma, valor: Guardado) {
     // Sin almacenamiento: queda la caché en memoria de esta visita.
   }
 }
+
+/*
+ * Ítems, hechizos de invocador y runas (KAN-48). Misma política que los campeones: solo este host,
+ * versión validada, caché de 24 h por idioma y cada archivo de imagen validado antes de armar la URL.
+ * Nunca se usa una URL completa que venga en el JSON.
+ */
+
+export type Recurso = { nombre: string; imagen: string }
+export type Recursos = {
+  items: ReadonlyMap<number, Recurso>
+  hechizos: ReadonlyMap<number, Recurso>
+  /** Runas y estilos (árboles) por id de perk. */
+  runas: ReadonlyMap<number, Recurso>
+}
+
+/** Nombre de archivo o ruta relativa de imagen: sin esquema, sin "..", sin barra inicial. */
+const ARCHIVO = /^[A-Za-z0-9_][A-Za-z0-9_/.-]*\.png$/
+const MAX_RECURSO = 80
+const CLAVE_RECURSOS = 'genlol.ddragon.recursos.'
+
+export const archivoValido = (archivo: unknown): archivo is string =>
+  typeof archivo === 'string' && archivo.length <= 200 && ARCHIVO.test(archivo) && !archivo.includes('..') && !archivo.includes('//')
+
+type Entrada = [number, string, string]
+type GuardadoRecursos = { version: string; guardado: number; items: Entrada[]; hechizos: Entrada[]; runas: Entrada[] }
+
+const recursosEnMemoria = new Map<Idioma, Recursos>()
+const recursosEnVuelo = new Map<Idioma, Promise<Recursos>>()
+
+/** Solo para tests. */
+export function reiniciarRecursos() {
+  recursosEnMemoria.clear()
+  recursosEnVuelo.clear()
+}
+
+/** Ítems, hechizos y runas del idioma; una sola petición en vuelo por idioma, caché de 24 h. */
+export function cargarRecursos(idioma: Idioma, ahora: () => number = Date.now): Promise<Recursos> {
+  const listo = recursosEnMemoria.get(idioma)
+  if (listo) return Promise.resolve(listo)
+  const pendiente = recursosEnVuelo.get(idioma)
+  if (pendiente) return pendiente
+
+  const promesa = (async () => {
+    const version = await cargarVersion(idioma)
+    const recursos = leerRecursos(idioma, version, ahora()) ?? (await descargarRecursos(idioma, version, ahora()))
+    recursosEnMemoria.set(idioma, recursos)
+    return recursos
+  })().finally(() => recursosEnVuelo.delete(idioma))
+  recursosEnVuelo.set(idioma, promesa)
+  return promesa
+}
+
+async function descargarRecursos(idioma: Idioma, version: string, ahora: number): Promise<Recursos> {
+  const base = `${DATA_DRAGON}/cdn/${version}/data/${LOCALES[idioma]}`
+  // Cada archivo falla por separado: sin runas se siguen viendo los ítems.
+  const [items, hechizos, runas] = await Promise.all([
+    pedirJson(`${base}/item.json`).then(extraerItems, () => []),
+    pedirJson(`${base}/summoner.json`).then(extraerHechizos, () => []),
+    pedirJson(`${base}/runesReforged.json`).then(extraerRunas, () => []),
+  ])
+  if (items.length + hechizos.length + runas.length === 0) throw new Error('recursos de Data Dragon vacíos')
+  guardarRecursos(idioma, { version, guardado: ahora, items, hechizos, runas })
+  return armarRecursos(version, { items, hechizos, runas })
+}
+
+function entrada(clave: unknown, nombre: unknown, archivo: unknown): Entrada | null {
+  const texto = typeof clave === 'number' ? String(clave) : clave
+  if (typeof texto !== 'string' || !CLAVE.test(texto)) return null
+  if (typeof nombre !== 'string' || nombre.trim() === '' || nombre.length > MAX_RECURSO) return null
+  if (!archivoValido(archivo)) return null
+  return [Number(texto), nombre, archivo]
+}
+
+const registros = (datos: unknown): [string, Record<string, unknown>][] => {
+  const data = (datos as { data?: unknown } | null)?.data
+  if (!data || typeof data !== 'object') return []
+  return Object.entries(data as Record<string, unknown>).flatMap(([k, v]) =>
+    v && typeof v === 'object' ? [[k, v as Record<string, unknown>] as [string, Record<string, unknown>]] : [],
+  )
+}
+
+const archivoDe = (v: Record<string, unknown>) => (v.image as { full?: unknown } | undefined)?.full
+
+/** item.json: la clave del objeto es el id del ítem. */
+function extraerItems(datos: unknown): Entrada[] {
+  return registros(datos).flatMap(([clave, v]) => {
+    const e = entrada(clave, v.name, archivoDe(v))
+    return e ? [e] : []
+  })
+}
+
+/** summoner.json: el id numérico está en "key". */
+function extraerHechizos(datos: unknown): Entrada[] {
+  return registros(datos).flatMap(([, v]) => {
+    const e = entrada(v.key, v.name, archivoDe(v))
+    return e ? [e] : []
+  })
+}
+
+/** runesReforged.json: árboles con slots de runas; cada uno con id, name e icon (ruta relativa). */
+function extraerRunas(datos: unknown): Entrada[] {
+  if (!Array.isArray(datos)) return []
+  const salida: Entrada[] = []
+  for (const arbol of datos.slice(0, 10) as unknown[]) {
+    const a = (arbol ?? {}) as { id?: unknown; name?: unknown; icon?: unknown; slots?: unknown }
+    const e = entrada(a.id, a.name, a.icon)
+    if (e) salida.push(e)
+    if (!Array.isArray(a.slots)) continue
+    for (const slot of a.slots.slice(0, 6) as unknown[]) {
+      const runas = (slot as { runes?: unknown } | null)?.runes
+      if (!Array.isArray(runas)) continue
+      for (const r of runas.slice(0, 6) as unknown[]) {
+        const runa = (r ?? {}) as { id?: unknown; name?: unknown; icon?: unknown }
+        const er = entrada(runa.id, runa.name, runa.icon)
+        if (er) salida.push(er)
+      }
+    }
+  }
+  return salida
+}
+
+function armarRecursos(version: string, { items, hechizos, runas }: Omit<GuardadoRecursos, 'version' | 'guardado'>): Recursos {
+  const mapa = (lista: Entrada[], url: (archivo: string) => string) =>
+    new Map(lista.map(([id, nombre, archivo]) => [id, { nombre, imagen: url(archivo) }]))
+  return {
+    items: mapa(items, (a) => `${DATA_DRAGON}/cdn/${version}/img/item/${a}`),
+    hechizos: mapa(hechizos, (a) => `${DATA_DRAGON}/cdn/${version}/img/spell/${a}`),
+    // Las runas no llevan versión en la ruta de la imagen.
+    runas: mapa(runas, (a) => `${DATA_DRAGON}/cdn/img/${a}`),
+  }
+}
+
+function leerRecursos(idioma: Idioma, version: string, ahora: number): Recursos | null {
+  try {
+    const crudo = localStorage.getItem(CLAVE_RECURSOS + idioma)
+    if (!crudo) return null
+    const g = JSON.parse(crudo) as Partial<GuardadoRecursos>
+    if (typeof g.guardado !== 'number' || ahora - g.guardado > VIGENCIA_MS || g.guardado > ahora) return null
+    // Otra versión de Data Dragon: los ids o las imágenes pueden haber cambiado.
+    if (g.version !== version) return null
+    // Se revalida todo: localStorage lo puede tocar cualquier script del mismo origen.
+    const revalidar = (lista: unknown) =>
+      Array.isArray(lista)
+        ? lista.flatMap((x) => {
+            const e = Array.isArray(x) ? entrada(x[0], x[1], x[2]) : null
+            return e ? [e] : []
+          })
+        : []
+    const items = revalidar(g.items)
+    const hechizos = revalidar(g.hechizos)
+    const runas = revalidar(g.runas)
+    return items.length + hechizos.length + runas.length > 0 ? armarRecursos(version, { items, hechizos, runas }) : null
+  } catch {
+    return null
+  }
+}
+
+function guardarRecursos(idioma: Idioma, valor: GuardadoRecursos) {
+  try {
+    localStorage.setItem(CLAVE_RECURSOS + idioma, JSON.stringify(valor))
+  } catch {
+    // Sin almacenamiento (o lleno): queda la caché en memoria de esta visita.
+  }
+}

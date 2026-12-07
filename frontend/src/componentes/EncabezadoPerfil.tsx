@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { cargarVersion, esIconoId, urlIcono } from '../api/dataDragon'
-import type { Cola, FormaReciente, Perfil, Rango, RangoTemporada, ResultadoActualizacion } from '../api/perfiles'
-import { formatoNota, formatoNumero, formatoPorcentaje } from '../formato'
+import type { Cola, Perfil, Rango, RangoTemporada, ResultadoActualizacion } from '../api/perfiles'
 import type { Clave } from '../i18n/es'
 import { useIdioma, type Idioma } from '../i18n/idioma'
 import { esRegion, type CodigoRegion } from '../regiones'
@@ -26,7 +25,7 @@ type Props = {
 
 /**
  * Encabezado del Perfil (KAN-41): rangos actuales y por temporada, ícono y nivel, Riot ID, región,
- * "actualizado hace X" con Actualizar, y forma reciente. Todo lo de la API se muestra como texto.
+ * "actualizado hace X" con Actualizar (la forma reciente se movió al resumen del historial, KAN-48). Todo lo de la API se muestra como texto.
  */
 export function EncabezadoPerfil({ perfil, region, riotId, onActualizado, cargarVersionIcono, ahora = Date.now }: Props) {
   const { t, idioma } = useIdioma()
@@ -78,7 +77,6 @@ export function EncabezadoPerfil({ perfil, region, riotId, onActualizado, cargar
         />
       </div>
 
-      <Forma forma={perfil.forma} />
     </header>
   )
 }
@@ -174,41 +172,5 @@ export function IconoPerfil({ iconoId, nivel, nombre, cargar = cargarVersion }: 
         </span>
       )}
     </div>
-  )
-}
-
-const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-
-/** Forma reciente con el N real; sin Partidas evaluables, un texto en lugar de ceros. */
-function Forma({ forma }: { forma: FormaReciente | null | undefined }) {
-  const { t, idioma } = useIdioma()
-  const partidas = numero(forma?.partidas)
-  if (!forma || partidas === null || partidas <= 0) {
-    return <p className="encabezado-perfil__forma-vacia">{t('forma.sinPartidas')}</p>
-  }
-  const winrate = numero(forma.winrate)
-  const nota = numero(forma.notaPromedio)
-  const puesto = numero(forma.puestoPromedio)
-
-  return (
-    <section className="forma" aria-labelledby="forma-titulo">
-      <h2 id="forma-titulo" className="forma__titulo">
-        {t(partidas === 1 ? 'forma.tituloUna' : 'forma.titulo').replace('{n}', String(partidas))}
-      </h2>
-      <dl className="forma__datos">
-        <div className="forma__dato">
-          <dt>{t('forma.winrate')}</dt>
-          <dd>{winrate === null ? '–' : formatoPorcentaje(winrate / 100, idioma)}</dd>
-        </div>
-        <div className="forma__dato">
-          <dt>{t('forma.nota')}</dt>
-          <dd>{nota === null ? '–' : formatoNota(nota, idioma)}</dd>
-        </div>
-        <div className="forma__dato">
-          <dt>{t('forma.puesto')}</dt>
-          <dd>{puesto === null ? '–' : formatoNumero(puesto, idioma, 1)}</dd>
-        </div>
-      </dl>
-    </section>
   )
 }

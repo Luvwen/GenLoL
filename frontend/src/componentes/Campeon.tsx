@@ -64,3 +64,38 @@ export function Campeon({ id }: { id: number }) {
     </span>
   )
 }
+
+/** Catálogo de campeones del idioma activo; null mientras carga o si Data Dragon falla. */
+export function useCatalogoCampeones(): Catalogo | null {
+  return useContext(ContextoCatalogo)
+}
+
+/**
+ * Solo la imagen del campeón (KAN-48), para retratos y miniaturas. El texto alternativo es el nombre,
+ * más un detalle opcional (p. ej. "Ahri, Jugador#LAS"); sin catálogo o con la imagen rota, un marcador
+ * con ese mismo texto y del mismo tamaño.
+ */
+export function RetratoCampeon({ id, tamano, detalle }: { id: number; tamano: number; detalle?: string }) {
+  const { t } = useIdioma()
+  const campeon = useContext(ContextoCatalogo)?.get(id)
+  const [imagenRota, setImagenRota] = useState<string | null>(null)
+  const nombre = campeon?.nombre ?? t('partida.campeon').replace('{id}', String(id))
+  const texto = detalle ? `${nombre}, ${detalle}` : nombre
+  const clases = `retrato retrato--${tamano}`
+
+  if (!campeon || imagenRota === campeon.imagen)
+    return <span className={`${clases} retrato--marcador`} role="img" aria-label={texto} title={texto} data-testid="campeon-marcador" />
+  return (
+    <img
+      className={clases}
+      src={campeon.imagen}
+      alt={texto}
+      title={texto}
+      width={tamano}
+      height={tamano}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setImagenRota(campeon.imagen)}
+    />
+  )
+}
