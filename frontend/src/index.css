@@ -904,7 +904,8 @@ p {
   text-align: center;
 }
 
-.fila-partida__pila {
+.fila-partida__pila,
+.equipo-partida__pila {
   display: grid;
   gap: 2px;
 }
@@ -1390,64 +1391,289 @@ p {
   background: var(--borde);
 }
 
-.participantes {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--texto-sm);
+.detalle__panel {
+  display: grid;
+  gap: var(--espacio-4);
 }
 
-.participantes th,
-.participantes td {
-  padding: var(--espacio-2);
-  border-bottom: 1px solid var(--borde);
-  text-align: left;
-  vertical-align: middle;
+.detalle__selector {
+  justify-self: start;
 }
 
-.participantes thead th {
-  color: var(--texto-suave);
-  font-size: var(--texto-xs);
-  font-weight: 600;
-}
-
-.participantes__fila--actual {
-  background: var(--superficie-alta);
-}
-
-.participantes__puesto,
-.participantes__kda,
-.participantes__nota,
-.participantes__opcional {
-  font-family: var(--fuente-numeros);
-  white-space: nowrap;
-}
-
-.participantes .participantes__nota {
-  text-align: right;
-}
-
-.participantes__jugador {
-  font-weight: 400;
+.jugador__quien {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
   min-width: 0;
 }
 
-.participantes__nombre {
+/* Detalle v2 (KAN-49): equipos lado a lado en escritorio, apilados en móvil. */
+.equipos-partida {
+  display: grid;
+  gap: var(--espacio-4);
+}
+
+@media (min-width: 64rem) {
+  .equipos-partida {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.equipo-partida {
+  container: equipo / inline-size;
+  display: grid;
+  align-content: start;
+  border: 1px solid var(--borde);
+  border-top: 3px solid var(--acento);
+  border-radius: var(--radio-medio);
+  background: var(--superficie);
+}
+
+.equipo-partida--rojo {
+  border-top-color: var(--peligro);
+}
+
+.equipo-partida__cabecera {
+  display: grid;
+  gap: var(--espacio-2);
+  padding: var(--espacio-3) var(--espacio-4);
+  border-bottom: 1px solid var(--borde);
+}
+
+.equipo-partida__titulo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--espacio-2);
+  font-size: var(--texto-md);
+  font-weight: 650;
+}
+
+.equipo-partida__resultado {
+  font-size: var(--texto-sm);
+  font-weight: 600;
+}
+
+.equipo-partida__resultado--victoria {
+  color: var(--exito);
+}
+
+.equipo-partida__resultado--derrota {
+  color: var(--peligro);
+}
+
+.equipo-partida__objetivos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-1) var(--espacio-4);
+  margin: 0;
+  font-size: var(--texto-xs);
+}
+
+.equipo-partida__objetivos div {
+  display: flex;
+  gap: var(--espacio-1);
+}
+
+.equipo-partida__objetivos dt {
+  color: var(--texto-suave);
+}
+
+.equipo-partida__objetivos dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.equipo-partida__jugadores {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.participante {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'quien nota'
+    'build build'
+    'metricas metricas';
+  gap: var(--espacio-2) var(--espacio-3);
+  align-items: center;
+  padding: var(--espacio-2) var(--espacio-4);
+  border-bottom: 1px solid var(--borde);
+}
+
+.participante:last-child {
+  border-bottom: 0;
+}
+
+.participante--actual {
+  background: var(--superficie-alta);
+  box-shadow: inset 3px 0 0 var(--acento);
+}
+
+.participante__quien {
+  grid-area: quien;
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+.participante__retrato {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.participante--duo .participante__retrato .retrato {
+  outline: 2px solid var(--rango-platino);
+  outline-offset: 1px;
+}
+
+.participante__nivel {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 1.05rem;
+  padding: 0 2px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--fondo);
+  font-size: 0.625rem;
+  line-height: 0.95rem;
+  text-align: center;
+}
+
+.participante__nombre-bloque {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  min-width: 0;
+}
+
+.participante__nombre {
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: none;
   color: var(--texto);
   font: inherit;
+  font-size: var(--texto-sm);
   font-weight: 600;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
-  overflow-wrap: anywhere;
 }
 
-.participantes__nombre:hover {
+.participante__nombre:hover {
   color: var(--acento-fuerte);
 }
 
-.participantes__etiqueta {
+.participante__duo {
+  flex: none;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--rango-platino);
+  color: var(--texto-sobre-rango);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 0.9rem;
+}
+
+.participante__build {
+  grid-area: build;
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+}
+
+.participante__items {
+  display: grid;
+  grid-template-columns: repeat(7, 20px);
+  gap: 2px;
+}
+
+.participante__metricas {
+  grid-area: metricas;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-1) var(--espacio-4);
+  margin: 0;
+  font-size: var(--texto-xs);
+}
+
+.participante__metrica {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+}
+
+.participante__metrica dt {
+  color: var(--texto-suave);
+}
+
+.participante__metrica dd {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.participante__metrica--kda dd {
+  font-weight: 650;
+}
+
+.barra-dano {
+  display: inline-block;
+  width: 4rem;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--borde);
+}
+
+.barra-dano__relleno {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--acento);
+}
+
+.equipo-partida--rojo .barra-dano__relleno {
+  background: var(--peligro);
+}
+
+.participante__nota {
+  grid-area: nota;
+  justify-self: end;
+}
+
+.retrato--32 {
+  width: 32px;
+  height: 32px;
+}
+
+.icono--20 {
+  width: 20px;
+  height: 20px;
+}
+
+@container equipo (min-width: 31rem) {
+  .participante {
+    /* Columna de Nota fija: los ítems y las barras quedan alineados entre filas. */
+    grid-template-columns: minmax(0, 1fr) auto 4.5rem;
+    grid-template-areas:
+      'quien build nota'
+      'metricas metricas metricas';
+  }
+}
+
+.participante__etiqueta {
   color: var(--texto-suave);
   font-weight: 400;
 }
@@ -1465,39 +1691,6 @@ p {
   height: 1.5rem;
   border-radius: 50%;
   background: var(--superficie-alta);
-}
-
-.participantes__campeon {
-  display: block;
-  color: var(--texto-suave);
-  font-size: var(--texto-xs);
-}
-
-.equipo {
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-right: var(--espacio-2);
-  border-radius: 50%;
-}
-
-.equipo--azul {
-  background: var(--acento);
-}
-
-.equipo--rojo {
-  background: var(--peligro);
-}
-
-@media (max-width: 40rem) {
-  .participantes__opcional {
-    display: none;
-  }
-
-  .participantes th,
-  .participantes td {
-    padding-inline: var(--espacio-1);
-  }
 }
 
 .pagina-centrada {

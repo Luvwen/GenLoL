@@ -41,6 +41,26 @@ export type Participante = {
   desglose: MetricaDesglose[]
   /** Desde KAN-31; una API anterior no lo manda. */
   rasgos?: Rasgos
+  /** KAN-47. Ids de Data Dragon; null (o ausentes) en Partidas guardadas antes de KAN-45. */
+  items?: (number | null)[]
+  hechizo1?: number | null
+  hechizo2?: number | null
+  runaPrincipal?: number | null
+  estiloSecundario?: number | null
+  nivelCampeon?: number | null
+  duo?: boolean
+}
+
+/** Un equipo de la Partida (KAN-47): resultado y kills salen de sus Participantes; objetivos null si no hay dato. */
+export type Equipo = {
+  equipo: number
+  gano: boolean
+  asesinatos: number
+  torres: number | null
+  inhibidores: number | null
+  dragones: number | null
+  heraldos: number | null
+  barones: number | null
 }
 
 export type Partida = {
@@ -52,6 +72,8 @@ export type Partida = {
   remake: boolean
   marcada: boolean
   versionFormula: string | null
+  /** Desde KAN-47; una API anterior no lo manda y se arma con los Participantes. */
+  equipos?: Equipo[]
   participantes: Participante[]
 }
 

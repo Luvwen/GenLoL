@@ -141,7 +141,8 @@ test('flujo completo: buscar, abrir el Perfil y ver el detalle con Nota, Puesto 
   const estilo = tarjeta.getByRole('region', { name: 'Estilo de juego' })
   await expect(estilo.getByText('CS a los 10 minutos')).toBeVisible()
   await expect(estilo.getByText('muere un 92 % más que la media')).toBeVisible()
-  await expect(page.getByRole('row')).toHaveCount(11)
+  await page.getByRole('tab', { name: 'Equipos' }).click()
+  await expect(page.locator('.participante')).toHaveCount(10)
 
   // Volver al Perfil: el historial sigue ahí.
   await page.goBack()
@@ -157,20 +158,72 @@ test('una Partida con Abandono se ve marcada y el que abandonó queda último si
   await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS')
 
   await expect(page.getByText(/Partida con un Abandono/).first()).toBeVisible()
-  await expect(page.getByRole('row').last()).toContainText('Abandono')
   await expect(page.getByRole('region', { name: 'Jugador Uno#LAS' })).toContainText('abandonó la Partida')
+  await page.getByRole('tab', { name: 'Equipos' }).click()
+  await expect(page.getByRole('region', { name: /^Equipo azul/ }).getByRole('listitem').last()).toContainText('Abandono')
 })
 
+/** Detalle v2 completo (KAN-47): equipos con objetivos y equipamiento, con un duo y rasgos para Jugador 7. */
+const partidaV2 = () =>
+  partida({
+    equipos: [
+      { equipo: 100, gano: true, asesinatos: 25, torres: 9, inhibidores: 2, dragones: 3, heraldos: 1, barones: 1 },
+      { equipo: 200, gano: false, asesinatos: 25, torres: 3, inhibidores: 0, dragones: 1, heraldos: 0, barones: 0 },
+    ],
+    participantes: Array.from({ length: 10 }, (_, i) =>
+      participante(i + 1, {
+        items: [3089, null, 3020, null, null, null, 3340],
+        hechizo1: 4,
+        hechizo2: 14,
+        runaPrincipal: 8112,
+        estiloSecundario: 8300,
+        nivelCampeon: 16,
+        danoCampeones: 8000 + i * 3000,
+        duo: i === 5 || i === 6,
+        ...(i === 6
+          ? {
+              rasgos: {
+                estado: 'CLASIFICADO',
+                fortalezas: [{ rasgo: 'VISION_NEGADA', valor: 1, media: 0.5, diferenciaPorcentual: 100, muestra: 40 }],
+                puntosDebiles: [],
+              },
+            }
+          : {}),
+      }),
+    ),
+  })
+
 for (const ancho of [360, 1440]) {
-  test(`el detalle a ${ancho}px no tiene scroll horizontal y pasa axe`, async ({ page }) => {
+  test(`detalle v2 a ${ancho}px: dos equipos (lado a lado o apilados), rasgos de otro participante, sin desborde y con axe`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: 900 })
-    await simularApi(page)
+    await simularApi(page, partidaV2())
+    const violacionesCsp: string[] = []
+    page.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) violacionesCsp.push(m.text())
+    })
     await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS')
     await expect(page.getByText('Desglose de la Nota')).toBeVisible()
+    expect((await new AxeBuilder({ page }).analyze()).violations, 'axe en rasgos').toEqual([])
 
+    await page.getByRole('tab', { name: 'Nota y rasgos' }).focus()
+    await page.keyboard.press('ArrowLeft')
+    const azul = page.getByRole('region', { name: 'Equipo azul Victoria' })
+    const rojo = page.getByRole('region', { name: 'Equipo rojo Derrota' })
+    await expect(azul).toContainText('Torres9')
+    await expect(rojo).toContainText('Dragones1')
+    await expect(page.locator('.participante')).toHaveCount(10)
+    await expect(rojo.getByText('duo probable')).toHaveCount(2)
+    const columnas = await page.locator('.equipos-partida').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)
+    expect(columnas, `columnas a ${ancho}px`).toBe(ancho >= 1024 ? 2 : 1)
     const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    expect(desborde).toBeLessThanOrEqual(0)
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+    expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
+    expect((await new AxeBuilder({ page }).analyze()).violations, 'axe en equipos').toEqual([])
+
+    await rojo.getByRole('button', { name: 'Jugador 7#LAS' }).click()
+    const tarjeta = page.getByRole('region', { name: 'Jugador 7#LAS' })
+    await expect(tarjeta.getByText('Visión negada')).toBeVisible()
+    await expect(page).toHaveURL(/jugador=Jugador(\+|%20)7-LAS/)
+    expect(violacionesCsp).toEqual([])
   })
 }
 
@@ -196,12 +249,12 @@ test('el historial y el detalle muestran nombre e imagen del campeón desde Data
   expect(violacionesCsp).toEqual([])
   await fila.click()
 
-  const filaAhri = page.getByRole('row').filter({ hasText: 'Jugador Uno' })
-  await expect(filaAhri.getByText('Ahri')).toBeVisible()
-  await expect(filaAhri.locator('img')).toHaveAttribute('src', /\/cdn\/26\.23\.1\/img\/champion\/Ahri\.png$/)
-  await expect(page.getByRole('row').filter({ hasText: 'Jugador 2' }).getByText('Annie')).toBeVisible()
-  // Sin catálogo para el id 103: texto de respaldo.
-  await expect(page.getByText('Campeón 103')).toBeVisible()
+  await page.getByRole('tab', { name: 'Equipos' }).click()
+  const filaAhri = page.locator('.participante').filter({ hasText: 'Jugador Uno' })
+  await expect(filaAhri.getByRole('img', { name: 'Ahri' })).toHaveAttribute('src', /\/cdn\/26\.23\.1\/img\/champion\/Ahri\.png$/)
+  await expect(page.locator('.participante').filter({ hasText: 'Jugador 2' }).getByRole('img', { name: 'Annie' })).toBeVisible()
+  // Sin catálogo para el id 103: marcador con el texto de respaldo.
+  await expect(page.getByRole('img', { name: 'Campeón 103' })).toBeVisible()
 
   expect(pedidos.length).toBeGreaterThan(0)
   for (const pedido of pedidos) {
@@ -220,6 +273,6 @@ test('con Data Dragon caído se ve "Campeón {id}" y la pantalla funciona', asyn
   await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS')
 
   await expect(page.getByText('Desglose de la Nota')).toBeVisible()
-  await expect(page.getByText('Campeón 101')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Campeón 101' })).toBeVisible()
   await expect(page.locator('img')).toHaveCount(0)
 })

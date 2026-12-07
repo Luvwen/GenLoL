@@ -91,33 +91,83 @@ describe('detalle de Partida', () => {
     expect(within(tarjeta).getAllByText('por debajo del promedio')).toHaveLength(1)
   })
 
-  it('muestra los 10 Participantes ordenados por Puesto y deja elegir de quién ver el Desglose', async () => {
+  it('sin jugador abre la pestaña de equipos: dos equipos de 5, en orden de Puesto, y elegir uno abre sus rasgos', async () => {
     responder(200, detalle())
     renderizar(rutas, { ruta: '/partida/LA2_1' })
 
-    const filas = within((await screen.findAllByRole('rowgroup'))[1]).getAllByRole('row')
-    expect(filas).toHaveLength(10)
-    expect(filas.map((f) => within(f).getAllByRole('cell')[0].textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
+    const azul = await screen.findByRole('region', { name: 'Equipo azul Victoria' })
+    const rojo = screen.getByRole('region', { name: 'Equipo rojo Derrota' })
+    expect(within(azul).getAllByRole('listitem').map((li) => within(li).getByRole('button').textContent)).toEqual([
+      'Jugador Uno#LAS',
+      'Jugador 2#LAS',
+      'Jugador 3#LAS',
+      'Jugador 4#LAS',
+      'Jugador 5#LAS',
+    ])
+    expect(within(rojo).getAllByRole('listitem')).toHaveLength(5)
+    expect(screen.getByRole('tab', { name: 'Equipos' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('region', { name: /#LAS/ })).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Jugador 3#LAS' }))
+    await userEvent.click(within(azul).getByRole('button', { name: 'Jugador 3#LAS' }))
 
+    expect(screen.getByRole('tab', { name: 'Nota y rasgos' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('region', { name: 'Jugador 3#LAS' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Jugador 3#LAS' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('combobox', { name: 'Participante' })).toHaveDisplayValue('Jugador 3#LAS')
   })
 
-  it('con un Abandono: último, sin Nota y con el aviso de Partida marcada', async () => {
+  it('en la pestaña de rasgos se puede cambiar de participante con el selector', async () => {
+    const participantes = detalle().participantes.map((p, i) =>
+      i === 7
+        ? participante(8, {
+            rasgos: {
+              estado: 'CLASIFICADO',
+              fortalezas: [{ rasgo: 'VISION_NEGADA', valor: 1, media: 0.5, diferenciaPorcentual: 100, muestra: 40 }],
+              puntosDebiles: [],
+            },
+          })
+        : p,
+    )
+    responder(200, detalle({ participantes }))
+    renderizar(rutas, { ruta: URL_DETALLE })
+    await screen.findByRole('region', { name: 'Jugador Uno#LAS' })
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Participante' }), 'Jugador 8#LAS')
+
+    const tarjeta = screen.getByRole('region', { name: 'Jugador 8#LAS' })
+    expect(within(tarjeta).getByText('Visión negada')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Puesto 8 de 10')).toBeInTheDocument()
+  })
+
+  it('las pestañas del detalle se recorren con el teclado', async () => {
+    responder(200, detalle())
+    renderizar(rutas, { ruta: URL_DETALLE })
+    const rasgos = await screen.findByRole('tab', { name: 'Nota y rasgos' })
+    expect(rasgos).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Nota y rasgos')
+
+    rasgos.focus()
+    await userEvent.keyboard('{ArrowLeft}')
+
+    expect(screen.getByRole('tab', { name: 'Equipos' })).toHaveFocus()
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Equipos')
+    expect(screen.getAllByRole('region', { name: /^Equipo / })).toHaveLength(2)
+  })
+
+  it('con un Abandono: último de su equipo, sin Nota y con el aviso de Partida marcada', async () => {
     const participantes = [...Array.from({ length: 9 }, (_, i) => participante(i + 2, { puesto: i + 1 })),
       participante(1, { abandono: true, estado: 'ABANDONO', nota: null, puesto: 10, desglose: [] })]
     responder(200, detalle({ marcada: true, participantes }))
     renderizar(rutas, { ruta: URL_DETALLE })
 
     expect(await screen.findByText(/Partida con un Abandono/)).toBeInTheDocument()
-    const filas = within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row')
-    expect(within(filas[9]).getByText('Abandono')).toBeInTheDocument()
     const tarjeta = screen.getByRole('region', { name: 'Jugador Uno#LAS' })
     expect(tarjeta).toHaveTextContent('abandonó la Partida')
     expect(within(tarjeta).queryByRole('term')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Equipos' }))
+    const azul = within(screen.getByRole('region', { name: /^Equipo azul/ })).getAllByRole('listitem')
+    expect(within(azul[4]).getByText('Abandono')).toBeInTheDocument()
+    expect(within(azul[4]).getByText('Puesto 10')).toBeInTheDocument()
   })
 
   it('una cola sin Nota explica por qué no hay Desglose', async () => {
@@ -133,6 +183,7 @@ describe('detalle de Partida', () => {
 
     expect(await screen.findAllByText(/no se evalúa/)).toHaveLength(2)
     expect(screen.queryByRole('term')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Equipos' }))
     expect(screen.getAllByText('Sin Nota')).toHaveLength(10)
   })
 
@@ -152,12 +203,22 @@ describe('detalle de Partida', () => {
     expect(screen.queryByRole('term')).not.toBeInTheDocument()
   })
 
+  it('una Partida sin participantes muestra el estado vacío en las dos pestañas', async () => {
+    responder(200, { ...detalle(), participantes: [] })
+    renderizar(rutas, { ruta: '/partida/LA2_1' })
+
+    expect(await screen.findByText('Esta Partida no tiene participantes guardados.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Nota y rasgos' }))
+    expect(await screen.findByText('Esta Partida no tiene participantes guardados.')).toBeInTheDocument()
+  })
+
   it('si el jugador de la URL no está en la Partida, lo avisa', async () => {
     responder(200, detalle())
     renderizar(rutas, { ruta: '/partida/LA2_1?jugador=Otro-XYZ' })
 
     expect(await screen.findByText(/no está en esta Partida/)).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: /#/ })).not.toBeInTheDocument()
+    // Con jugador abre rasgos: al no estar, se ve el primero por Puesto (elegible con el selector).
+    expect(screen.getByRole('region', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
   })
 
   it('carga, error con reintento y no encontrada', async () => {
@@ -197,6 +258,8 @@ describe('detalle de Partida', () => {
     expect(await screen.findByText(en['desglose.titulo'])).toBeInTheDocument()
     expect(screen.getByText('Rank 1 of 10')).toBeInTheDocument()
     expect(screen.getByText(en['metrica.PARTICIPACION_KILLS'])).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: en['detalle.oro'] })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: en['detalle.vista.rasgos'] })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: en['detalle.vista.equipos'] }))
+    expect(screen.getByRole('region', { name: 'Blue team Victory' })).toHaveTextContent(en['detalle.objetivo.dragones'])
   })
 })
