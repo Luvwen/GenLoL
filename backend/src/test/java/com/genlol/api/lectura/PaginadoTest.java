@@ -26,6 +26,6 @@ class PaginadoTest {
         assertThatThrownBy(() -> new Paginado(-1, 20)).isInstanceOf(ParametroInvalidoException.class);
         assertThatThrownBy(() -> new Paginado(501, 20)).isInstanceOf(ParametroInvalidoException.class);
         assertThatThrownBy(() -> new Paginado(0, 0)).isInstanceOf(ParametroInvalidoException.class);
-        assertThatThrownBy(() -> new Paginado(0, 51)).isInstanceOf(ParametroInvalidoException.class);
+        assertThatThrownBy(() -> new Paginado(0, 21)).isInstanceOf(ParametroInvalidoException.class);
     }
 }

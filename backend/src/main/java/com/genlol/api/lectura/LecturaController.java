@@ -76,7 +76,10 @@ class LecturaController {
                 repositorio.formaReciente(perfil.id())));
     }
 
-    /** {@code GET /perfiles/la2/Nombre-TAG/partidas?pagina=0&tamano=20}: historial de un Perfil ya guardado. */
+    /**
+     * {@code GET /perfiles/la2/Nombre-TAG/partidas?pagina=0&tamano=20&cola=420&campeon=103&rol=MIDDLE}:
+     * historial de un Perfil ya guardado, con filtros combinables (KAN-46). Máximo 20 por página.
+     */
     @ApiResponses({
             @ApiResponse(responseCode = "200"),
             @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
@@ -87,13 +90,16 @@ class LecturaController {
     @GetMapping("/perfiles/{region}/{riotId}/partidas")
     ResponseEntity<Respuestas.Pagina<Respuestas.PartidaResumen>> historial(@PathVariable String region,
             @PathVariable String riotId, @RequestParam(defaultValue = "0") int pagina,
-            @RequestParam(defaultValue = "" + Paginado.TAMANO_POR_DEFECTO) int tamano) {
+            @RequestParam(defaultValue = "" + Paginado.TAMANO_POR_DEFECTO) int tamano,
+            @RequestParam(required = false) String cola, @RequestParam(required = false) String campeon,
+            @RequestParam(required = false) String rol) {
         Paginado paginado = new Paginado(pagina, tamano);
+        FiltrosHistorial filtros = FiltrosHistorial.de(cola, campeon, rol);
         Plataforma plataforma = plataforma(region);
         RiotId id = RiotId.parsearRuta(riotId);
         var perfil = repositorio.perfil(plataforma.codigo(), id.nombre(), id.etiqueta())
                 .orElseThrow(IngestaException.PerfilNoEncontrado::new);
-        return sinCache(repositorio.historial(perfil.id(), paginado));
+        return sinCache(repositorio.historial(perfil.id(), paginado, filtros));
     }
 
     /**

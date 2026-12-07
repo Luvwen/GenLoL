@@ -254,3 +254,8 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Borrado**: `participante_item` se borra con su Participante y `equipo_partida` con su Partida (`ON DELETE CASCADE`), así que borrar una Partida o los Participantes de un Perfil arrastra sus ítems. Todo borrado real se hace con OK del usuario.
 - **Limitación conocida (Arena)**: los ítems de Arena (cola 1700) usan ids de 6 cifras y quedan fuera del tope de 99999, así que esas Partidas se guardan sin ítems. Arena no es evaluable y el historial v2 no la muestra; si hiciera falta, una migración nueva sube el tope en el código y en el `CHECK`.
 - **Volumen**: una Partida suma hasta 70 filas en `participante_item` (10 jugadores por 7 slots) y 2 en `equipo_partida`. Son filas de pocos bytes: unos 5 KB por Partida con índices, frente a los ~0,5 GB de Neon Free. Conviene revisarlo con `pg_total_relation_size` cuando la base crezca.
+
+## Duos probables (KAN-46)
+
+- **Derivados, sin columnas**: dos jugadores del mismo equipo en una Partida son duo probable si jugaron juntos, en el mismo equipo, 2 o más Partidas guardadas. Se calcula al leer el historial y solo para los jugadores de la página pedida.
+- **Índice**: V13 agrega `participante (partida_id, equipo)` para buscar los compañeros de equipo de una Partida. El conteo de Partidas juntos usa `participante (perfil_id)` y la clave única `(partida_id, perfil_id)`, y corta en 2.

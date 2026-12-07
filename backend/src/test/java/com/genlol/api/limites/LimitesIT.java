@@ -178,10 +178,11 @@ class LimitesIT {
     }
 
     @Test
-    void enumerarPerfilesPorElResumenOLaSerieDeLpTambienSeBloquea() throws Exception {
+    void enumerarPerfilesPorElResumenLaSerieDeLpOElHistorialTambienSeBloquea() throws Exception {
+        String[] sufijos = {"/resumen", "/lp", "/partidas?pagina=1"};
         int rechazadas = 0;
         for (int i = 0; i < 8; i++) {
-            String sufijo = i % 2 == 0 ? "/resumen" : "/lp";
+            String sufijo = sufijos[i % sufijos.length];
             if (pedir("GET", perfil("Resumen " + i) + sufijo, "203.0.113.41").statusCode() == 429) {
                 rechazadas++;
             }

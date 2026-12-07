@@ -357,7 +357,7 @@ class LecturaIT {
         assertThat(problema("/perfiles/xx9/Alguien-LAS", 400).get("codigo").asString()).isEqualTo("PARAMETRO_INVALIDO");
         assertThat(problema("/perfiles/la2/SinGuion", 400).get("codigo").asString()).isEqualTo("PARAMETRO_INVALIDO");
         problema("/perfiles/la2/Alguien-LAS/partidas?tamano=0", 400);
-        problema("/perfiles/la2/Alguien-LAS/partidas?tamano=51", 400);
+        problema("/perfiles/la2/Alguien-LAS/partidas?tamano=21", 400);
         problema("/perfiles/la2/Alguien-LAS/partidas?pagina=-1", 400);
         problema("/perfiles/la2/Alguien-LAS/partidas?pagina=abc", 400);
         problema("/partidas/no-es-un-id", 400);
@@ -567,5 +567,184 @@ class LecturaIT {
                 .isEqualTo("PERFIL_NO_ENCONTRADO");
         riot.verify(0, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/NoGuardado/LAS")));
         riot.verify(0, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/Alguien/LAS")));
+    }
+
+    // --- KAN-46: filtros, paginación y duos ------------------------------------------------
+
+    @Autowired
+    javax.sql.DataSource dataSource;
+
+    private static java.util.List<String> ids(JsonNode pagina) {
+        return StreamSupport.stream(pagina.get("items").spliterator(), false).map(i -> i.get("id").asString()).toList();
+    }
+
+    @Test
+    void elHistorialFiltraPorColaCampeonYRolPorSeparadoYCombinados() throws Exception {
+        enRiot("Filtros", "puuid-filtros", partida("LA2_90000", 420, -1, false), partida("LA2_90001", 440, -1, false),
+                partida("LA2_90002", 440, -1, false), partida("LA2_90003", 450, -1, false));
+        ok("/perfiles/la2/Filtros-LAS");
+        // Base de Testcontainers: se varía campeón y Rol del buscado en dos Partidas.
+        jdbc.update("""
+                UPDATE participante x SET campeon_id = 103, rol = 'MIDDLE' FROM partida p, perfil f
+                 WHERE p.id = x.partida_id AND f.id = x.perfil_id AND f.puuid = 'puuid-filtros'
+                   AND p.riot_id IN ('LA2_90001', 'LA2_90003')""");
+        String base = "/perfiles/la2/Filtros-LAS/partidas";
+
+        assertThat(ids(ok(base + "?cola=440"))).containsExactly("LA2_90001", "LA2_90002");
+        assertThat(ids(ok(base + "?campeon=103"))).containsExactly("LA2_90001", "LA2_90003");
+        assertThat(ids(ok(base + "?rol=MIDDLE"))).containsExactly("LA2_90001", "LA2_90003");
+        assertThat(ids(ok(base + "?cola=440&campeon=103&rol=MIDDLE"))).containsExactly("LA2_90001");
+        JsonNode vacia = ok(base + "?cola=420&campeon=103");
+        assertThat(vacia.get("items").size()).isZero();
+        assertThat(vacia.get("hayMas").asBoolean()).isFalse();
+    }
+
+    @Test
+    void cadaPartidaTraeLosDiezParticipantesConDuoYLasMetricasDeLaFila() throws Exception {
+        // A y B: "puuid-duo" juega en el equipo del buscado (j1) y "puuid-rival" en el otro (j6). C: ninguno.
+        enRiot("Duos", "puuid-duos", partida("LA2_91000", 420, -1, false), partida("LA2_91001", 420, -1, false),
+                partida("LA2_91002", 420, -1, false));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_91000")).willReturn(okJson(
+                PartidasDePruebaPublicas.jsonVariado("LA2_91000", "puuid-duos", 420, -1)
+                        .replace("\"puuid\":\"la2-91000-j1\"", "\"puuid\":\"puuid-duo\"")
+                        .replace("\"puuid\":\"la2-91000-j6\"", "\"puuid\":\"puuid-rival\""))));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_91001")).willReturn(okJson(
+                PartidasDePruebaPublicas.jsonVariado("LA2_91001", "puuid-duos", 420, -1)
+                        .replace("\"gameStartTimestamp\":1767225600000", "\"gameStartTimestamp\":1767000000000")
+                        .replace("\"puuid\":\"la2-91001-j1\"", "\"puuid\":\"puuid-duo\"")
+                        .replace("\"puuid\":\"la2-91001-j6\"", "\"puuid\":\"puuid-rival\""))));
+        ok("/perfiles/la2/Duos-LAS");
+
+        var respuesta = pedir("/perfiles/la2/Duos-LAS/partidas");
+        assertThat(respuesta.body()).doesNotContain("puuid").doesNotContain("perfilId").doesNotContain("tier");
+        JsonNode pagina = json.readTree(respuesta.body());
+        for (JsonNode fila : pagina.get("items")) {
+            JsonNode participantes = fila.get("participantes");
+            assertThat(participantes.size()).isEqualTo(10);
+            boolean conDuo = !fila.get("id").asString().equals("LA2_91002");
+            for (JsonNode p : participantes) {
+                // El buscado figura con su Riot ID ("Duos"); su compañero de A y B es "J1".
+                boolean esperado = conDuo && (p.get("nombre").asString().equals("Duos") || p.get("nombre").asString().equals("J1"));
+                assertThat(p.get("duo").asBoolean()).as(fila.get("id") + " " + p).isEqualTo(esperado);
+                assertThat(p.has("campeonId") && p.has("equipo") && p.has("etiqueta")).isTrue();
+            }
+            // Partida sin datos de KAN-45: ítems vacíos y el resto nulo, sin error.
+            assertThat(fila.get("items").size()).isEqualTo(7);
+            assertThat(StreamSupport.stream(fila.get("items").spliterator(), false)).allMatch(JsonNode::isNull);
+            assertThat(fila.get("hechizo1").isNull()).isTrue();
+            assertThat(fila.get("runaPrincipal").isNull()).isTrue();
+            // Buscado = j0: 0 kills, 100 CS en 30 min; su equipo hizo 0+1+2+3+4 = 10 kills.
+            assertThat(fila.get("csPorMinuto").decimalValue()).isEqualByComparingTo("3.3");
+            assertThat(fila.get("kp").decimalValue()).isEqualByComparingTo("0.0");
+            assertThat(fila.get("dano").asInt()).isEqualTo(10000);
+        }
+    }
+
+    @Test
+    void laPaginacionEsEstableYTopeaEnVeinte() throws Exception {
+        Object[][] partidas = new Object[5][];
+        for (int i = 0; i < 5; i++) {
+            partidas[i] = partida("LA2_9200" + i, 420, -1, false);
+        }
+        enRiot("Estable", "puuid-estable", partidas);
+        ok("/perfiles/la2/Estable-LAS");
+        String base = "/perfiles/la2/Estable-LAS/partidas?tamano=2&pagina=";
+
+        java.util.List<String> todas = new java.util.ArrayList<>();
+        for (int pagina = 0; pagina < 3; pagina++) {
+            todas.addAll(ids(ok(base + pagina)));
+        }
+        assertThat(todas).containsExactly("LA2_92000", "LA2_92001", "LA2_92002", "LA2_92003", "LA2_92004");
+        assertThat(ids(ok(base + "0"))).isEqualTo(todas.subList(0, 2));          // repetir da lo mismo
+        assertThat(ok("/perfiles/la2/Estable-LAS/partidas").get("tamano").asInt()).isEqualTo(20);
+    }
+
+    @Test
+    void losFiltrosYLaPaginacionInvalidosDan400SinEco() throws Exception {
+        enRiot("Malos", "puuid-malos", partida("LA2_93000", 420, -1, false));
+        ok("/perfiles/la2/Malos-LAS");
+        String base = "/perfiles/la2/Malos-LAS/partidas";
+        for (String consulta : new String[] {"?tamano=1000", "?cola=%27%3BDROP", "?cola=830", "?rol=XX", "?campeon=-1",
+                "?campeon=abc", "?pagina=-1", "?pagina=501", "?pagina=%7B%22cursor%22%7D"}) {
+            JsonNode p = problema(base + consulta, 400);
+            assertThat(p.get("codigo").asString()).isEqualTo("PARAMETRO_INVALIDO");
+            assertThat(p.toString()).doesNotContain("DROP").doesNotContain("SELECT").doesNotContain("cursor");
+        }
+    }
+
+    @Test
+    void elHistorialHaceLasMismasConsultasConUnaODiezPartidasPorPagina() throws Exception {
+        Object[][] partidas = new Object[10][];
+        for (int i = 0; i < 10; i++) {
+            partidas[i] = partida("LA2_9400" + i, 420, -1, false);
+        }
+        enRiot("Consultas", "puuid-consultas", partidas);
+        ok("/perfiles/la2/Consultas-LAS");
+        long perfil = jdbc.queryForObject("SELECT id FROM perfil WHERE puuid = 'puuid-consultas'", Long.class);
+        int[] sentencias = {0};
+        javax.sql.DataSource contador = (javax.sql.DataSource) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {javax.sql.DataSource.class}, (proxy, metodo, args) -> {
+                    Object resultado = metodo.invoke(dataSource, args);
+                    if (!metodo.getName().equals("getConnection")) {
+                        return resultado;
+                    }
+                    java.sql.Connection real = (java.sql.Connection) resultado;
+                    return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                            new Class<?>[] {java.sql.Connection.class}, (p, m, a) -> {
+                                if (m.getName().startsWith("prepare") || m.getName().equals("createStatement")) {
+                                    sentencias[0]++;
+                                }
+                                return m.invoke(real, a);
+                            });
+                });
+        var repositorio = new LecturaRepositorio(org.springframework.jdbc.core.simple.JdbcClient.create(contador));
+
+        repositorio.historial(perfil, new Paginado(0, 1), FiltrosHistorial.NINGUNO);
+        int conUna = sentencias[0];
+        sentencias[0] = 0;
+        var diez = repositorio.historial(perfil, new Paginado(0, 10), FiltrosHistorial.NINGUNO);
+
+        assertThat(diez.items()).hasSize(10).allSatisfy(f -> assertThat(f.participantes()).hasSize(10));
+        assertThat(sentencias[0]).isEqualTo(conUna).isLessThanOrEqualTo(4);
+    }
+
+    @Test
+    void elHistorialConDuosSobreCientosDePartidasRespondeDentroDelPresupuesto() throws Exception {
+        // 300 Partidas de una cola sin cantidad fija, con 10 jugadores de un grupo de 30 (muchos duos).
+        jdbc.update("INSERT INTO cola (id, nombre, evaluable, jugadores) VALUES (9046, 'Cola KAN-46', false, NULL) "
+                + "ON CONFLICT (id) DO NOTHING");
+        jdbc.update("""
+                INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta, ultima_actualizacion)
+                SELECT 'kan46-' || n, 'la2', 'Carga' || n, 'LAS', CASE WHEN n = 0 THEN now() END
+                  FROM generate_series(0, 29) n""");
+        jdbc.update("""
+                INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, version_juego)
+                SELECT 'LA2_95' || lpad(n::text, 3, '0'), 'la2', 9046, now() - n * interval '1 hour', 1800, '16.1'
+                  FROM generate_series(0, 299) n""");
+        jdbc.update("""
+                INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, asesinatos, muertes,
+                    asistencias, cs, oro, dano_campeones, puntaje_vision, dano_objetivos, torres, dragones, barones)
+                SELECT p.id, f.id, CASE WHEN j < 5 THEN 100 ELSE 200 END, 'TOP', 1 + j, j < 5, 2, 2, 2, 150, 9000,
+                       12000, 20, 3000, 0, 0, 0
+                  FROM partida p CROSS JOIN generate_series(0, 9) j
+                  JOIN perfil f ON f.puuid = 'kan46-' || CASE WHEN j = 0 THEN 0
+                                                          ELSE 1 + (j + substr(p.riot_id, 6)::int) % 29 END
+                 WHERE p.riot_id LIKE 'LA2_95%'""");
+
+        JsonNode pagina = ok("/perfiles/la2/Carga0-LAS/partidas");
+        // El presupuesto se mide sobre la consulta (sin HTTP), para no depender de una CI lenta.
+        long perfil = jdbc.queryForObject("SELECT id FROM perfil WHERE puuid = 'kan46-0'", Long.class);
+        var repositorio = new LecturaRepositorio(org.springframework.jdbc.core.simple.JdbcClient.create(dataSource));
+        repositorio.historial(perfil, Paginado.primera(), FiltrosHistorial.NINGUNO);       // en caliente
+        long inicio = System.nanoTime();
+        repositorio.historial(perfil, Paginado.primera(), FiltrosHistorial.NINGUNO);
+        long ms = (System.nanoTime() - inicio) / 1_000_000;
+
+        assertThat(pagina.get("items").size()).isEqualTo(20);
+        assertThat(pagina.get("hayMas").asBoolean()).isTrue();
+        assertThat(StreamSupport.stream(pagina.get("items").spliterator(), false)
+                .flatMap(f -> StreamSupport.stream(f.get("participantes").spliterator(), false))
+                .anyMatch(p -> p.get("duo").asBoolean())).isTrue();
+        assertThat(ms).as("historial con duos en ms").isLessThan(1000);
     }
 }

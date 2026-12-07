@@ -6,7 +6,8 @@ import com.genlol.api.web.ParametroInvalidoException;
 record Paginado(int pagina, int tamano) {
 
     static final int TAMANO_POR_DEFECTO = 20;
-    static final int TAMANO_MAXIMO = 50;
+    /** Tope de 20 (KAN-46): limita cuántos Riot IDs de otros jugadores expone una página. */
+    static final int TAMANO_MAXIMO = 20;
     static final int PAGINA_MAXIMA = 500;
 
     Paginado {
