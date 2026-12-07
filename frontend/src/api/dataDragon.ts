@@ -46,8 +46,13 @@ const ICONO_MAXIMO = 100_000
  */
 export function urlIcono(version: unknown, iconoId: unknown): string | null {
   if (typeof version !== 'string' || !VERSION.test(version)) return null
-  if (typeof iconoId !== 'number' || !Number.isInteger(iconoId) || iconoId < 0 || iconoId > ICONO_MAXIMO) return null
+  if (!esIconoId(iconoId)) return null
   return `${DATA_DRAGON}/cdn/${version}/img/profileicon/${iconoId}.png`
+}
+
+/** Id de ícono aceptable: entero entre 0 y 100000. */
+export function esIconoId(iconoId: unknown): iconoId is number {
+  return typeof iconoId === 'number' && Number.isInteger(iconoId) && iconoId >= 0 && iconoId <= ICONO_MAXIMO
 }
 
 /** Versión vigente de Data Dragon: la del catálogo del idioma (misma caché y petición en vuelo). */

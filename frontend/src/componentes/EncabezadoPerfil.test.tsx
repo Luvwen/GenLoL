@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Perfil } from '../api/perfiles'
@@ -71,12 +71,37 @@ describe('encabezado del Perfil', () => {
     expect(screen.getByText('Todavía no se actualizó')).toBeInTheDocument()
   })
 
+  it('"actualizado hace X" se refresca cada minuto', () => {
+    vi.useFakeTimers()
+    try {
+      let reloj = AHORA
+      renderizar(
+        <EncabezadoPerfil
+          perfil={perfil({ ultimaActualizacion: '2026-12-07T09:55:00Z' })}
+          region="la2"
+          riotId={{ nombre: 'Jugador Uno', etiqueta: 'LAS' }}
+          onActualizado={() => {}}
+          cargarVersionIcono={async () => '26.23.1'}
+          ahora={() => reloj}
+        />,
+      )
+      expect(screen.getByText('Actualizado hace 5 minutos')).toBeInTheDocument()
+      reloj += 60 * 60_000
+      act(() => {
+        vi.advanceTimersByTime(60_000)
+      })
+      expect(screen.getByText('Actualizado hace 1 hora')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('la forma reciente usa el N real y formatea WR, Nota y Puesto', () => {
     encabezado({ forma: { partidas: 7, victorias: 4, winrate: 57.1, notaPromedio: 6.84, puestoPromedio: 4.29 } })
 
     expect(screen.getByRole('heading', { name: 'Últimas 7 partidas evaluables' })).toBeInTheDocument()
     const datos = document.querySelector('.forma__datos')!
-    expect(datos).toHaveTextContent('Victorias57 %')
+    expect(datos).toHaveTextContent('% de victorias57 %')
     expect(datos).toHaveTextContent('Nota promedio6,8')
     expect(datos).toHaveTextContent('Puesto promedio4,3')
   })

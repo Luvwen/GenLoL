@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { cargarVersion, urlIcono } from '../api/dataDragon'
+import { cargarVersion, esIconoId, urlIcono } from '../api/dataDragon'
 import type { Cola, FormaReciente, Perfil, Rango, RangoTemporada, ResultadoActualizacion } from '../api/perfiles'
 import { formatoNota, formatoNumero, formatoPorcentaje } from '../formato'
 import type { Clave } from '../i18n/es'
@@ -31,6 +31,12 @@ type Props = {
 export function EncabezadoPerfil({ perfil, region, riotId, onActualizado, cargarVersionIcono, ahora = Date.now }: Props) {
   const { t, idioma } = useIdioma()
   const regionPerfil = esRegion(perfil.region) ? perfil.region : region
+  // "Actualizado hace X" se vuelve a medir cada minuto mientras la pantalla está abierta.
+  const [momento, setMomento] = useState(ahora)
+  useEffect(() => {
+    const id = setInterval(() => setMomento(ahora()), 60_000)
+    return () => clearInterval(id)
+  }, [ahora])
 
   return (
     <header className="encabezado-perfil tarjeta">
@@ -62,7 +68,7 @@ export function EncabezadoPerfil({ perfil, region, riotId, onActualizado, cargar
             <span className="perfil__etiqueta">#{perfil.etiqueta}</span>
           </h1>
           <p className="perfil__region">{t(`region.${regionPerfil}`)}</p>
-          <p className="encabezado-perfil__actualizado">{textoActualizado(perfil.ultimaActualizacion, ahora(), idioma, t)}</p>
+          <p className="encabezado-perfil__actualizado">{textoActualizado(perfil.ultimaActualizacion, momento, idioma, t)}</p>
         </div>
         <BotonActualizar
           region={region}
@@ -121,7 +127,7 @@ export function IconoPerfil({ iconoId, nivel, nombre, cargar = cargarVersion }: 
   const { t, idioma } = useIdioma()
   const [version, setVersion] = useState<string | null>(null)
   const [rota, setRota] = useState<string | null>(null)
-  const idValido = urlIcono('0.0.0', iconoId) !== null
+  const idValido = esIconoId(iconoId)
 
   useEffect(() => {
     // Sin un id entero válido no se pide nada a Data Dragon.

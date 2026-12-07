@@ -57,7 +57,7 @@ export const es = {
   'cola.flex': 'Flex',
   'forma.titulo': 'Últimas {n} partidas evaluables',
   'forma.tituloUna': 'Última partida evaluable',
-  'forma.winrate': 'Victorias',
+  'forma.winrate': '% de victorias',
   'forma.nota': 'Nota promedio',
   'forma.puesto': 'Puesto promedio',
   'forma.sinPartidas': 'Todavía no hay partidas evaluables recientes.',
