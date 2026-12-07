@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { es } from '../i18n/es'
 import { CLAVE_RECIENTES, guardarReciente } from '../recientes'
@@ -23,6 +23,10 @@ function renderizarInicio() {
 }
 
 describe('Inicio', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('sin búsquedas recientes no muestra la lista', () => {
     renderizarInicio()
 
@@ -35,6 +39,18 @@ describe('Inicio', () => {
 
     expect(screen.queryByRole('heading', { name: es['recientes.titulo'] })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Buscar' })).toBeInTheDocument()
+  })
+
+  it('sin localStorage disponible no muestra la lista y la página funciona', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('bloqueado', 'SecurityError')
+    })
+    renderizarInicio()
+
+    // Sin almacenamiento tampoco se lee el idioma guardado: vale cualquiera de los dos.
+    expect(screen.queryByRole('heading', { name: new RegExp(`${es['recientes.titulo']}|${en['recientes.titulo']}`) })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: new RegExp(`^(${es['busqueda.buscar']}|${en['busqueda.buscar']})$`) })).toBeEnabled()
+    expect(screen.getByRole('region', { name: new RegExp(`${es['nota.titulo']}|${en['nota.titulo']}`) })).toBeInTheDocument()
   })
 
   it('muestra las recientes como texto, la más nueva primero, y el clic lleva al Perfil', async () => {
