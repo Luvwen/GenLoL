@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Request } from '@playwright/test'
 
 // La API se simula: estos E2E prueban el flujo de la pantalla, no el backend (para eso está el smoke).
 test.skip(!!process.env.SMOKE_BASE_URL, 'solo contra el build local')
@@ -61,4 +61,32 @@ test('un error de la API muestra el error y al reintentar llega al Perfil', asyn
   await page.getByRole('button', { name: 'Reintentar' }).click()
 
   await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS$/)
+})
+
+test('una búsqueda exitosa aparece en recientes al volver al inicio y lleva al Perfil', async ({ page }) => {
+  await simularApi(page, 200, PERFIL)
+  const pedidosConRecientes: string[] = []
+  page.on('request', (r) => {
+    const pedido = decodeURIComponent(r.url() + (r.postData() ?? ''))
+    if (pedido.includes('genlol.recientes')) pedidosConRecientes.push(r.url())
+  })
+
+  await buscar(page, 'Jugador Uno#LAS')
+  await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS$/)
+  // El Perfil pide sus datos al cargar: se espera a que termine para no confundir ese pedido.
+  await expect(page.getByRole('heading', { name: 'Jugador Uno#LAS' })).toBeVisible()
+  await page.goBack()
+  // De vuelta en el inicio, ningún pedido lleva el Riot ID guardado: la lista sale solo del navegador.
+  const conRiotId = (r: Request) => {
+    if (decodeURIComponent(r.url() + (r.postData() ?? '')).includes('Jugador Uno')) pedidosConRecientes.push(r.url())
+  }
+  page.on('request', conRiotId)
+
+  const recientes = page.getByRole('region', { name: 'Búsquedas recientes' })
+  await expect(recientes.getByRole('link', { name: /Jugador Uno#LAS/ })).toBeVisible()
+  // El clic pide el Perfil con su Riot ID, como cualquier búsqueda: se deja de mirar antes.
+  page.off('request', conRiotId)
+  await recientes.getByRole('link', { name: /Jugador Uno#LAS/ }).click()
+  await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS$/)
+  expect(pedidosConRecientes).toEqual([])
 })

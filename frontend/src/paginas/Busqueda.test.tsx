@@ -2,6 +2,7 @@ import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CLAVE_RECIENTES, leerRecientes } from '../recientes'
 import { renderizar } from '../test-utils'
 import { Busqueda } from './Busqueda'
 
@@ -49,6 +50,26 @@ describe('Búsqueda', () => {
 
     expect(await screen.findByTestId('destino')).toHaveTextContent('/perfil/la1/Jugador Uno-LAS')
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/perfiles\/la2\/Jugador%20Uno-LAS$/)
+  })
+
+  it('una búsqueda exitosa queda en recientes con la región real del Perfil', async () => {
+    responder(200, perfil('la1'))
+    renderizarBusqueda()
+
+    await userEvent.type(screen.getByLabelText('Riot ID'), 'Jugador Uno#LAS{Enter}')
+
+    expect(await screen.findByTestId('destino')).toBeInTheDocument()
+    expect(leerRecientes()).toEqual([{ region: 'la1', nombre: 'Jugador Uno', tag: 'LAS' }])
+  })
+
+  it('una búsqueda con 404 no se guarda en recientes', async () => {
+    responder(404, { codigo: 'PERFIL_NO_ENCONTRADO' })
+    renderizarBusqueda()
+
+    await userEvent.type(screen.getByLabelText('Riot ID'), 'Nadie Nunca#XYZ{Enter}')
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(localStorage.getItem(CLAVE_RECIENTES)).toBeNull()
   })
 
   it('con Enter también busca', async () => {

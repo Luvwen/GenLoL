@@ -39,6 +39,28 @@ test('la página de inicio pasa axe (incluido el contraste)', async ({ page }) =
   expect(resultado.violations).toEqual([])
 })
 
+for (const ancho of [360, 1440]) {
+  test(`el inicio con búsquedas recientes y "Qué es la Nota" pasa axe a ${ancho}px`, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'genlol.recientes',
+        JSON.stringify([
+          { region: 'la2', nombre: 'Jugador Uno', tag: 'LAS' },
+          { region: 'na1', nombre: 'Jugador Largo 16', tag: 'NA1' },
+        ]),
+      )
+    })
+    await page.setViewportSize({ width: ancho, height: 800 })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Búsquedas recientes' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Qué es la Nota' })).toBeVisible()
+
+    const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(desborde).toBeLessThanOrEqual(0)
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  })
+}
+
 // La CSP real vive en render.yaml (cabecera de Render); vite preview no la manda, así que se la agrega acá.
 const CSP = (readFileSync(resolve('../render.yaml'), 'utf8').match(/Content-Security-Policy\s+value: "([^"]+)"/) ?? [])[1]
 
