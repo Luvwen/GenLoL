@@ -67,7 +67,7 @@ export const en: Diccionario = {
   'lateral.rangos': 'Rank by queue',
   'lateral.vd': '{v} W · {d} L',
   'lateral.wr': '{wr} win rate',
-  'lp.titulo': '{cola} LP over 30 days',
+  'lp.titulo': '{cola} LP over {dias} days',
   'lp.insuficientes': 'Not enough data for the chart: at least 2 rank records are needed.',
   'lp.pico': 'Peak: {rango}',
   'lp.cambioUno': '1 division change',

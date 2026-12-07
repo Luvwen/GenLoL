@@ -66,7 +66,7 @@ export const es = {
   'lateral.rangos': 'Rango por cola',
   'lateral.vd': '{v} V · {d} D',
   'lateral.wr': '{wr} de victorias',
-  'lp.titulo': 'LP de {cola} en 30 días',
+  'lp.titulo': 'LP de {cola} en {dias} días',
   'lp.insuficientes': 'Datos insuficientes para el gráfico: hacen falta al menos 2 registros de rango.',
   'lp.pico': 'Pico: {rango}',
   'lp.cambioUno': '1 cambio de división',

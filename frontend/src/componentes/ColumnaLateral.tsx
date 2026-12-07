@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
   COLAS_RANGO,
+  DIAS_LP,
   obtenerResumen,
   obtenerSerieLp,
   type ColaRango,
@@ -61,7 +62,7 @@ export function ColumnaLateral({ perfil, region, riotId, recarga }: Props) {
 
       <section className="tarjeta lateral__bloque" aria-labelledby="lateral-lp">
         <h2 id="lateral-lp" className="lateral__titulo">
-          {t('lp.titulo').replace('{cola}', t(NOMBRE_COLA[cola]))}
+          {t('lp.titulo').replace('{cola}', t(NOMBRE_COLA[cola])).replace('{dias}', String(DIAS_LP))}
         </h2>
         <Estado consulta={serie}>{(datos: PuntoLp[]) => <GraficoLp serie={datos} />}</Estado>
       </section>
@@ -71,7 +72,7 @@ export function ColumnaLateral({ perfil, region, riotId, recarga }: Props) {
           {t('campeones.titulo')}
         </h2>
         <Estado consulta={resumen}>
-          {(datos: Resumen) => <ResumenCampeones campeones={datos.campeones} region={region} riotId={riotId} />}
+          {(datos: Resumen) => <ResumenCampeones campeones={datos?.campeones} region={region} riotId={riotId} />}
         </Estado>
       </section>
 
@@ -80,7 +81,7 @@ export function ColumnaLateral({ perfil, region, riotId, recarga }: Props) {
           {t('jugasteCon.titulo')}
         </h2>
         <Estado consulta={resumen}>
-          {(datos: Resumen) => <JugasteCon companeros={datos.jugasteCon} region={region} />}
+          {(datos: Resumen) => <JugasteCon companeros={datos?.jugasteCon} region={region} />}
         </Estado>
       </section>
     </aside>
@@ -165,7 +166,7 @@ export function ResumenCampeones({
   region,
   riotId,
 }: {
-  campeones: ResumenCampeon[]
+  campeones: ResumenCampeon[] | undefined
   region: CodigoRegion
   riotId: RiotId
 }) {
@@ -200,10 +201,15 @@ export function ResumenCampeones({
 }
 
 /** Quienes jugaron en el mismo equipo al menos 2 Partidas de la temporada, con link a su Perfil. */
-export function JugasteCon({ companeros, region }: { companeros: CompaneroFrecuente[]; region: CodigoRegion }) {
+export function JugasteCon({ companeros, region }: { companeros: CompaneroFrecuente[] | undefined; region: CodigoRegion }) {
   const { t, idioma } = useIdioma()
   const validos = (Array.isArray(companeros) ? companeros : []).filter(
-    (c) => typeof c?.nombre === 'string' && c.nombre !== '' && typeof c.etiqueta === 'string' && c.etiqueta !== '',
+    (c) =>
+      typeof c?.nombre === 'string' &&
+      c.nombre !== '' &&
+      typeof c.etiqueta === 'string' &&
+      c.etiqueta !== '' &&
+      numero(c.partidas) !== null,
   )
   if (validos.length === 0) return <p className="lateral__vacio">{t('jugasteCon.vacio')}</p>
 

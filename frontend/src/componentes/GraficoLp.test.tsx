@@ -77,6 +77,11 @@ describe('geometría del gráfico de LP', () => {
     expect(g.validos.map((p) => p.lp)).toEqual([20, 50])
   })
 
+  it('de Gran Maestro a Maestro con más LP es bajada; con cambio de tier decide el tier', () => {
+    const g = geometriaLp([punto(1, 'GRANDMASTER', null, 300), punto(2, 'MASTER', null, 350), punto(3, 'GRANDMASTER', null, 340)])!
+    expect(g.divisiones.map((m) => m.sube)).toEqual([false, true])
+  })
+
   it('una serie plana o con la misma fecha queda centrada, sin dividir por cero', () => {
     const g = geometriaLp([punto(1, 'GOLD', 'I', 10), { ...punto(1, 'GOLD', 'I', 10) }])!
     expect(g.puntos.map((p) => p.y)).toEqual([60, 60])

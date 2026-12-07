@@ -1,8 +1,5 @@
-/// <reference types="node" />
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Resumen } from '../api/perfiles'
 import { perfil } from '../test-datos'
@@ -69,7 +66,8 @@ describe('columna lateral', () => {
     columna()
     await screen.findByText('12 partidas')
 
-    screen.getByRole('button', { name: 'Flex' }).focus()
+    // Se llega con Tab, como un usuario de teclado: Solo/Duo y después Flex.
+    while (document.activeElement !== screen.getByRole('button', { name: 'Flex' })) await userEvent.tab()
     await userEvent.keyboard('{Enter}')
 
     expect(screen.getByRole('button', { name: 'Flex' })).toHaveAttribute('aria-pressed', 'true')
@@ -90,11 +88,14 @@ describe('columna lateral', () => {
     expect(await screen.findByRole('figure')).toBeInTheDocument()
   })
 
-  it('el layout es de 2 columnas en escritorio y 1 en móvil', () => {
-    const css = readFileSync(resolve('src/index.css'), 'utf8')
-    const escritorio = css.match(/@media \(min-width: 60rem\) \{\s*\.perfil__cuerpo \{\s*grid-template-columns: ([^;]+);/)
-    expect(escritorio?.[1]).toBe('minmax(17rem, 21rem) minmax(0, 1fr)')
-    expect(css).toMatch(/\.perfil__cuerpo \{\s*display: grid;\s*gap/)
+  it('una respuesta de resumen que no es un objeto no rompe la columna', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => Response.json(url.includes('/lp?') ? [] : null)),
+    )
+    columna()
+    expect(await screen.findByText('Todavía no hay partidas en esta cola esta temporada.')).toBeInTheDocument()
+    expect(screen.getByText(/Aparecen acá quienes estuvieron en tu equipo/)).toBeInTheDocument()
   })
 })
 

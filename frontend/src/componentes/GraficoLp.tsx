@@ -66,7 +66,10 @@ export function geometriaLp(serie: unknown): Geometria | null {
   const divisiones = validos.flatMap((p, i) => {
     const previo = validos[i - 1]
     if (!previo || (p.tier === previo.tier && (p.division ?? null) === (previo.division ?? null))) return []
-    return [{ ...puntos[i], sube: p.valor > previo.valor, punto: p }]
+    // Con cambio de tier decide el tier: de Maestro para arriba el valor es solo el LP.
+    const tier = TIERS_RIOT.indexOf(p.tier as (typeof TIERS_RIOT)[number])
+    const tierPrevio = TIERS_RIOT.indexOf(previo.tier as (typeof TIERS_RIOT)[number])
+    return [{ ...puntos[i], sube: tier !== tierPrevio ? tier > tierPrevio : p.valor > previo.valor, punto: p }]
   })
   const indicePico = valores.indexOf(Math.max(...valores))
 
@@ -102,9 +105,9 @@ export function GraficoLp({ serie }: { serie: PuntoLp[] }) {
     <figure className="grafico-lp" aria-labelledby={idPie}>
       <svg className="grafico-lp__svg" viewBox={`0 0 ${ANCHO} ${ALTO}`} aria-hidden="true" focusable="false">
         <polyline className="grafico-lp__linea" points={linea} fill="none" />
-        {divisiones.map((m) => (
+        {divisiones.map((m, i) => (
           <circle
-            key={`d${m.x}`}
+            key={`d${i}`}
             className={m.sube ? 'grafico-lp__marca grafico-lp__marca--sube' : 'grafico-lp__marca grafico-lp__marca--baja'}
             cx={m.x}
             cy={m.y}
