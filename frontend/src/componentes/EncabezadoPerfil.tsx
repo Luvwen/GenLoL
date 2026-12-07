@@ -76,7 +76,6 @@ export function EncabezadoPerfil({ perfil, region, riotId, onActualizado, cargar
           onActualizado={onActualizado}
         />
       </div>
-
     </header>
   )
 }

@@ -101,7 +101,7 @@ export const es = {
   'partida.remake': 'Remake',
   'partida.campeon': 'Campeón {id}',
   'partida.kda': 'KDA',
-  'partida.ratio': 'KDA',
+  'partida.ratio': 'Ratio KDA',
   'partida.csMin': 'CS/min',
   'partida.kp': 'KP',
   'partida.dano': 'Daño',

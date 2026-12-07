@@ -192,25 +192,38 @@ export function cargarRecursos(idioma: Idioma, ahora: () => number = Date.now): 
 
   const promesa = (async () => {
     const version = await cargarVersion(idioma)
-    const recursos = leerRecursos(idioma, version, ahora()) ?? (await descargarRecursos(idioma, version, ahora()))
-    recursosEnMemoria.set(idioma, recursos)
+    const guardados = leerRecursos(idioma, version, ahora())
+    if (guardados) {
+      recursosEnMemoria.set(idioma, guardados)
+      return guardados
+    }
+    const { recursos, completos } = await descargarRecursos(idioma, version, ahora())
+    // Una falla parcial no se cachea (ni en memoria ni en localStorage): la próxima carga reintenta.
+    if (completos) recursosEnMemoria.set(idioma, recursos)
     return recursos
   })().finally(() => recursosEnVuelo.delete(idioma))
   recursosEnVuelo.set(idioma, promesa)
   return promesa
 }
 
-async function descargarRecursos(idioma: Idioma, version: string, ahora: number): Promise<Recursos> {
+async function descargarRecursos(
+  idioma: Idioma,
+  version: string,
+  ahora: number,
+): Promise<{ recursos: Recursos; completos: boolean }> {
   const base = `${DATA_DRAGON}/cdn/${version}/data/${LOCALES[idioma]}`
-  // Cada archivo falla por separado: sin runas se siguen viendo los ítems.
+  // Cada archivo falla por separado: sin runas se siguen viendo los ítems. null = falló.
   const [items, hechizos, runas] = await Promise.all([
-    pedirJson(`${base}/item.json`).then(extraerItems, () => []),
-    pedirJson(`${base}/summoner.json`).then(extraerHechizos, () => []),
-    pedirJson(`${base}/runesReforged.json`).then(extraerRunas, () => []),
+    pedirJson(`${base}/item.json`).then(extraerItems, () => null),
+    pedirJson(`${base}/summoner.json`).then(extraerHechizos, () => null),
+    pedirJson(`${base}/runesReforged.json`).then(extraerRunas, () => null),
   ])
-  if (items.length + hechizos.length + runas.length === 0) throw new Error('recursos de Data Dragon vacíos')
-  guardarRecursos(idioma, { version, guardado: ahora, items, hechizos, runas })
-  return armarRecursos(version, { items, hechizos, runas })
+  const listas = { items: items ?? [], hechizos: hechizos ?? [], runas: runas ?? [] }
+  if (listas.items.length + listas.hechizos.length + listas.runas.length === 0) throw new Error('recursos de Data Dragon vacíos')
+  const completos = items !== null && hechizos !== null && runas !== null
+  // Como el catálogo de campeones: nunca se guarda un error, solo descargas completas.
+  if (completos) guardarRecursos(idioma, { version, guardado: ahora, ...listas })
+  return { recursos: armarRecursos(version, listas), completos }
 }
 
 function entrada(clave: unknown, nombre: unknown, archivo: unknown): Entrada | null {

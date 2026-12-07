@@ -50,11 +50,14 @@ export function FiltrosHistorial({
   }
 
   // Con catálogo: todos los campeones por nombre. Sin él: los vistos, con el texto de respaldo.
+  // El elegido siempre tiene su opción (aunque no esté en el catálogo): el select nunca miente.
+  const respaldo = (id: number): [number, string] => [id, t('partida.campeon').replace('{id}', String(id))]
   const opciones: [number, string][] = catalogo
-    ? [...catalogo].map(([id, c]): [number, string] => [id, c.nombre]).sort((a, b) => a[1].localeCompare(b[1], idioma))
-    : [...new Set([...campeonesVistos, ...(filtros.campeon ? [filtros.campeon] : [])])]
-        .sort((a, b) => a - b)
-        .map((id) => [id, t('partida.campeon').replace('{id}', String(id))])
+    ? [
+        ...[...catalogo].map(([id, c]): [number, string] => [id, c.nombre]).sort((a, b) => a[1].localeCompare(b[1], idioma)),
+        ...(filtros.campeon !== undefined && !catalogo.has(filtros.campeon) ? [respaldo(filtros.campeon)] : []),
+      ]
+    : [...new Set([...campeonesVistos, ...(filtros.campeon !== undefined ? [filtros.campeon] : [])])].sort((a, b) => a - b).map(respaldo)
 
   return (
     <div className="filtros-historial">

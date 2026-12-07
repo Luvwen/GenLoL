@@ -177,6 +177,8 @@ class ObservadorFalso {
 }
 
 const verFinal = () => act(() => [...ObservadorFalso.activos].forEach((o) => o.avisar()))
+/** El centinela se conecta en un efecto: se espera a que esté observando antes de avisar. */
+const conCentinela = () => vi.waitFor(() => expect(ObservadorFalso.activos.size).toBe(1))
 
 const lote = (desde: number, n: number) =>
   Array.from({ length: n }, (_, i) => partida({ id: `LA2_${desde + i}`, gano: (desde + i) % 2 === 0, nota: 6, puesto: 4 }))
@@ -217,6 +219,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     expect(screen.getByText('10 V · 10 D')).toHaveClass('tramo--celeste')
 
     // Dos avisos seguidos mientras carga: un solo pedido.
+    await conCentinela()
     verFinal()
     verFinal()
     expect(llamadasA(pedidos, 'pagina=1')).toBe(1)
@@ -227,6 +230,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     expect(filas()).toHaveLength(40)
     expect(new Set([...filas()].map((li) => li.querySelector('a')!.getAttribute('href'))).size).toBe(40)
 
+    await conCentinela()
     verFinal()
     expect(await screen.findByRole('heading', { name: 'Resumen de las 45 Partidas cargadas' })).toBeInTheDocument()
     expect(screen.getByText('23 V · 22 D')).toBeInTheDocument()
@@ -234,6 +238,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     expect(screen.getAllByText('No hay más Partidas.', { exact: false }).length).toBeGreaterThan(0)
 
     verFinal()
+    expect(ObservadorFalso.activos.size).toBe(0)
     expect(llamadasA(pedidos, 'pagina=3')).toBe(0)
   })
 
@@ -265,6 +270,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     renderizarPerfil()
     await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
 
+    await conCentinela()
     verFinal()
     expect(await enHistorial().findByRole('alert')).toHaveTextContent('No pudimos cargar más Partidas')
     verFinal()
@@ -288,6 +294,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     })
     renderizarPerfil()
     await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
+    await conCentinela()
     verFinal()
     await vi.waitFor(() => expect(filas()).toHaveLength(40))
 
@@ -302,6 +309,27 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
 
     expect(await screen.findByText('No hay Partidas con estos filtros.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /Resumen/ })).not.toBeInTheDocument()
+  })
+
+  it('elegir un campeón pide con campeon= y reinicia la lista; uno fuera del catálogo conserva su opción', async () => {
+    vi.stubGlobal('IntersectionObserver', ObservadorFalso)
+    const pedidos = api({
+      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: pagina([...lote(0, 19), partida({ id: 'LA2_77', campeonId: 64 })], 0, true) }) },
+      [`GET ${RUTA}/partidas?pagina=1&tamano=20`]: { cuerpo: pagina(lote(20, 20), 1, true) },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&campeon=64`]: { cuerpo: pagina([partida({ id: 'LA2_77', campeonId: 64 })], 0, false) },
+    })
+    renderizarPerfil()
+    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
+    await conCentinela()
+    verFinal()
+    await vi.waitFor(() => expect(filas()).toHaveLength(40))
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Campeón' }), '64')
+
+    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida cargada' })).toBeInTheDocument()
+    expect(filas()).toHaveLength(1)
+    expect(llamadasA(pedidos, 'campeon=64')).toBe(1)
+    expect(screen.getByRole('combobox', { name: 'Campeón' })).toHaveValue('64')
   })
 
   it('si la primera página filtrada falla, se ve el error y se puede reintentar', async () => {

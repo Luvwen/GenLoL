@@ -224,11 +224,19 @@ describe('ítems, hechizos y runas (KAN-48)', () => {
     expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain(`${DATA_DRAGON}/cdn/26.23.1/data/es_MX/item.json`)
   })
 
-  it('si falla un archivo se siguen viendo los otros', async () => {
+  it('si falla un archivo se siguen viendo los otros, sin cachear la falla: la próxima carga lo reintenta', async () => {
     simularTodo(['/runesReforged.json'])
     const r = await cargarRecursos('es')
     expect(r.items.size).toBe(1)
     expect(r.runas.size).toBe(0)
+    expect(localStorage.getItem('genlol.ddragon.recursos.es')).toBeNull()
+
+    const fetchMock = simularTodo()
+    const otra = await cargarRecursos('es')
+
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/runesReforged.json'))).toBe(true)
+    expect(otra.runas.has(8112)).toBe(true)
+    expect(localStorage.getItem('genlol.ddragon.recursos.es')).not.toBeNull()
   })
 
   it('usa la caché local de la misma versión y la revalida', async () => {

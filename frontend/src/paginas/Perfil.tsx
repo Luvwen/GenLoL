@@ -117,6 +117,8 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
           <h2 id="perfil-historial" className="perfil__subtitulo">{t('perfil.historial')}</h2>
           <FiltrosHistorial filtros={filtros} onCambio={cambiarFiltros} campeonesVistos={[...new Set(items.map((p) => p.campeonId))]} />
 
+          {/* Fuera de la rama "listo": cambiar un filtro no vuelve a cargar ni hace parpadear los íconos. */}
+          <ProveedorRecursos>
           <div id={ID_PANEL} role="tabpanel" aria-labelledby={idPestana(filtros.cola)} className="historial-panel">
             {estado === 'cargando' && <Cargando />}
             {estado === 'error' && <ErrorEstado onReintentar={historial.reintentar} />}
@@ -124,7 +126,7 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
               (items.length === 0 ? (
                 <Vacio texto={sinFiltros(filtros) ? t('perfil.sinPartidas') : t('filtros.sinResultados')} />
               ) : (
-                <ProveedorRecursos>
+                <>
                   <ResumenHistorial partidas={items} />
                   <ol className="historial">
                     {items.map((partida) => (
@@ -132,7 +134,7 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
                     ))}
                   </ol>
                   <FinDeLista historial={historial} />
-                </ProveedorRecursos>
+                </>
               ))}
 
             {hayMarcadas && (
@@ -144,6 +146,7 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
               </p>
             )}
           </div>
+          </ProveedorRecursos>
         </section>
       </div>
       <p className="perfil__origen">{t('perfil.origen')}</p>

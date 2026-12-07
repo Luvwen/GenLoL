@@ -102,7 +102,7 @@ export const en: Diccionario = {
   'partida.remake': 'Remake',
   'partida.campeon': 'Champion {id}',
   'partida.kda': 'KDA',
-  'partida.ratio': 'KDA',
+  'partida.ratio': 'KDA ratio',
   'partida.csMin': 'CS/min',
   'partida.kp': 'KP',
   'partida.dano': 'Damage',
