@@ -1,5 +1,6 @@
 package com.genlol.api.lectura;
 
+import java.util.List;
 import java.util.regex.Pattern;
 
 import com.genlol.api.estilo.RasgosService;
@@ -152,7 +153,7 @@ class LecturaController {
                     content = @Content(mediaType = "application/problem+json",
                             schema = @Schema(implementation = ProblemDetail.class)))})
     @GetMapping("/perfiles/{region}/{riotId}/lp")
-    ResponseEntity<java.util.List<Respuestas.PuntoLp>> serieLp(@PathVariable String region, @PathVariable String riotId,
+    ResponseEntity<List<Respuestas.PuntoLp>> serieLp(@PathVariable String region, @PathVariable String riotId,
             @RequestParam(required = false) String cola,
             @RequestParam(defaultValue = "" + FiltrosResumen.DIAS_POR_DEFECTO) int dias) {
         int filtro = FiltrosResumen.colaRango(cola);
