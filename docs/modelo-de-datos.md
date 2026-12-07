@@ -13,6 +13,8 @@ erDiagram
     cola ||--o{ partida : ""
     partida ||--|{ participante : "10 en 5v5"
     perfil ||--o{ participante : ""
+    participante ||--o{ participante_item : "hasta 7 slots"
+    partida ||--o{ equipo_partida : "uno por equipo"
     participante ||--o{ evaluacion : "una por versión"
     formula_version ||--o{ evaluacion : ""
     formula_version ||--o{ formula_peso : ""
@@ -31,7 +33,9 @@ erDiagram
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
 | `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de su Partida más reciente (`icono_id`, `nivel_invocador`, KAN-39) | `puuid` |
 | `partida` | Una Partida: cola, inicio, duración, versión, Remake | `riot_id` |
-| `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8) | `(partida_id, perfil_id)` |
+| `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12) | `(partida_id, perfil_id)` |
+| `participante_item` | Ítems de un Participante, uno por slot ocupado (0-5 ítems, 6 baratija; KAN-45) | `(participante_id, slot)` |
+| `equipo_partida` | Objetivos de cada equipo en una Partida: torres, inhibidores, dragones, heraldos y barones (KAN-45) | `(partida_id, equipo)` |
 | `formula_version` | Versiones de la Fórmula; a lo sumo una vigente | `codigo` |
 | `formula_peso` | Peso de cada Métrica por Rol en una versión | `(versión, rol, métrica)` |
 | `evaluacion` | Nota y Puesto de un Participante con una versión | `(participante, versión)` |
@@ -240,3 +244,12 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Retención**: igual que el resto de los datos del Perfil, sin plazo fijo (ver "Retención (KAN-26)"). Borrar un Perfil incluye sus filas de `rango_registro`, y siempre se hace con OK del usuario.
 - **Ícono y nivel**: salen del Participante de la Partida más reciente guardada, sin llamadas extra. Importar una Partida más vieja no los pisa.
 
+## Ítems, hechizos, runas y objetivos (KAN-45)
+
+- **Solo Partidas nuevas**: V12 agrega columnas nulables y tablas hijas, sin backfill. Las Partidas guardadas antes quedan con nulos y sin filas en `participante_item` ni `equipo_partida`.
+- **Slot vacío**: Riot manda `0` en un slot sin ítem. Ese slot no tiene fila en `participante_item`. El slot 6 es la baratija.
+- **Runas**: se guardan la runa clave del estilo principal (`runa_principal`, primera selección del primer estilo) y el estilo secundario (`estilo_secundario`). Una Partida sin `perks` (Remake) queda sin runas.
+- **Resultado y kills del equipo derivados (3FN)**: `equipo_partida` guarda solo los objetivos. Quién ganó y las kills del equipo salen de sus Participantes, que ya los tienen.
+- **Datos de Riot no confiables**: cada valor nuevo se lee como entero acotado (ids de 1 a 99999, nivel de 1 a 30, conteos de 0 a 1000, a lo sumo 4 estilos, 6 selecciones y 16 equipos). Un valor que falta, no es entero o está fuera de rango queda vacío y no invalida la Partida. Los mismos topes están como `CHECK` en la base.
+- **Borrado**: `participante_item` se borra con su Participante y `equipo_partida` con su Partida (`ON DELETE CASCADE`), así que borrar una Partida o los Participantes de un Perfil arrastra sus ítems. Todo borrado real se hace con OK del usuario.
+- **Volumen**: una Partida suma hasta 70 filas en `participante_item` (10 jugadores por 7 slots) y 2 en `equipo_partida`. Son filas de pocos bytes: unos 5 KB por Partida con índices, frente a los ~0,5 GB de Neon Free. Conviene revisarlo con `pg_total_relation_size` cuando la base crezca.

@@ -1,6 +1,9 @@
 package com.genlol.api.ingesta;
 
+import static com.genlol.api.ingesta.PartidasDePrueba.EQUIPOS;
 import static com.genlol.api.ingesta.PartidasDePrueba.diez;
+import static com.genlol.api.ingesta.PartidasDePrueba.jsonCompleto;
+import static com.genlol.api.ingesta.PartidasDePrueba.leer;
 import static com.genlol.api.ingesta.PartidasDePrueba.participante;
 import static com.genlol.api.ingesta.PartidasDePrueba.partida;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -133,6 +136,96 @@ class MapeoPartidaTest {
                 p.championId(), p.win(), p.gameEndedInEarlySurrender(), p.timePlayed(), p.kills(), p.deaths(), p.assists(),
                 p.totalMinionsKilled(), p.neutralMinionsKilled(), p.goldEarned(), p.totalDamageDealtToChampions(),
                 p.visionScore(), p.damageDealtToObjectives(), p.turretKills(), p.dragonKills(), p.baronKills(),
-                null, null, null, null, icono, nivel);
+                null, null, null, null, icono, nivel, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    // --- KAN-45: ítems, hechizos, runas, nivel y objetivos --------------------------------
+
+    private static PartidaImportada completa(String equipamientoPrimero, String equipos) {
+        return MapeoPartida.mapear("LA2_45", Plataforma.LA2, leer(jsonCompleto("LA2_45", "yo", equipamientoPrimero, equipos)))
+                .orElseThrow();
+    }
+
+    private static Equipamiento delPrimero(String equipamiento) {
+        return completa(equipamiento, EQUIPOS).jugadores().getFirst().equipamiento();
+    }
+
+    @Test
+    void losItemsVanASuSlotYElCeroEsUnSlotVacio() {
+        assertThat(completa(null, EQUIPOS).jugadores()).allSatisfy(j ->
+                assertThat(j.equipamiento().items()).containsExactly(3006, 3031, null, 6672, null, null, 3340));
+    }
+
+    @Test
+    void tomaLosDosHechizos() {
+        assertThat(completa(null, EQUIPOS).jugadores().getFirst().equipamiento()).satisfies(e -> {
+            assertThat(e.hechizo1()).isEqualTo(4);
+            assertThat(e.hechizo2()).isEqualTo(14);
+        });
+    }
+
+    @Test
+    void tomaLaRunaPrincipalYElEstiloSecundario() {
+        assertThat(completa(null, EQUIPOS).jugadores().getFirst().equipamiento()).satisfies(e -> {
+            assertThat(e.runaPrincipal()).isEqualTo(8005);
+            assertThat(e.estiloSecundario()).isEqualTo(8100);
+        });
+    }
+
+    @Test
+    void tomaElNivelDeCampeonYLosObjetivosDeCadaEquipo() {
+        PartidaImportada p = completa(null, EQUIPOS);
+
+        assertThat(p.jugadores()).allSatisfy(j -> assertThat(j.equipamiento().nivelCampeon()).isEqualTo(16));
+        assertThat(p.equipos()).containsExactly(
+                new ObjetivosEquipo((short) 100, 8, 1, 3, 1, 1),
+                new ObjetivosEquipo((short) 200, 3, 0, 1, 0, 0));
+    }
+
+    @Test
+    void unJsonViejoSinLosCamposNuevosQuedaConNulosSinFallar() {
+        PartidaImportada p = MapeoPartida.mapear("LA2_46", Plataforma.LA2, leer(PartidasDePrueba.json("LA2_46", "yo", 420, 10)))
+                .orElseThrow();
+
+        assertThat(p.jugadores()).hasSize(10).allSatisfy(j -> assertThat(j.equipamiento()).isEqualTo(Equipamiento.VACIO));
+        assertThat(p.equipos()).isEmpty();
+    }
+
+    @Test
+    void unItemOHechizoFueraDeRangoONoEnteroQuedaVacioSinRechazarLaPartida() {
+        Equipamiento e = delPrimero("\"item0\":100000,\"item1\":-1,\"item2\":\"3006\",\"item3\":1.5,\"item4\":null,"
+                + "\"item5\":{},\"item6\":3340,\"summoner1Id\":99999999999,\"summoner2Id\":\"x\",\"champLevel\":31");
+
+        assertThat(e.items()).containsExactly(null, null, null, null, null, null, 3340);
+        assertThat(e.hechizo1()).isNull();
+        assertThat(e.hechizo2()).isNull();
+        assertThat(e.nivelCampeon()).isNull();
+    }
+
+    @Test
+    void unaPartidaSinPerksOConPerksRarosSeGuardaSinRunas() {
+        assertThat(delPrimero("")).satisfies(e -> {          // remake: Riot no manda perks
+            assertThat(e.runaPrincipal()).isNull();
+            assertThat(e.estiloSecundario()).isNull();
+        });
+        assertThat(delPrimero("\"perks\":{\"styles\":\"no-es-lista\"}").runaPrincipal()).isNull();
+        assertThat(delPrimero("\"perks\":{\"styles\":[{},{},{},{},{}]}").estiloSecundario()).isNull();   // más de 4 estilos
+        assertThat(delPrimero("\"perks\":{\"styles\":[{\"style\":8000,\"selections\":"
+                + "[{\"perk\":1},{},{},{},{},{},{}]},{\"style\":8100}]}")).satisfies(e -> {          // más de 6 selecciones
+            assertThat(e.runaPrincipal()).isNull();
+            assertThat(e.estiloSecundario()).isEqualTo(8100);
+        });
+    }
+
+    @Test
+    void losEquiposInvalidosORepetidosSeOmitenYUnConteoRaroQuedaNulo() {
+        PartidaImportada p = completa(null, "[{\"teamId\":100,\"objectives\":{\"tower\":{\"kills\":-1},"
+                + "\"dragon\":{\"kills\":\"2\"},\"baron\":{\"kills\":2}}},{\"teamId\":100},{\"teamId\":0},"
+                + "{\"teamId\":\"200\"},{\"teamId\":200,\"objectives\":\"x\"}]");
+
+        assertThat(p.equipos()).containsExactly(
+                new ObjetivosEquipo((short) 100, null, null, null, null, 2),
+                new ObjetivosEquipo((short) 200, null, null, null, null, null));
+        assertThat(completa(null, "{\"teamId\":100}").equipos()).isEmpty();      // no es lista
     }
 }

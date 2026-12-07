@@ -20,7 +20,15 @@ public record PartidaRiot(Metadata metadata, Info info) {
             long gameStartTimestamp,
             long gameDuration,
             String gameVersion,
-            List<Participante> participants) {
+            List<Participante> participants,
+            // Objetivos por equipo (KAN-45): como JsonNode, se valida en ObjetivosEquipo.
+            JsonNode teams) {
+
+        /** Sin equipos: para armar Partidas en tests. */
+        public Info(String platformId, int queueId, long gameStartTimestamp, long gameDuration, String gameVersion,
+                List<Participante> participants) {
+            this(platformId, queueId, gameStartTimestamp, gameDuration, gameVersion, participants, null);
+        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -54,7 +62,20 @@ public record PartidaRiot(Metadata metadata, Info info) {
             JsonNode challenges,
             // Ícono y nivel del Perfil en esa Partida (KAN-39): nulos si Riot no los manda.
             Integer profileIcon,
-            Integer summonerLevel) {
+            Integer summonerLevel,
+            // Ítems, hechizos, runas y nivel de campeón (KAN-45): como JsonNode por el mismo motivo
+            // que el estilo. Se validan en Equipamiento.
+            JsonNode item0,
+            JsonNode item1,
+            JsonNode item2,
+            JsonNode item3,
+            JsonNode item4,
+            JsonNode item5,
+            JsonNode item6,
+            JsonNode summoner1Id,
+            JsonNode summoner2Id,
+            JsonNode perks,
+            JsonNode champLevel) {
 
         /**
          * Sin datos de estilo: para armar Partidas en tests. Jackson usa el constructor canónico (los
@@ -68,7 +89,8 @@ public record PartidaRiot(Metadata metadata, Info info) {
             this(puuid, riotIdGameName, riotIdTagline, teamId, teamPosition, championId, win,
                     gameEndedInEarlySurrender, timePlayed, kills, deaths, assists, totalMinionsKilled,
                     neutralMinionsKilled, goldEarned, totalDamageDealtToChampions, visionScore,
-                    damageDealtToObjectives, turretKills, dragonKills, baronKills, null, null, null, null, null, null);
+                    damageDealtToObjectives, turretKills, dragonKills, baronKills, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 }
