@@ -73,7 +73,7 @@ erDiagram
   CASCADE`): es la unidad de la retención. Un Perfil con Participaciones no se puede borrar: primero
   se purgan sus Partidas (que también son de otros jugadores). Índices por fecha para purgar:
   `partida.inicio` y `perfil.ultima_actualizacion`.
-- **Retención (KAN-26).** Sin plazo fijo, como op.gg y u.gg: Perfiles y Partidas se guardan mientras
+- **Retención (KAN-26).** Sin plazo fijo, como op.gg (u.gg no publica una política legible): Perfiles y Partidas se guardan mientras
   el servicio los use. Se borran a pedido del titular (contacto de la política de privacidad) o al
   llegar la lista GDPR de Riot. Hoy es un borrado manual, con OK del usuario; no hay lista de
   exclusión, así que los datos pueden volver a entrar al importar Partidas compartidas.
