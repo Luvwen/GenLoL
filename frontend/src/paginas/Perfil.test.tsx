@@ -216,7 +216,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     renderizarPerfil()
 
     expect(await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })).toBeInTheDocument()
-    expect(screen.getByText('10 V · 10 D')).toHaveClass('tramo--celeste')
+    expect(screen.getByText('10 V · 10 D')).toHaveClass('nivel-4')
 
     // Dos avisos seguidos mientras carga: un solo pedido.
     await conCentinela()

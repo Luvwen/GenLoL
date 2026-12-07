@@ -2,8 +2,8 @@ import { COLAS_HISTORIAL, ID_CAMPEON, type ColaHistorial, type FiltrosHistorial,
 import { ROLES } from './roles'
 
 /*
- * Lógica pura del historial v2 (KAN-48): resumen de las Partidas cargadas, tramos de color y
- * filtros leídos de la URL. Sin React, para probarla sola.
+ * Lógica pura del historial v2 (KAN-48): resumen de las Partidas cargadas y filtros
+ * leídos de la URL. Sin React, para probarla sola.
  */
 
 export type ResumenPartidas = {
@@ -29,33 +29,6 @@ export function resumir(partidas: readonly PartidaResumen[]): ResumenPartidas {
     notaPromedio: promedio(partidas.flatMap((p) => (p.nota === null ? [] : [p.nota]))),
     puestoPromedio: promedio(partidas.flatMap((p) => (p.puesto === null ? [] : [p.puesto]))),
   }
-}
-
-export type TramoWinrate = 'carmesi' | 'rojo-intenso' | 'rojo' | 'rojo-leve' | 'celeste' | 'azul-dorado' | 'dorado'
-
-/**
- * Tramo de color del % de victorias, en tramos de 10 (decisión del 2026-12-07). Se usa el % redondeado,
- * el mismo que se muestra como texto: así el color y el número nunca se contradicen.
- */
-export function tramoWinrate(winrate: number): TramoWinrate {
-  const pct = Math.round(winrate)
-  if (pct < 20) return 'carmesi'
-  if (pct < 30) return 'rojo-intenso'
-  if (pct < 40) return 'rojo'
-  if (pct < 50) return 'rojo-leve'
-  if (pct < 60) return 'celeste'
-  if (pct < 70) return 'azul-dorado'
-  return 'dorado'
-}
-
-export type NivelNota = 'baja' | 'media' | 'alta' | 'excelente'
-
-/** Color de la Nota (0 a 10): menos de 5 baja, hasta 7 media, hasta 8,5 alta y desde ahí excelente. */
-export function nivelNota(nota: number): NivelNota {
-  if (nota < 5) return 'baja'
-  if (nota < 7) return 'media'
-  if (nota < 8.5) return 'alta'
-  return 'excelente'
 }
 
 const esCola = (valor: number): valor is ColaHistorial => (COLAS_HISTORIAL as readonly number[]).includes(valor)
