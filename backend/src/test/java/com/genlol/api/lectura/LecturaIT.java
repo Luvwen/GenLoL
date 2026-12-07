@@ -380,4 +380,42 @@ class LecturaIT {
         assertThat(esquemas.get("Rasgos").get("properties").has("estado")).isTrue();
         assertThat(esquemas.get("Rasgo").get("properties").has("diferenciaPorcentual")).isTrue();
     }
+
+    @Test
+    void elPerfilExponeIconoNivelRangoActualYRangosPorTemporada() throws Exception {
+        enRiot("Rankeado", "puuid-rankeado", partida("LA2_89000", 420, -1, false));
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/puuid-rankeado")).willReturn(okJson("""
+                [{"queueType":"RANKED_SOLO_5x5","tier":"PLATINUM","rank":"III","leaguePoints":12,"wins":40,"losses":38}]""")));
+        ok("/perfiles/la2/Rankeado-LAS");
+
+        // Una temporada ya terminada con dos registros: el rango final es el último antes del fin.
+        long id = jdbc.queryForObject("SELECT id FROM perfil WHERE puuid = 'puuid-rankeado'", Long.class);
+        jdbc.update("""
+                INSERT INTO temporada (codigo, nombre, inicio, fin)
+                VALUES ('TEST-PASADA', 'Temporada de prueba', '2020-01-01Z', '2020-06-01Z') ON CONFLICT DO NOTHING""");
+        jdbc.update("""
+                INSERT INTO rango_registro (perfil_id, cola_id, tier_codigo, division, lp, victorias, derrotas, registrado_en)
+                VALUES (?, 420, 'SILVER', 'I', 80, 10, 9, '2020-03-01Z'), (?, 420, 'GOLD', 'IV', 5, 20, 15, '2020-05-30Z'),
+                       (?, 420, 'GOLD', 'III', 50, 25, 15, '2020-07-01Z')""", id, id, id);
+        jdbc.update("UPDATE perfil SET icono_id = 4568, nivel_invocador = 312 WHERE id = ?", id);
+
+        JsonNode perfil = ok("/perfiles/la2/Rankeado-LAS");
+
+        assertThat(perfil.get("iconoId").asInt()).isEqualTo(4568);
+        assertThat(perfil.get("nivel").asInt()).isEqualTo(312);
+        assertThat(perfil.get("rangos")).singleElement().satisfies(r -> {
+            assertThat(r.get("cola").get("id").asInt()).isEqualTo(420);
+            assertThat(r.get("tier").asString()).isEqualTo("PLATINUM");
+            assertThat(r.get("division").asString()).isEqualTo("III");
+            assertThat(r.get("lp").asInt()).isEqualTo(12);
+            assertThat(r.get("victorias").asInt()).isEqualTo(40);
+        });
+        assertThat(perfil.get("temporadas")).singleElement().satisfies(t -> {
+            assertThat(t.get("temporada").asString()).isEqualTo("TEST-PASADA");
+            assertThat(t.get("tier").asString()).isEqualTo("GOLD");
+            assertThat(t.get("division").asString()).isEqualTo("IV");
+            assertThat(t.get("lp").asInt()).isEqualTo(5);
+        });
+        assertThat(perfil.toString()).doesNotContain("puuid").doesNotContain("perfilId");
+    }
 }

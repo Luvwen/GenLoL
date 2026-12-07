@@ -340,4 +340,57 @@ class ModeloDatosIT {
         assertThatThrownBy(() -> comoRolApp("TRUNCATE partida CASCADE")).rootCause().hasMessageContaining("permission denied");
         assertThatThrownBy(() -> comoRolApp("DELETE FROM flyway_schema_history")).rootCause().hasMessageContaining("permission denied");
     }
+
+    // --- rango y temporadas (KAN-39) --------------------------------------
+
+    @Test
+    void elCatalogoDeTemporadasNoSeSolapaYTieneUnaSolaVigente() {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM temporada WHERE fin IS NULL", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM temporada a JOIN temporada b ON a.codigo < b.codigo
+                 WHERE a.inicio < COALESCE(b.fin, 'infinity') AND b.inicio < COALESCE(a.fin, 'infinity')""",
+                Integer.class)).isZero();
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO temporada (codigo, nombre, inicio) VALUES ('X-ABIERTA', 'x', now())"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO temporada (codigo, nombre, inicio, fin) VALUES ('X-AL-REVES', 'x', now(), now() - interval '1 day')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void losTiersVienenEnOrden() {
+        assertThat(jdbc.queryForList("SELECT codigo FROM tier ORDER BY orden", String.class)).containsExactly("IRON",
+                "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER");
+    }
+
+    @Test
+    void unRegistroDeRangoRespetaSusRestricciones() {
+        long perfil = perfil();
+        String insertar = """
+                INSERT INTO rango_registro (perfil_id, cola_id, tier_codigo, division, lp, victorias, derrotas)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""";
+
+        jdbc.update(insertar, perfil, 420, "GOLD", "II", 45, 30, 25);
+        jdbc.update(insertar, perfil, 440, "MASTER", null, 120, 10, 4);
+
+        assertThatThrownBy(() -> jdbc.update(insertar, perfil, 420, "gold", "II", 1, 1, 1))
+                .isInstanceOf(DataIntegrityViolationException.class);           // tier fuera del catálogo
+        assertThatThrownBy(() -> jdbc.update(insertar, perfil, 420, "GOLD", "V", 1, 1, 1))
+                .isInstanceOf(DataIntegrityViolationException.class);           // división inválida
+        assertThatThrownBy(() -> jdbc.update(insertar, perfil, 420, "GOLD", "I", -1, 1, 1))
+                .isInstanceOf(DataIntegrityViolationException.class);           // LP negativo
+        assertThatThrownBy(() -> jdbc.update(insertar, perfil, 99999, "GOLD", "I", 1, 1, 1))
+                .isInstanceOf(DataIntegrityViolationException.class);           // cola inexistente
+    }
+
+    @Test
+    void losPerfilesSinPartidasNuevasQuedanSinIconoNiNivel() {
+        long perfil = perfil();
+
+        assertThat(jdbc.queryForMap("SELECT icono_id, nivel_invocador FROM perfil WHERE id = ?", perfil))
+                .containsEntry("icono_id", null).containsEntry("nivel_invocador", null);
+        assertThatThrownBy(() -> jdbc.update("UPDATE perfil SET nivel_invocador = 0 WHERE id = ?", perfil))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
 }

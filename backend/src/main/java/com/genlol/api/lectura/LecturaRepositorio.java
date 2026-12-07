@@ -22,11 +22,13 @@ import org.springframework.transaction.annotation.Transactional;
 class LecturaRepositorio {
 
     record PerfilGuardado(long id, String nombre, String etiqueta, String region, Instant ultimaActualizacion,
-            Instant proximaActualizacion) {
+            Instant proximaActualizacion, Integer iconoId, Integer nivel) {
     }
 
     private static final String PERFIL = """
-            SELECT id, nombre_juego, etiqueta, region_codigo, ultima_actualizacion, actualizable_desde FROM perfil""";
+            SELECT id, nombre_juego, etiqueta, region_codigo, ultima_actualizacion, actualizable_desde, icono_id,
+                   nivel_invocador
+              FROM perfil""";
 
     /** Partida marcada: evaluable, sin Remake y con al menos un Abandono. */
     private static final String MARCADA = """
@@ -161,7 +163,45 @@ class LecturaRepositorio {
 
     private static PerfilGuardado perfil(ResultSet rs, int n) throws SQLException {
         return new PerfilGuardado(rs.getLong("id"), rs.getString("nombre_juego"), rs.getString("etiqueta"),
-                rs.getString("region_codigo"), instante(rs, "ultima_actualizacion"), instante(rs, "actualizable_desde"));
+                rs.getString("region_codigo"), instante(rs, "ultima_actualizacion"), instante(rs, "actualizable_desde"),
+                rs.getObject("icono_id", Integer.class), rs.getObject("nivel_invocador", Integer.class));
+    }
+
+    /** Rango actual por cola: el último registro dentro de la temporada en curso (sin temporada: ninguno). */
+    List<Respuestas.Rango> rangosActuales(long perfilId) {
+        return jdbc.sql("""
+                        SELECT DISTINCT ON (r.cola_id) r.cola_id, c.nombre AS cola, c.evaluable, r.tier_codigo,
+                               r.division, r.lp, r.victorias, r.derrotas, r.registrado_en
+                          FROM rango_registro r
+                          JOIN cola c ON c.id = r.cola_id
+                          JOIN temporada t ON t.inicio <= now() AND (t.fin IS NULL OR t.fin > now())
+                         WHERE r.perfil_id = :perfil AND r.registrado_en >= t.inicio
+                         ORDER BY r.cola_id, r.registrado_en DESC, r.id DESC""")
+                .param("perfil", perfilId)
+                .query((rs, n) -> new Respuestas.Rango(cola(rs), rs.getString("tier_codigo"), rs.getString("division"),
+                        rs.getInt("lp"), rs.getInt("victorias"), rs.getInt("derrotas"), instante(rs, "registrado_en")))
+                .list();
+    }
+
+    /**
+     * Rango final de cada temporada terminada, por cola: el último registro antes de su fin. Se
+     * deriva al leer (no hay columna que lo guarde). Solo temporadas con registros del Perfil.
+     */
+    List<Respuestas.RangoTemporada> rangosPorTemporada(long perfilId) {
+        return jdbc.sql("""
+                        SELECT * FROM (
+                            SELECT DISTINCT ON (t.codigo, r.cola_id) t.codigo, t.nombre, t.inicio, r.cola_id,
+                                   c.nombre AS cola, c.evaluable, r.tier_codigo, r.division, r.lp
+                              FROM rango_registro r
+                              JOIN cola c ON c.id = r.cola_id
+                              JOIN temporada t ON r.registrado_en >= t.inicio AND r.registrado_en < t.fin
+                             WHERE r.perfil_id = :perfil AND t.fin <= now()
+                             ORDER BY t.codigo, r.cola_id, r.registrado_en DESC, r.id DESC) finales
+                         ORDER BY inicio DESC, cola_id""")
+                .param("perfil", perfilId)
+                .query((rs, n) -> new Respuestas.RangoTemporada(rs.getString("codigo"), rs.getString("nombre"), cola(rs),
+                        rs.getString("tier_codigo"), rs.getString("division"), rs.getInt("lp")))
+                .list();
     }
 
     private static Respuestas.Cola cola(ResultSet rs) throws SQLException {

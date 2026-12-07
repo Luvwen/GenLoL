@@ -16,6 +16,7 @@ import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.riot.CuentaRiot;
 import com.genlol.api.riot.PartidaRiot;
 import com.genlol.api.riot.Plataforma;
+import com.genlol.api.riot.RangoRiot;
 import com.genlol.api.riot.RiotClient;
 import com.genlol.api.riot.RiotException;
 import com.genlol.api.riot.RiotId;
@@ -133,6 +134,7 @@ public class ImportacionService {
                 long perfilId = tx.execute(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
                         nombre, etiqueta));
                 int nuevas = importarPartidas(cuenta.puuid(), plataforma);
+                registrarRango(perfilId, cuenta.puuid(), plataforma);
                 tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, props.cooldown()));
                 return new Resultado(perfilId, false, nuevas);
             } finally {
@@ -165,6 +167,28 @@ public class ImportacionService {
                     "Error al guardar la importación, reintentar más tarde", e);
         } finally {
             cupos.release();
+        }
+    }
+
+    /**
+     * Rango actual del Perfil buscado (League-v4, KAN-39): una llamada por búsqueda o Actualización,
+     * nunca para los demás Participantes. Si Riot o la base fallan, la búsqueda sigue: queda el
+     * último rango registrado.
+     */
+    void registrarRango(long perfilId, String puuid, Plataforma plataforma) {
+        List<RangoRiot> entradas;
+        try {
+            entradas = riot.rangos(puuid, plataforma);
+        } catch (RiotException.NoEncontrado e) {
+            return;
+        } catch (RiotException e) {
+            log.warn("Rango no disponible: Riot falló, queda el último registrado");
+            return;
+        }
+        try {
+            tx.executeWithoutResult(s -> MapeoRango.mapear(entradas).forEach(r -> repositorio.registrarRango(perfilId, r)));
+        } catch (DataAccessException | TransactionException e) {
+            log.warn("No se pudo guardar el rango, queda el último registrado");
         }
     }
 

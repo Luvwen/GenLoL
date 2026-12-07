@@ -25,8 +25,22 @@ final class Respuestas {
             EstadoNota estado, boolean marcada) {
     }
 
+    /**
+     * @param iconoId     ícono de su Partida más reciente; nulo si no hay dato
+     * @param nivel       nivel de invocador de su Partida más reciente; nulo si no hay dato
+     * @param rangos      rango actual por cola (último registro de la temporada en curso)
+     * @param temporadas  rango final de cada temporada terminada con registros, de la más nueva a la más vieja
+     */
     record Perfil(String nombre, String etiqueta, String region, Instant ultimaActualizacion,
-            Instant proximaActualizacion, Pagina<PartidaResumen> historial) {
+            Instant proximaActualizacion, Pagina<PartidaResumen> historial, Integer iconoId, Integer nivel,
+            List<Rango> rangos, List<RangoTemporada> temporadas) {
+    }
+
+    /** Rango de una cola. {@code division} es nula de Maestro para arriba. */
+    record Rango(Cola cola, String tier, String division, int lp, int victorias, int derrotas, Instant registradoEn) {
+    }
+
+    record RangoTemporada(String temporada, String nombre, Cola cola, String tier, String division, int lp) {
     }
 
     record MetricaDesglose(String metrica, BigDecimal valor, BigDecimal referencia) {

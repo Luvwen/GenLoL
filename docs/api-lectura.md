@@ -35,6 +35,14 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `estado` vale `OK` (con `rol`, `partidasUsadas` y las listas, que pueden venir vacías) o `DATOS_INSUFICIENTES` (menos de 5 Partidas o sin media con qué comparar).
   - Con `DATOS_INSUFICIENTES` la respuesta tiene siempre la misma forma: `rol` null, `partidasUsadas` 0 y listas vacías, para no revelar cuánto jugó.
   - `campeonId` es el id numérico de Riot (1 a 99999); otro valor da 400.
+- **Perfil: ícono, nivel y rango** (KAN-39):
+  - `iconoId` y `nivel` son los de la Partida más reciente guardada del Perfil. Valen null si no hay dato (Partidas anteriores a V11).
+  - `rangos`: el rango actual por cola. Cada elemento trae `cola`, `tier`, `division`, `lp`, `victorias`, `derrotas` y `registradoEn`.
+    - Es el último registro dentro de la temporada en curso; sin registros en ella, la lista viene vacía.
+    - `division` es null de Maestro para arriba.
+    - Se registra con League-v4 en cada búsqueda que importa el Perfil y en cada Actualización, y solo para el Perfil buscado. Leer el Perfil después no consulta a Riot.
+    - Si League-v4 falla, la búsqueda sigue y queda el último rango registrado.
+  - `temporadas`: el rango final de cada temporada terminada en la que hay registros del Perfil, por cola. Es el último registro antes del fin de la temporada y se calcula al leer. Van de la temporada más nueva a la más vieja.
 - **Datos expuestos**: no se exponen PUUID ni ids internos. Las Partidas se identifican por su id de Riot.
 - **Caché**: todas las respuestas llevan `Cache-Control: no-store`.
 
