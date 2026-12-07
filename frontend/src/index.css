@@ -480,6 +480,196 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
+/* Cuerpo del Perfil (KAN-42): columna lateral + historial; una sola columna en móvil. */
+.perfil__cuerpo {
+  display: grid;
+  gap: var(--espacio-5);
+  align-items: start;
+}
+
+.perfil__principal {
+  display: grid;
+  gap: var(--espacio-4);
+  min-width: 0;
+}
+
+@media (min-width: 60rem) {
+  .perfil__cuerpo {
+    grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
+  }
+}
+
+.lateral {
+  display: grid;
+  gap: var(--espacio-4);
+  min-width: 0;
+}
+
+.lateral__bloque {
+  display: grid;
+  gap: var(--espacio-3);
+  padding: var(--espacio-4);
+}
+
+.lateral__titulo {
+  font-size: var(--texto-md);
+  font-weight: 600;
+}
+
+.lateral__vacio,
+.grafico-lp__vacio {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+  line-height: 1.5;
+}
+
+/* Selector de cola: botones con aria-pressed, operables con teclado. */
+.lateral__selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: var(--espacio-1);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-medio);
+  background: var(--superficie);
+}
+
+.lateral__opcion {
+  min-height: 2.25rem;
+  border: 0;
+  border-radius: var(--radio-chico);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: var(--texto-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lateral__opcion:hover {
+  color: var(--texto);
+}
+
+.lateral__opcion[aria-pressed='true'] {
+  background: var(--superficie-alta);
+  color: var(--texto);
+  box-shadow: inset 0 0 0 1px var(--borde);
+}
+
+.rangos-cola {
+  display: grid;
+  gap: var(--espacio-3);
+  margin: 0;
+}
+
+.rangos-cola__fila {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.rangos-cola__cola {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.rangos-cola__datos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2);
+  margin: 0;
+}
+
+.rangos-cola__vd {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.grafico-lp {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+}
+
+.grafico-lp__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radio-chico);
+  background: var(--fondo);
+}
+
+.grafico-lp__linea {
+  stroke: var(--acento);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.grafico-lp__marca {
+  stroke: var(--fondo);
+  stroke-width: 2;
+}
+
+.grafico-lp__marca--sube {
+  fill: var(--exito);
+}
+
+.grafico-lp__marca--baja {
+  fill: var(--peligro);
+}
+
+.grafico-lp__pico {
+  fill: var(--rango-oro);
+  stroke: var(--fondo);
+  stroke-width: 2;
+}
+
+.grafico-lp__pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--espacio-1) var(--espacio-3);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.lista-lateral {
+  display: grid;
+  gap: var(--espacio-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-lateral__fila {
+  display: grid;
+  gap: var(--espacio-1);
+  padding: var(--espacio-2);
+  border-radius: var(--radio-chico);
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.lista-lateral__fila:hover {
+  background: var(--superficie-alta);
+}
+
+.lista-lateral__nombre {
+  overflow-wrap: anywhere;
+  font-size: var(--texto-sm);
+  font-weight: 600;
+}
+
+.lista-lateral__datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--espacio-3);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Historial */
 .historial {
   display: grid;

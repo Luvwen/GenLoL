@@ -98,5 +98,35 @@ export type ResultadoActualizacion = { partidasNuevas: number; proximaActualizac
 export const actualizarPerfil = (region: CodigoRegion, riotId: RiotId, signal?: AbortSignal) =>
   apiPost<ResultadoActualizacion>(`${base(region, riotId)}/actualizar`, signal)
 
+/** Colas con rango (League-v4): lista cerrada para el selector, el gráfico y los resúmenes (KAN-42). */
+export const COLAS_RANGO = [420, 440] as const
+export type ColaRango = (typeof COLAS_RANGO)[number]
+
+export type ResumenCampeon = {
+  campeonId: number
+  partidas: number
+  victorias: number
+  winrate: number
+  kda: number
+  notaPromedio: number | null
+}
+
+export type CompaneroFrecuente = { nombre: string; etiqueta: string; partidas: number; victorias: number; winrate: number }
+
+export type Resumen = { campeones: ResumenCampeon[]; jugasteCon: CompaneroFrecuente[] }
+
+export type PuntoLp = { fecha: string; tier: string; division: string | null; lp: number }
+
+/** Días del gráfico de LP (KAN-42). */
+export const DIAS_LP = 30
+
+/** Campeones y "jugaste con" de la temporada en curso para una cola (KAN-40). Nunca importa. */
+export const obtenerResumen = (region: CodigoRegion, riotId: RiotId, cola: ColaRango, signal?: AbortSignal) =>
+  apiGet<Resumen>(`${base(region, riotId)}/resumen?cola=${cola}`, signal)
+
+/** Serie de LP de los últimos 30 días, de la más vieja a la más nueva (KAN-40). Nunca importa. */
+export const obtenerSerieLp = (region: CodigoRegion, riotId: RiotId, cola: ColaRango, signal?: AbortSignal) =>
+  apiGet<PuntoLp[]>(`${base(region, riotId)}/lp?cola=${cola}&dias=${DIAS_LP}`, signal)
+
 /** Coincide con el tamaño por defecto del servidor, que es el de la primera página del Perfil. */
 export const TAMANO_PAGINA = 20
