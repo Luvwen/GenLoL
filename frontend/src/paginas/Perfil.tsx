@@ -10,7 +10,7 @@ import {
   type ResultadoActualizacion,
 } from '../api/perfiles'
 import { Boton } from '../componentes/Boton'
-import { BotonActualizar } from '../componentes/BotonActualizar'
+import { EncabezadoPerfil } from '../componentes/EncabezadoPerfil'
 import { Cargando, ErrorEstado, Vacio } from '../componentes/Estados'
 import { FilaPartida } from '../componentes/FilaPartida'
 import { useIdioma } from '../i18n/idioma'
@@ -131,21 +131,7 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
 
   return (
     <div className="perfil">
-      <header className="perfil__cabecera">
-        <div>
-          <h1 className="perfil__nombre">
-            {perfil.nombre}
-            <span className="perfil__etiqueta">#{perfil.etiqueta}</span>
-          </h1>
-          <p className="perfil__region">{t(`region.${esRegion(perfil.region) ? perfil.region : region}`)}</p>
-        </div>
-        <BotonActualizar
-          region={region}
-          riotId={riotId}
-          proximaActualizacion={perfil.proximaActualizacion}
-          onActualizado={alActualizar}
-        />
-      </header>
+      <EncabezadoPerfil perfil={perfil} region={region} riotId={riotId} onActualizado={alActualizar} />
 
       {/* Siempre montado: los lectores anuncian el cambio de texto, no una región que aparece. */}
       <p className={nuevas !== null && perfilAlDia ? 'perfil__aviso' : 'solo-lector'} role="status">

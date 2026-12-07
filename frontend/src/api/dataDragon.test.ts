@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cargarCatalogo, DATA_DRAGON, reiniciarCatalogo } from './dataDragon'
+import { cargarCatalogo, cargarVersion, DATA_DRAGON, reiniciarCatalogo, urlIcono } from './dataDragon'
 
 const CHAMPION = {
   data: {
@@ -132,5 +132,29 @@ describe('catálogo de Data Dragon', () => {
   it('falla si la red no responde', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('network'))))
     await expect(cargarCatalogo('es')).rejects.toThrow()
+  })
+})
+
+describe('ícono de invocador', () => {
+  beforeEach(() => reiniciarCatalogo())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('la versión sale del catálogo, sin peticiones extra', async () => {
+    const fetchMock = simular()
+    await cargarCatalogo('es')
+
+    expect(await cargarVersion('es')).toBe('26.23.1')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('la URL solo se arma con un entero acotado y una versión válida', () => {
+    expect(urlIcono('26.23.1', 4568)).toBe(`${DATA_DRAGON}/cdn/26.23.1/img/profileicon/4568.png`)
+    expect(urlIcono('26.23.1', 0)).not.toBeNull()
+    for (const id of [-1, 1.5, 100_001, Number.NaN, '4568', null, undefined]) {
+      expect(urlIcono('26.23.1', id)).toBeNull()
+    }
+    for (const version of ['latest', '../26.23.1', '26.23', null]) {
+      expect(urlIcono(version, 1)).toBeNull()
+    }
   })
 })

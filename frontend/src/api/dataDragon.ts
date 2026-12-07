@@ -25,15 +25,42 @@ const OPCIONES: RequestInit = { credentials: 'omit', referrerPolicy: 'no-referre
 type Guardado = { version: string; guardado: number; campeones: [number, string, string][] }
 
 const enMemoria = new Map<Idioma, Catalogo>()
+/** Versión validada del último catálogo armado (descargado o leído de la caché). */
+let versionVigente: string | null = null
 const enVuelo = new Map<Idioma, Promise<Catalogo>>()
 
 /** Solo para tests: olvida la caché en memoria y las peticiones en vuelo. */
 export function reiniciarCatalogo() {
   enMemoria.clear()
   enVuelo.clear()
+  versionVigente = null
 }
 
 export const urlImagen = (version: string, id: string) => `${DATA_DRAGON}/cdn/${version}/img/champion/${id}.png`
+
+const ICONO_MAXIMO = 100_000
+
+/**
+ * URL del ícono de invocador (KAN-41). Se arma solo con un entero acotado y una versión validada:
+ * nunca con una URL que venga de la API. Cualquier otra cosa da null (sin petición).
+ */
+export function urlIcono(version: unknown, iconoId: unknown): string | null {
+  if (typeof version !== 'string' || !VERSION.test(version)) return null
+  if (!esIconoId(iconoId)) return null
+  return `${DATA_DRAGON}/cdn/${version}/img/profileicon/${iconoId}.png`
+}
+
+/** Id de ícono aceptable: entero entre 0 y 100000. */
+export function esIconoId(iconoId: unknown): iconoId is number {
+  return typeof iconoId === 'number' && Number.isInteger(iconoId) && iconoId >= 0 && iconoId <= ICONO_MAXIMO
+}
+
+/** Versión vigente de Data Dragon: la del catálogo del idioma (misma caché y petición en vuelo). */
+export async function cargarVersion(idioma: Idioma): Promise<string> {
+  await cargarCatalogo(idioma)
+  if (!versionVigente) throw new Error('sin versión de Data Dragon')
+  return versionVigente
+}
 
 /** Catálogo de campeones del idioma; una sola petición en vuelo por idioma, caché de 24 h. */
 export function cargarCatalogo(idioma: Idioma, ahora: () => number = Date.now): Promise<Catalogo> {
@@ -91,6 +118,7 @@ function extraer(datos: unknown): [number, string, string][] {
 }
 
 function armar(version: string, campeones: [number, string, string][]): Catalogo {
+  versionVigente = version
   return new Map(campeones.map(([clave, id, nombre]) => [clave, { nombre, imagen: urlImagen(version, id) }]))
 }
 
