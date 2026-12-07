@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-rou
 import { ProveedorIdioma } from './i18n/idioma'
 import { ProveedorCampeones } from './componentes/Campeon'
 import { Layout } from './Layout'
+import { DocumentoLegal } from './legal/DocumentoLegal'
 import { Inicio } from './paginas/Inicio'
 import { NoEncontrada } from './paginas/NoEncontrada'
 import { DetallePartida } from './paginas/DetallePartida'
@@ -18,6 +19,8 @@ export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
         { path: 'perfil/:region/:riotId', element: <Perfil /> },
         { path: 'perfil/:region/:riotId/personaje/:campeonId', element: <PerfilPersonaje /> },
         { path: 'partida/:id', element: <DetallePartida /> },
+        { path: 'privacidad', element: <DocumentoLegal documento="privacidad" /> },
+        { path: 'terminos', element: <DocumentoLegal documento="terminos" /> },
         { path: '*', element: <NoEncontrada /> },
       ],
     },

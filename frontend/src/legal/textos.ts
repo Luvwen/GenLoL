@@ -1,0 +1,252 @@
+import type { Idioma } from '../i18n/idioma'
+
+/**
+ * Política de privacidad y términos de uso (KAN-26), en ES y EN con la misma estructura. Lo que se
+ * declara tiene que coincidir con lo que hace la app (docs/observabilidad.md, docs/api-lectura.md):
+ * si cambia el tratamiento de datos, se actualiza este texto y la fecha.
+ */
+export const EMAIL_CONTACTO = 'genlol.business@gmail.com'
+export const ACTUALIZADO = '2026-12-06'
+
+/** Un párrafo puede incluir {email}: se muestra como enlace al correo de contacto. */
+export type Seccion = { titulo: string; parrafos: string[]; lista?: string[] }
+export type Documento = { titulo: string; actualizado: string; secciones: Seccion[] }
+export type Documentos = { privacidad: Documento; terminos: Documento }
+
+const es: Documentos = {
+  privacidad: {
+    titulo: 'Política de privacidad',
+    actualizado: 'Última actualización: 6 de diciembre de 2026',
+    secciones: [
+      {
+        titulo: 'Quiénes somos',
+        parrafos: [
+          'GenLoL es un sitio de análisis de partidas de League of Legends, operado desde Argentina. Esta política explica qué datos tratamos, para qué y cómo podés pedir que los eliminemos. Contacto: {email}.',
+        ],
+      },
+      {
+        titulo: 'Qué datos tratamos',
+        parrafos: [
+          'No hay registro ni inicio de sesión: no pedimos nombre, correo ni contraseña. Cuando alguien busca un Perfil, obtenemos de la API pública de Riot Games y guardamos:',
+        ],
+        lista: [
+          'El Riot ID (nombre y etiqueta) y la región del Perfil.',
+          'El PUUID, un identificador técnico que asigna Riot. Lo usamos internamente y no lo mostramos.',
+          'El historial de partidas y sus estadísticas públicas, incluidas las de los demás participantes de cada partida.',
+          'Las notas, puestos y rasgos de estilo que calculamos a partir de esas estadísticas.',
+        ],
+      },
+      {
+        titulo: 'Datos técnicos',
+        parrafos: [
+          'Para limitar abusos usamos tu dirección IP en memoria durante unos minutos; no la guardamos. Los registros técnicos del servidor no incluyen Riot ID, PUUID ni la IP en claro: solo un seudónimo que no se puede revertir.',
+          'No usamos cookies, publicidad ni herramientas de seguimiento o analítica. Tu navegador guarda localmente el idioma, la región elegida y una copia de los nombres de los campeones; esos datos no se nos envían.',
+        ],
+      },
+      {
+        titulo: 'Para qué los usamos',
+        parrafos: [
+          'Solo para mostrar el historial, el detalle de cada partida y el análisis de estilo de juego en este sitio. No vendemos ni cedemos datos, no los usamos para publicidad y no armamos perfiles de personas fuera de lo que muestra el sitio.',
+          'Son datos que Riot publica a través de su API. Los tratamos por interés legítimo en ofrecer estadísticas del juego (artículo 6.1.f del RGPD) y como datos obtenidos de fuentes de acceso público (Ley 25.326 de Protección de Datos Personales de Argentina).',
+        ],
+      },
+      {
+        titulo: 'Proveedores',
+        parrafos: ['Para funcionar dependemos de estos proveedores, que pueden procesar datos fuera de tu país, por ejemplo en Estados Unidos:'],
+        lista: [
+          'Riot Games: origen de los datos del juego. El navegador carga los nombres e imágenes de los campeones desde su servicio Data Dragon, sin enviar la dirección de la página.',
+          'Render: alojamiento del sitio y del servidor.',
+          'Neon: base de datos.',
+        ],
+      },
+      {
+        titulo: 'Cuánto tiempo los guardamos',
+        parrafos: [
+          'No hay un plazo fijo: guardamos los Perfiles y las partidas mientras el servicio los use para mostrar estadísticas, igual que otros sitios de estadísticas del juego. Los eliminamos cuando lo pide su titular o cuando Riot Games nos informa que un jugador pidió borrar sus datos.',
+        ],
+      },
+      {
+        titulo: 'Tus derechos y cómo eliminar un Perfil',
+        parrafos: [
+          'Podés pedir acceso, rectificación o eliminación de tus datos, u oponerte a su tratamiento, escribiendo a {email} con tu Riot ID y región. Podemos pedirte una prueba de que la cuenta es tuya. Respondemos dentro de los plazos legales.',
+          'Al eliminar un Perfil borramos lo que tenemos guardado. Como los datos son públicos en la API de Riot, si alguien vuelve a buscarlo se podrían importar de nuevo; si querés evitarlo, indicalo en tu pedido.',
+          'La Agencia de Acceso a la Información Pública, en su carácter de órgano de control de la Ley 25.326, tiene la atribución de atender las denuncias y reclamos de quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.',
+        ],
+      },
+      {
+        titulo: 'Menores',
+        parrafos: [
+          'El sitio no está dirigido a menores y no les pedimos datos. Los datos de juego que mostramos son los que Riot publica para cualquier cuenta.',
+        ],
+      },
+      {
+        titulo: 'Cambios',
+        parrafos: ['Si cambiamos esta política, actualizamos la fecha de arriba. Los cambios importantes se indican en el sitio.'],
+      },
+    ],
+  },
+  terminos: {
+    titulo: 'Términos de uso',
+    actualizado: 'Última actualización: 6 de diciembre de 2026',
+    secciones: [
+      {
+        titulo: 'Uso del sitio',
+        parrafos: [
+          'GenLoL es gratuito y se ofrece tal como está, sin garantías de disponibilidad ni de exactitud. Al usarlo aceptás estos términos.',
+        ],
+      },
+      {
+        titulo: 'Datos y análisis',
+        parrafos: [
+          'Los datos vienen de la API de Riot Games y pueden tener demoras, errores u omisiones. Las notas, puestos y rasgos de estilo son estimaciones propias para analizar el juego, no evaluaciones oficiales ni juicios sobre las personas.',
+        ],
+      },
+      {
+        titulo: 'Uso aceptable',
+        parrafos: ['No está permitido:'],
+        lista: [
+          'Hacer consultas automatizadas o masivas, o intentar esquivar los límites de uso.',
+          'Usar el sitio para acosar, señalar o perjudicar a otros jugadores.',
+          'Intentar acceder a partes del servicio que no son públicas o afectar su funcionamiento.',
+        ],
+      },
+      {
+        titulo: 'Riot Games',
+        parrafos: [
+          'GenLoL no está respaldado por Riot Games y no refleja las opiniones de Riot Games ni de nadie involucrado oficialmente en la producción o gestión de las propiedades de Riot Games. Riot Games y todas las propiedades asociadas son marcas comerciales o marcas registradas de Riot Games, Inc.',
+        ],
+      },
+      {
+        titulo: 'Responsabilidad',
+        parrafos: [
+          'En la medida que lo permita la ley, no somos responsables por daños derivados del uso del sitio o de la imposibilidad de usarlo. Podemos cambiar o discontinuar el servicio en cualquier momento.',
+        ],
+      },
+      {
+        titulo: 'Ley aplicable y contacto',
+        parrafos: [
+          'Estos términos se rigen por las leyes de la República Argentina. Consultas: {email}. El tratamiento de datos se explica en la política de privacidad.',
+        ],
+      },
+    ],
+  },
+}
+
+const en: Documentos = {
+  privacidad: {
+    titulo: 'Privacy policy',
+    actualizado: 'Last updated: December 6, 2026',
+    secciones: [
+      {
+        titulo: 'Who we are',
+        parrafos: [
+          'GenLoL is a League of Legends match analysis site, operated from Argentina. This policy explains what data we process, why, and how you can ask us to delete it. Contact: {email}.',
+        ],
+      },
+      {
+        titulo: 'What data we process',
+        parrafos: [
+          'There is no sign-up or login: we never ask for your name, email or password. When someone searches for a profile, we fetch from the public Riot Games API and store:',
+        ],
+        lista: [
+          'The Riot ID (name and tag) and region of the profile.',
+          'The PUUID, a technical identifier assigned by Riot. We use it internally and never display it.',
+          'The match history and its public statistics, including those of the other participants in each match.',
+          'The ratings, ranks and play style traits we calculate from those statistics.',
+        ],
+      },
+      {
+        titulo: 'Technical data',
+        parrafos: [
+          'To prevent abuse we keep your IP address in memory for a few minutes; we do not store it. Server logs do not include Riot IDs, PUUIDs or plain IP addresses: only a pseudonym that cannot be reversed.',
+          'We do not use cookies, ads, tracking or analytics tools. Your browser stores the language, the selected region and a copy of champion names locally; that data is never sent to us.',
+        ],
+      },
+      {
+        titulo: 'Why we use it',
+        parrafos: [
+          'Only to show the match history, match details and play style analysis on this site. We do not sell or share data, use it for advertising, or build profiles of people beyond what the site displays.',
+          'This is data Riot publishes through its API. We process it based on our legitimate interest in providing game statistics (Article 6(1)(f) GDPR) and as data obtained from publicly accessible sources (Argentine Personal Data Protection Law 25,326).',
+        ],
+      },
+      {
+        titulo: 'Service providers',
+        parrafos: ['We rely on these providers, which may process data outside your country, for example in the United States:'],
+        lista: [
+          'Riot Games: source of the game data. Your browser loads champion names and images from its Data Dragon service without sending the page address.',
+          'Render: hosting for the site and the server.',
+          'Neon: database.',
+        ],
+      },
+      {
+        titulo: 'How long we keep it',
+        parrafos: [
+          'There is no fixed period: we keep profiles and matches for as long as the service uses them to show statistics, like other game statistics sites. We delete them when the owner asks, or when Riot Games tells us a player has requested deletion of their data.',
+        ],
+      },
+      {
+        titulo: 'Your rights and how to delete a profile',
+        parrafos: [
+          'You can ask to access, correct or delete your data, or object to its processing, by writing to {email} with your Riot ID and region. We may ask for proof that the account is yours. We reply within the legal deadlines.',
+          'Deleting a profile removes what we have stored. Since the data is public in the Riot API, it could be imported again if someone searches for it; if you want to avoid that, say so in your request.',
+          "Argentina's Agency for Access to Public Information, as the supervisory authority under Law 25,326, handles complaints from anyone whose rights are affected by a breach of personal data protection rules.",
+        ],
+      },
+      {
+        titulo: 'Children',
+        parrafos: [
+          'The site is not aimed at children and we do not ask them for data. The game data we show is what Riot publishes for any account.',
+        ],
+      },
+      {
+        titulo: 'Changes',
+        parrafos: ['If we change this policy, we update the date above. Significant changes are announced on the site.'],
+      },
+    ],
+  },
+  terminos: {
+    titulo: 'Terms of use',
+    actualizado: 'Last updated: December 6, 2026',
+    secciones: [
+      {
+        titulo: 'Using the site',
+        parrafos: ['GenLoL is free and provided as is, with no guarantee of availability or accuracy. By using it you accept these terms.'],
+      },
+      {
+        titulo: 'Data and analysis',
+        parrafos: [
+          'Data comes from the Riot Games API and may be delayed, wrong or incomplete. Ratings, ranks and play style traits are our own estimates for analyzing the game, not official evaluations or judgments about people.',
+        ],
+      },
+      {
+        titulo: 'Acceptable use',
+        parrafos: ['You may not:'],
+        lista: [
+          'Make automated or bulk requests, or try to get around usage limits.',
+          'Use the site to harass, single out or harm other players.',
+          'Try to access non-public parts of the service or disrupt it.',
+        ],
+      },
+      {
+        titulo: 'Riot Games',
+        parrafos: [
+          "GenLoL isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.",
+        ],
+      },
+      {
+        titulo: 'Liability',
+        parrafos: [
+          'To the extent permitted by law, we are not liable for damages arising from using or being unable to use the site. We may change or discontinue the service at any time.',
+        ],
+      },
+      {
+        titulo: 'Governing law and contact',
+        parrafos: [
+          'These terms are governed by the laws of the Argentine Republic. Questions: {email}. Data processing is explained in the privacy policy.',
+        ],
+      },
+    ],
+  },
+}
+
+export const DOCUMENTOS: Record<Idioma, Documentos> = { es, en }
