@@ -53,7 +53,7 @@ test('el Perfil carga el historial y una fila lleva al detalle', async ({ page }
   await page.goto('/perfil/la2/Jugador%20Uno-LAS')
 
   await expect(page.getByRole('heading', { name: 'Jugador Uno#LAS' })).toBeVisible()
-  await expect(page.getByRole('listitem')).toHaveCount(4)
+  await expect(page.locator('.historial > li')).toHaveCount(4)
   await expect(page.getByText('Sin Nota')).toBeVisible()
 
   await page.getByRole('link').filter({ hasText: 'Puesto 2' }).first().click()
@@ -64,10 +64,49 @@ test('en móvil no hay scroll horizontal y pasa axe', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await simularApi(page)
   await page.goto('/perfil/la2/Jugador%20Uno-LAS')
-  await expect(page.getByRole('listitem')).toHaveCount(4)
+  await expect(page.locator('.historial > li')).toHaveCount(4)
 
   const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(desborde).toBeLessThanOrEqual(0)
   const { default: AxeBuilder } = await import('@axe-core/playwright')
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 })
+
+test('el encabezado muestra rangos, ícono de reemplazo, nivel y forma, y pasa axe a 360 y 1440', async ({ page }) => {
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+  await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
+  const solo = { id: 420, nombre: 'Ranked Solo/Duo', evaluable: true }
+  await page.route('**/perfiles/la2/**', (r) =>
+    r.fulfill({
+      json: {
+        nombre: 'Jugador Uno',
+        etiqueta: 'LAS',
+        region: 'la2',
+        ultimaActualizacion: null,
+        proximaActualizacion: null,
+        historial: { items: [fila('LA2_1')], pagina: 0, tamano: 20, hayMas: false },
+        iconoId: 4568,
+        nivel: 312,
+        rangos: [{ cola: solo, tier: 'CHALLENGER', division: null, lp: 1450, victorias: 300, derrotas: 200, registradoEn: '2026-12-06T00:00:00Z' }],
+        temporadas: [{ temporada: '2026-S2', nombre: 'Split 2', cola: solo, tier: 'GRANDMASTER', division: null, lp: 800 }],
+        forma: { partidas: 20, victorias: 13, winrate: 65, notaPromedio: 7.4, puestoPromedio: 3.1 },
+      },
+    }),
+  )
+
+  for (const ancho of [360, 1440]) {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await page.goto('/perfil/la2/Jugador%20Uno-LAS')
+    const rangos = page.getByRole('list', { name: 'Rangos' })
+    await expect(rangos.getByRole('listitem')).toHaveText(['Solo/Duo Retador 1450 LP', 'Flex Sin rango', '2026-S2 Solo/Duo Gran Maestro'])
+    await expect(page.getByRole('heading', { name: 'Últimas 20 partidas evaluables' })).toBeVisible()
+    await expect(page.getByTestId('icono-reemplazo')).toHaveText('J')
+    await expect(page.locator('.icono-perfil__nivel')).toHaveText('Nivel 312')
+
+    const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
+    const { default: AxeBuilder } = await import('@axe-core/playwright')
+    expect((await new AxeBuilder({ page }).analyze()).violations, `axe a ${ancho}px`).toEqual([])
+  }
+})
+

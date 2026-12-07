@@ -105,7 +105,8 @@ describe('pantalla de Perfil', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando')
     expect(await screen.findByRole('heading', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
-    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    // Los rangos del encabezado también son una lista: se cuentan solo las filas del historial.
+    expect(document.querySelectorAll('.historial > li')).toHaveLength(1)
   })
 
   it('sin Partidas muestra el estado vacío', async () => {
@@ -200,7 +201,7 @@ describe('pantalla de Perfil', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Actualizar' }))
 
     expect(await screen.findByText('Llegó 1 Partida nueva.')).toBeInTheDocument()
-    expect(await screen.findAllByRole('listitem')).toHaveLength(2)
+    await vi.waitFor(() => expect(document.querySelectorAll('.historial > li')).toHaveLength(2))
     expect(screen.getByRole('button', { name: 'Actualizar' })).toBeDisabled()
   })
 })

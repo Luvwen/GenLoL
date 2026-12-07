@@ -33,6 +33,36 @@ export type Perfil = {
   ultimaActualizacion: string | null
   proximaActualizacion: string | null
   historial: Pagina<PartidaResumen>
+  /** De la Partida más reciente guardada; null sin dato (KAN-39). */
+  iconoId?: number | null
+  nivel?: number | null
+  /** Rango actual por cola, dentro de la temporada en curso. */
+  rangos?: Rango[]
+  /** Rango final de cada temporada terminada con registros, de la más nueva a la más vieja. */
+  temporadas?: RangoTemporada[]
+  /** Últimas 20 Partidas evaluables con Nota (KAN-40). */
+  forma?: FormaReciente | null
+}
+
+export type Rango = {
+  cola: Cola
+  tier: string
+  division: string | null
+  lp: number
+  victorias: number
+  derrotas: number
+  registradoEn: string
+}
+
+export type RangoTemporada = { temporada: string; nombre: string; cola: Cola; tier: string; division: string | null; lp: number }
+
+/** winrate de 0 a 100; con 0 Partidas, los promedios vienen en null. */
+export type FormaReciente = {
+  partidas: number
+  victorias: number
+  winrate: number | null
+  notaPromedio: number | null
+  puestoPromedio: number | null
 }
 
 const base = (region: CodigoRegion, riotId: RiotId) => `/perfiles/${segmento(region)}/${segmento(riotIdEnRuta(riotId))}`
