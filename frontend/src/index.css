@@ -904,7 +904,8 @@ p {
   text-align: center;
 }
 
-.fila-partida__pila {
+.fila-partida__pila,
+.equipo-partida__pila {
   display: grid;
   gap: 2px;
 }
@@ -1672,7 +1673,7 @@ p {
   }
 }
 
-.participantes__etiqueta {
+.participante__etiqueta {
   color: var(--texto-suave);
   font-weight: 400;
 }

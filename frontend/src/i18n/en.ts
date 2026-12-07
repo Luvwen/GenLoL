@@ -145,7 +145,7 @@ export const en: Diccionario = {
   'detalle.objetivo.heraldos': 'Heralds',
   'detalle.objetivo.barones': 'Barons',
   'detalle.version': 'Patch {version}',
-  'detalle.jugadorAusente': 'That player is not in this match. Pick one from the table to see their Breakdown.',
+  'detalle.jugadorAusente': 'That player is not in this match. Pick another with the selector or from the Teams tab to see their Breakdown.',
   'detalle.puestoDe': 'Rank {puesto} of {total}',
   'detalle.cs': 'CS',
   'detalle.equipoAzul': 'Blue team',

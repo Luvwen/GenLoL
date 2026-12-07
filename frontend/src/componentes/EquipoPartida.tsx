@@ -73,7 +73,7 @@ export function EquipoPartida({
                 <span className="participante__nombre-bloque">
                   <button type="button" className="participante__nombre" aria-pressed={actual} onClick={() => onElegir(p)}>
                     {p.nombre}
-                    <span className="participantes__etiqueta">#{p.etiqueta}</span>
+                    <span className="participante__etiqueta">#{p.etiqueta}</span>
                   </button>
                   {p.duo && (
                     <span className="participante__duo">
@@ -85,11 +85,11 @@ export function EquipoPartida({
               </div>
 
               <div className="participante__build">
-                <span className="fila-partida__pila">
+                <span className="equipo-partida__pila">
                   <IconoRecurso tipo="hechizos" id={p.hechizo1} tamano={20} />
                   <IconoRecurso tipo="hechizos" id={p.hechizo2} tamano={20} />
                 </span>
-                <span className="fila-partida__pila">
+                <span className="equipo-partida__pila">
                   <IconoRecurso tipo="runas" id={p.runaPrincipal} tamano={20} />
                   <IconoRecurso tipo="runas" id={p.estiloSecundario} tamano={20} />
                 </span>

@@ -144,7 +144,7 @@ export const es = {
   'detalle.objetivo.heraldos': 'Heraldos',
   'detalle.objetivo.barones': 'Barones',
   'detalle.version': 'Parche {version}',
-  'detalle.jugadorAusente': 'Ese jugador no está en esta Partida. Elegí uno de la tabla para ver su Desglose.',
+  'detalle.jugadorAusente': 'Ese jugador no está en esta Partida. Elegí otro con el selector o desde la pestaña Equipos para ver su Desglose.',
   'detalle.puestoDe': 'Puesto {puesto} de {total}',
   'detalle.cs': 'CS',
   'detalle.equipoAzul': 'Equipo azul',

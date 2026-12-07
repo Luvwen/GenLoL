@@ -203,6 +203,15 @@ describe('detalle de Partida', () => {
     expect(screen.queryByRole('term')).not.toBeInTheDocument()
   })
 
+  it('una Partida sin participantes muestra el estado vacío en las dos pestañas', async () => {
+    responder(200, { ...detalle(), participantes: [] })
+    renderizar(rutas, { ruta: '/partida/LA2_1' })
+
+    expect(await screen.findByText('Esta Partida no tiene participantes guardados.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Nota y rasgos' }))
+    expect(await screen.findByText('Esta Partida no tiene participantes guardados.')).toBeInTheDocument()
+  })
+
   it('si el jugador de la URL no está en la Partida, lo avisa', async () => {
     responder(200, detalle())
     renderizar(rutas, { ruta: '/partida/LA2_1?jugador=Otro-XYZ' })
