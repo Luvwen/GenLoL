@@ -6,7 +6,6 @@ import type { Idioma } from '../i18n/idioma'
  * si cambia el tratamiento de datos, se actualiza este texto y la fecha.
  */
 export const EMAIL_CONTACTO = 'genlol.business@gmail.com'
-export const ACTUALIZADO = '2026-12-06'
 
 /** Un párrafo puede incluir {email}: se muestra como enlace al correo de contacto. */
 export type Seccion = { titulo: string; parrafos: string[]; lista?: string[] }
@@ -39,7 +38,7 @@ const es: Documentos = {
       {
         titulo: 'Datos técnicos',
         parrafos: [
-          'Para limitar abusos usamos tu dirección IP en memoria durante unos minutos; no la guardamos. Los registros técnicos del servidor no incluyen Riot ID, PUUID ni la IP en claro: solo un seudónimo que no se puede revertir.',
+          'Para limitar abusos usamos tu dirección IP en memoria durante unos minutos; no la guardamos. Los registros técnicos de nuestro servidor no incluyen Riot ID, PUUID ni la IP en claro: solo un seudónimo que no se puede revertir. El proveedor de alojamiento puede registrar la IP en sus propios registros por un tiempo breve.',
           'No usamos cookies, publicidad ni herramientas de seguimiento o analítica. Tu navegador guarda localmente el idioma, la región elegida y una copia de los nombres de los campeones; esos datos no se nos envían.',
         ],
       },
@@ -52,10 +51,10 @@ const es: Documentos = {
       },
       {
         titulo: 'Proveedores',
-        parrafos: ['Para funcionar dependemos de estos proveedores, que pueden procesar datos fuera de tu país, por ejemplo en Estados Unidos:'],
+        parrafos: ['Para funcionar dependemos de estos proveedores, que procesan datos fuera de Argentina, principalmente en Estados Unidos:'],
         lista: [
-          'Riot Games: origen de los datos del juego. El navegador carga los nombres e imágenes de los campeones desde su servicio Data Dragon, sin enviar la dirección de la página.',
-          'Render: alojamiento del sitio y del servidor.',
+          'Riot Games: origen de los datos del juego. El navegador carga los nombres e imágenes de los campeones desde su servicio Data Dragon: Riot recibe tu dirección IP al servirlos, pero no la dirección de la página que estás viendo.',
+          'Render: alojamiento del sitio y del servidor, en Estados Unidos.',
           'Neon: base de datos.',
         ],
       },
@@ -69,7 +68,7 @@ const es: Documentos = {
         titulo: 'Tus derechos y cómo eliminar un Perfil',
         parrafos: [
           'Podés pedir acceso, rectificación o eliminación de tus datos, u oponerte a su tratamiento, escribiendo a {email} con tu Riot ID y región. Podemos pedirte una prueba de que la cuenta es tuya. Respondemos dentro de los plazos legales.',
-          'Al eliminar un Perfil borramos lo que tenemos guardado. Como los datos son públicos en la API de Riot, si alguien vuelve a buscarlo se podrían importar de nuevo; si querés evitarlo, indicalo en tu pedido.',
+          'Al eliminar un Perfil borramos su registro y las partidas guardadas en las que participó. Como esos datos son públicos en la API de Riot, pueden volver a guardarse si alguien busca ese Perfil o si se importan partidas de otros jugadores en las que también participó. Por ahora no podemos impedir que eso pase; si ocurre, podés volver a pedir la eliminación.',
           'La Agencia de Acceso a la Información Pública, en su carácter de órgano de control de la Ley 25.326, tiene la atribución de atender las denuncias y reclamos de quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.',
         ],
       },
@@ -81,7 +80,7 @@ const es: Documentos = {
       },
       {
         titulo: 'Cambios',
-        parrafos: ['Si cambiamos esta política, actualizamos la fecha de arriba. Los cambios importantes se indican en el sitio.'],
+        parrafos: ['Si cambiamos esta política, publicamos la nueva versión en esta página y actualizamos la fecha de arriba.'],
       },
     ],
   },
@@ -158,7 +157,7 @@ const en: Documentos = {
       {
         titulo: 'Technical data',
         parrafos: [
-          'To prevent abuse we keep your IP address in memory for a few minutes; we do not store it. Server logs do not include Riot IDs, PUUIDs or plain IP addresses: only a pseudonym that cannot be reversed.',
+          'To prevent abuse we keep your IP address in memory for a few minutes; we do not store it. Our server logs do not include Riot IDs, PUUIDs or plain IP addresses: only a pseudonym that cannot be reversed. Our hosting provider may record the IP in its own logs for a short time.',
           'We do not use cookies, ads, tracking or analytics tools. Your browser stores the language, the selected region and a copy of champion names locally; that data is never sent to us.',
         ],
       },
@@ -171,10 +170,10 @@ const en: Documentos = {
       },
       {
         titulo: 'Service providers',
-        parrafos: ['We rely on these providers, which may process data outside your country, for example in the United States:'],
+        parrafos: ['We rely on these providers, which process data outside Argentina, mainly in the United States:'],
         lista: [
-          'Riot Games: source of the game data. Your browser loads champion names and images from its Data Dragon service without sending the page address.',
-          'Render: hosting for the site and the server.',
+          'Riot Games: source of the game data. Your browser loads champion names and images from its Data Dragon service: Riot receives your IP address when serving them, but not the address of the page you are viewing.',
+          'Render: hosting for the site and the server, in the United States.',
           'Neon: database.',
         ],
       },
@@ -188,7 +187,7 @@ const en: Documentos = {
         titulo: 'Your rights and how to delete a profile',
         parrafos: [
           'You can ask to access, correct or delete your data, or object to its processing, by writing to {email} with your Riot ID and region. We may ask for proof that the account is yours. We reply within the legal deadlines.',
-          'Deleting a profile removes what we have stored. Since the data is public in the Riot API, it could be imported again if someone searches for it; if you want to avoid that, say so in your request.',
+          'Deleting a profile removes its record and the stored matches it took part in. Since that data is public in the Riot API, it may be stored again if someone searches for that profile or if matches of other players it also took part in are imported. We cannot prevent that for now; if it happens, you can ask for deletion again.',
           "Argentina's Agency for Access to Public Information, as the supervisory authority under Law 25,326, handles complaints from anyone whose rights are affected by a breach of personal data protection rules.",
         ],
       },
@@ -200,7 +199,7 @@ const en: Documentos = {
       },
       {
         titulo: 'Changes',
-        parrafos: ['If we change this policy, we update the date above. Significant changes are announced on the site.'],
+        parrafos: ['If we change this policy, we publish the new version on this page and update the date above.'],
       },
     ],
   },
