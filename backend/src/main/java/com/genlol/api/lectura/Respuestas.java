@@ -19,10 +19,25 @@ final class Respuestas {
     record Pagina<T>(List<T> items, int pagina, int tamano, boolean hayMas) {
     }
 
-    /** Una fila del historial: solo Nota y Puesto, sin Desglose. */
+    /**
+     * Una fila del historial: Nota y Puesto sin Desglose, más lo de KAN-46. En Partidas anteriores a
+     * KAN-45 los ítems vienen todos nulos y hechizos, runas y nivel de campeón nulos.
+     *
+     * @param items        siete slots (0-5 ítems, 6 baratija); null = slot vacío
+     * @param csPorMinuto  nulo si la Partida no tiene duración
+     * @param kp           participación en kills en porcentaje (0 a 100); nula si el equipo no hizo kills
+     * @param dano         daño a campeones
+     * @param participantes los jugadores de la Partida, por equipo, con su duo probable
+     */
     record PartidaResumen(String id, Cola cola, Instant inicio, int duracionSegundos, int campeonId, String rol,
             boolean gano, int asesinatos, int muertes, int asistencias, BigDecimal nota, Integer puesto,
-            EstadoNota estado, boolean marcada) {
+            EstadoNota estado, boolean marcada, List<Integer> items, Integer hechizo1, Integer hechizo2,
+            Integer runaPrincipal, Integer estiloSecundario, Integer nivelCampeon, BigDecimal csPorMinuto,
+            BigDecimal kp, int dano, List<ParticipanteResumen> participantes) {
+    }
+
+    /** Un jugador de una Partida del historial: solo su Riot ID, sin PUUID ni rango. */
+    record ParticipanteResumen(int campeonId, int equipo, String nombre, String etiqueta, boolean duo) {
     }
 
     /**

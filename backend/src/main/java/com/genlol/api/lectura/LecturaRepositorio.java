@@ -5,6 +5,9 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,10 +69,24 @@ class LecturaRepositorio {
     }
 
     Respuestas.Pagina<Respuestas.PartidaResumen> historial(long perfilId, Paginado paginado) {
-        List<Respuestas.PartidaResumen> filas = jdbc.sql("""
-                        SELECT p.riot_id, p.inicio, p.duracion_segundos, p.es_remake, c.id AS cola_id, c.nombre AS cola,
-                               c.evaluable, x.campeon_id, x.rol, x.gano, x.abandono, x.asesinatos, x.muertes,
-                               x.asistencias, e.nota, e.puesto, e.participante_id IS NOT NULL AS evaluado,
+        return historial(perfilId, paginado, FiltrosHistorial.NINGUNO);
+    }
+
+    /**
+     * Página del historial con filtros (KAN-46). Son 4 consultas fijas por página, sea cual sea su
+     * tamaño (filas, ítems, participantes y pares para los duos): sin N+1.
+     */
+    Respuestas.Pagina<Respuestas.PartidaResumen> historial(long perfilId, Paginado paginado, FiltrosHistorial filtros) {
+        record Fila(long participanteId, long partidaId, Respuestas.PartidaResumen base, int cs, int killsEquipo) {
+        }
+        var consulta = jdbc.sql("""
+                        SELECT x.id AS participante_id, p.id AS partida_id, p.riot_id, p.inicio, p.duracion_segundos,
+                               p.es_remake, c.id AS cola_id, c.nombre AS cola, c.evaluable, x.campeon_id, x.rol, x.gano,
+                               x.abandono, x.asesinatos, x.muertes, x.asistencias, x.cs, x.dano_campeones, x.hechizo1,
+                               x.hechizo2, x.runa_principal, x.estilo_secundario, x.nivel_campeon, e.nota, e.puesto,
+                               e.participante_id IS NOT NULL AS evaluado,
+                               (SELECT sum(t.asesinatos) FROM participante t
+                                 WHERE t.partida_id = x.partida_id AND t.equipo = x.equipo) AS kills_equipo,
                         """ + MARCADA + """
                          AS marcada
                           FROM participante x JOIN partida p ON p.id = x.partida_id JOIN cola c ON c.id = p.cola_id
@@ -77,18 +94,116 @@ class LecturaRepositorio {
                         """ + VersionDeLectura.SQL + """
                         )
                          WHERE x.perfil_id = :perfil
+                        """ + (filtros.cola() == null ? "" : " AND p.cola_id = :cola\n")
+                        + (filtros.campeon() == null ? "" : " AND x.campeon_id = :campeon\n")
+                        + (filtros.rol() == null ? "" : " AND x.rol = :rol\n") + """
                          ORDER BY p.inicio DESC, p.id DESC
                          LIMIT :limite OFFSET :desde""")
-                .param("perfil", perfilId).param("limite", paginado.tamano() + 1).param("desde", paginado.desde())
-                .query((rs, n) -> new Respuestas.PartidaResumen(rs.getString("riot_id"), cola(rs),
-                        instante(rs, "inicio"), rs.getInt("duracion_segundos"), rs.getInt("campeon_id"),
-                        rs.getString("rol"), rs.getBoolean("gano"), rs.getInt("asesinatos"), rs.getInt("muertes"),
-                        rs.getInt("asistencias"), rs.getBigDecimal("nota"), (Integer) rs.getObject("puesto"),
-                        estado(rs), rs.getBoolean("marcada")))
+                .param("perfil", perfilId).param("limite", paginado.tamano() + 1).param("desde", paginado.desde());
+        if (filtros.cola() != null) {
+            consulta = consulta.param("cola", filtros.cola());
+        }
+        if (filtros.campeon() != null) {
+            consulta = consulta.param("campeon", filtros.campeon());
+        }
+        if (filtros.rol() != null) {
+            consulta = consulta.param("rol", filtros.rol());
+        }
+        List<Fila> filas = consulta.query((rs, n) -> new Fila(rs.getLong("participante_id"), rs.getLong("partida_id"),
+                new Respuestas.PartidaResumen(rs.getString("riot_id"), cola(rs), instante(rs, "inicio"),
+                        rs.getInt("duracion_segundos"), rs.getInt("campeon_id"), rs.getString("rol"), rs.getBoolean("gano"),
+                        rs.getInt("asesinatos"), rs.getInt("muertes"), rs.getInt("asistencias"), rs.getBigDecimal("nota"),
+                        (Integer) rs.getObject("puesto"), estado(rs), rs.getBoolean("marcada"), List.of(),
+                        (Integer) rs.getObject("hechizo1"), (Integer) rs.getObject("hechizo2"),
+                        (Integer) rs.getObject("runa_principal"), (Integer) rs.getObject("estilo_secundario"),
+                        entero(rs, "nivel_campeon"), null, null, rs.getInt("dano_campeones"), List.of()),
+                rs.getInt("cs"), rs.getInt("kills_equipo")))
                 .list();
         boolean hayMas = filas.size() > paginado.tamano();
-        return new Respuestas.Pagina<>(List.copyOf(hayMas ? filas.subList(0, paginado.tamano()) : filas),
-                paginado.pagina(), paginado.tamano(), hayMas);
+        List<Fila> pagina = hayMas ? filas.subList(0, paginado.tamano()) : filas;
+        if (pagina.isEmpty()) {
+            return new Respuestas.Pagina<>(List.of(), paginado.pagina(), paginado.tamano(), false);
+        }
+
+        Map<Long, List<Respuestas.ParticipanteResumen>> participantes = participantesConDuo(
+                pagina.stream().map(Fila::partidaId).toList());
+        Map<Long, Integer[]> items = new HashMap<>();
+        jdbc.sql("SELECT participante_id, slot, item_id FROM participante_item WHERE participante_id IN (:ids)")
+                .param("ids", pagina.stream().map(Fila::participanteId).toList())
+                .query(rs -> {
+                    items.computeIfAbsent(rs.getLong("participante_id"), k -> new Integer[SLOTS_ITEMS])
+                            [rs.getInt("slot")] = rs.getInt("item_id");
+                });
+
+        List<Respuestas.PartidaResumen> resumenes = pagina.stream().map(f -> {
+            Respuestas.PartidaResumen b = f.base();
+            return new Respuestas.PartidaResumen(b.id(), b.cola(), b.inicio(), b.duracionSegundos(), b.campeonId(),
+                    b.rol(), b.gano(), b.asesinatos(), b.muertes(), b.asistencias(), b.nota(), b.puesto(), b.estado(),
+                    b.marcada(), Collections.unmodifiableList(Arrays.asList(
+                            items.getOrDefault(f.participanteId(), new Integer[SLOTS_ITEMS]))),
+                    b.hechizo1(), b.hechizo2(), b.runaPrincipal(), b.estiloSecundario(), b.nivelCampeon(),
+                    CalculosFila.csPorMinuto(f.cs(), b.duracionSegundos()),
+                    CalculosFila.participacionKills(b.asesinatos(), b.asistencias(), f.killsEquipo()), b.dano(),
+                    participantes.getOrDefault(f.partidaId(), List.of()));
+        }).toList();
+        return new Respuestas.Pagina<>(resumenes, paginado.pagina(), paginado.tamano(), hayMas);
+    }
+
+    /** Slots de ítems de un Participante (0-5 ítems, 6 baratija). */
+    private static final int SLOTS_ITEMS = 7;
+
+    /**
+     * Los jugadores de esas Partidas, por equipo y en el orden de Riot, con su duo probable. Los
+     * pares se cuentan solo para los compañeros de equipo de estas Partidas (no sobre toda la base).
+     */
+    private Map<Long, List<Respuestas.ParticipanteResumen>> participantesConDuo(List<Long> partidas) {
+        record Jugador(Duos.Jugador clave, Respuestas.ParticipanteResumen datos) {
+        }
+        List<Jugador> jugadores = jdbc.sql("""
+                        SELECT x.partida_id, x.perfil_id, x.equipo, x.campeon_id, o.nombre_juego, o.etiqueta
+                          FROM participante x JOIN perfil o ON o.id = x.perfil_id
+                         WHERE x.partida_id IN (:partidas)
+                         ORDER BY x.partida_id, x.equipo, x.id""")
+                .param("partidas", partidas)
+                .query((rs, n) -> new Jugador(
+                        new Duos.Jugador(rs.getLong("partida_id"), rs.getLong("perfil_id"), rs.getInt("equipo")),
+                        new Respuestas.ParticipanteResumen(rs.getInt("campeon_id"), rs.getInt("equipo"),
+                                rs.getString("nombre_juego"), rs.getString("etiqueta"), false)))
+                .list();
+        Map<Duos.Par, Integer> juntos = new HashMap<>();
+        jdbc.sql("""
+                        WITH pares AS (
+                            SELECT DISTINCT a.perfil_id AS menor, b.perfil_id AS mayor
+                              FROM participante a
+                              JOIN participante b ON b.partida_id = a.partida_id AND b.equipo = a.equipo
+                                                 AND b.perfil_id > a.perfil_id
+                             WHERE a.partida_id IN (:partidas))
+                        SELECT menor, mayor,
+                               (SELECT count(*) FROM (
+                                    SELECT 1 FROM participante x
+                                      JOIN participante y ON y.partida_id = x.partida_id AND y.perfil_id = pares.mayor
+                                                         AND y.equipo = x.equipo
+                                     WHERE x.perfil_id = pares.menor
+                                     LIMIT :minimo) t) AS juntos
+                          FROM pares""")
+                .param("partidas", partidas).param("minimo", Duos.MINIMO_PARTIDAS_JUNTOS)
+                .query(rs -> {
+                    juntos.put(new Duos.Par(rs.getLong("menor"), rs.getLong("mayor")), rs.getInt("juntos"));
+                });
+        var duos = Duos.marcar(jugadores.stream().map(Jugador::clave).toList(), juntos);
+        Map<Long, List<Respuestas.ParticipanteResumen>> porPartida = new LinkedHashMap<>();
+        for (Jugador j : jugadores) {
+            Respuestas.ParticipanteResumen d = j.datos();
+            porPartida.computeIfAbsent(j.clave().partida(), k -> new ArrayList<>()).add(duos.contains(j.clave())
+                    ? new Respuestas.ParticipanteResumen(d.campeonId(), d.equipo(), d.nombre(), d.etiqueta(), true) : d);
+        }
+        porPartida.replaceAll((k, v) -> List.copyOf(v));
+        return porPartida;
+    }
+
+    private static Integer entero(ResultSet rs, String columna) throws SQLException {
+        Object valor = rs.getObject(columna);
+        return valor == null ? null : ((Number) valor).intValue();
     }
 
     /** Detalle sin rasgos de estilo ({@code rasgos} queda null): los completa {@link DetallePartidaService}. */

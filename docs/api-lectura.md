@@ -6,7 +6,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | Método y ruta | Qué devuelve |
 | --- | --- |
 | `GET /perfiles/{region}/{Nombre-TAG}` | El Perfil y la primera página de su historial. Si el Perfil no está guardado, lo importa (KAN-13). Si ya está, no consulta a Riot. |
-| `GET /perfiles/{region}/{Nombre-TAG}/partidas?pagina=0&tamano=20` | El historial paginado de un Perfil ya guardado, de la Partida más nueva a la más vieja. `tamano` va de 1 a 50. |
+| `GET /perfiles/{region}/{Nombre-TAG}/partidas?pagina=0&tamano=20&cola=&campeon=&rol=` | El historial paginado de un Perfil ya guardado, de la Partida más nueva a la más vieja, con filtros opcionales y combinables (KAN-46). `tamano` va de 1 a 20 y `pagina` de 0 a 500. |
 | `GET /partidas/{idDeRiot}` | El detalle de una Partida: los Participantes ordenados por Puesto, con Nota, Desglose y rasgos de estilo. |
 | `GET /perfiles/{region}/{Nombre-TAG}/personajes/{campeonId}/rasgos` | Fortalezas y Puntos débiles del jugador con un personaje (KAN-32). No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/resumen?cola=420` | Campeones más jugados y "jugaste con" de la temporada en curso (KAN-40). Sin `cola`, todas. No importa: un Perfil no guardado da 404. |
@@ -16,7 +16,13 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 ## Reglas
 
 - **Notas**: siempre se leen con la versión de lectura de la Fórmula (KAN-19), así nunca se mezclan dos versiones.
-- **Historial**: cada Partida trae solo Nota y Puesto. El Desglose está en el detalle.
+- **Historial**: cada Partida trae Nota y Puesto, sin Desglose (está en el detalle). Desde KAN-46 suma:
+  - `items` (siempre 7 slots: 0-5 ítems, 6 baratija; null = vacío), `hechizo1`, `hechizo2`, `runaPrincipal`, `estiloSecundario` y `nivelCampeon`. Son ids de Data Dragon. En Partidas guardadas antes de KAN-45 vienen todos en null.
+  - `csPorMinuto` (un decimal; null sin duración), `kp` (participación en kills, 0 a 100, un decimal; null si el equipo no hizo kills) y `dano` (daño a campeones).
+  - `participantes`: los jugadores de la Partida por equipo, en el orden de Riot. Cada uno trae `campeonId`, `equipo`, `nombre`, `etiqueta` y `duo`. Sin PUUID ni rango.
+  - `duo` es true si ese jugador tiene en su equipo de esa Partida a alguien con quien jugó, en el mismo equipo, 2 o más Partidas guardadas. Se calcula al leer, solo para los jugadores de la página.
+- **Filtros del historial** (KAN-46): `cola` (400, 420, 440, 450 o 490), `campeon` (entero positivo) y `rol` (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM` o `UTILITY`). Sin filtros, todas. Un valor inválido da 400. Sin resultados, `items` vacío y `hayMas` false.
+- **Paginación del historial**: por número de página (offset acotado), `hayMas` indica si hay otra. "Ver más" pide `pagina + 1`. Son 4 consultas fijas por página, sin N+1.
 - **`estado`** de cada Participante:
   - `EVALUADA`: tiene Nota y Puesto.
   - `ABANDONO`: sin Nota y último.
@@ -52,7 +58,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `campeones`: hasta 20, ordenados por partidas. Cada uno trae `campeonId`, `partidas`, `victorias`, `winrate`, `kda` ((K + A) / max(M, 1)) y `notaPromedio` (null si ninguna tiene Nota, como en ARAM).
   - `jugasteCon`: quienes jugaron en el mismo equipo al menos 2 Partidas, hasta 10. Solo `nombre` y `etiqueta`, más `partidas`, `victorias` y `winrate`.
 - **Serie de LP** (KAN-40): cada punto trae `fecha`, `tier`, `division` y `lp`, tal como se registraron (ver Perfil). `cola` solo acepta 420 o 440, y `dias` va de 1 a 90; fuera de rango da 400, sin ajuste silencioso. Sin registros, `[]`.
-- **Límite por IP**: `/resumen` y `/lp` cuentan como los rasgos por personaje (límite general y control de enumeración de Perfiles).
+- **Límite por IP**: `/resumen`, `/lp` y `/partidas` cuentan como los rasgos por personaje (límite general y control de enumeración de Perfiles).
 - **Datos expuestos**: no se exponen PUUID ni ids internos. Las Partidas se identifican por su id de Riot.
 - **Caché**: todas las respuestas llevan `Cache-Control: no-store`.
 
@@ -89,7 +95,7 @@ Los errores propios de Spring MVC también traen `codigo`:
 
 Por IP y por minuto: 60 peticiones a la API pública, 15 búsquedas de Perfil (pueden importar) y 5
 Actualizaciones. Más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos (enumeración);
-los rasgos por personaje también cuentan para ese tope. Al pasarse: 429 `LIMITE_EXCEDIDO` con
+los rasgos por personaje, el resumen, la serie de LP y el historial también cuentan para ese tope. Al pasarse: 429 `LIMITE_EXCEDIDO` con
 `Retry-After`. `/health` no cuenta. La cuota de Riot la siguen protegiendo además el tope de
 importaciones simultáneas y el tope global de Actualizaciones. Detalle en
 [observabilidad.md](observabilidad.md).

@@ -31,7 +31,7 @@ class FiltroLimites extends OncePerRequestFilter {
 
     private static final Pattern PERFIL = Pattern.compile("^/perfiles/([^/]+)/([^/]+)$");
     /** Rasgos por personaje (KAN-32), resumen y serie de LP (KAN-40): no consultan a Riot, pero sirven para enumerar Perfiles. */
-    private static final Pattern LECTURA_SIN_RIOT = Pattern.compile("^/perfiles/([^/]+)/([^/]+)/(?:personajes/[^/]+/rasgos|resumen|lp)$");
+    private static final Pattern LECTURA_SIN_RIOT = Pattern.compile("^/perfiles/([^/]+)/([^/]+)/(?:personajes/[^/]+/rasgos|resumen|lp|partidas)$");
     private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
     private static final String CUERPO = """
             {"type":"about:blank","title":"Too Many Requests","status":429,\
