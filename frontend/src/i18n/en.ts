@@ -133,6 +133,10 @@ export const en: Diccionario = {
   'metrica.OBJETIVOS': 'Damage to objectives',
   'noEncontrada.titulo': 'Page not found',
   'noEncontrada.volver': 'Back to home',
+  // Riot Developer Policies notice (developer.riotgames.com/policies/general), verbatim.
   'pie.riot':
-    "GenLoL isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing League of Legends.",
+    "GenLoL isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.",
+  'pie.legal': 'Legal information',
+  'pie.privacidad': 'Privacy',
+  'pie.terminos': 'Terms',
 }
