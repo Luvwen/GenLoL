@@ -176,4 +176,17 @@ class LimitesIT {
         assertThat(rechazo.statusCode()).isEqualTo(429);
         assertThat(rechazo.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
     }
+
+    @Test
+    void enumerarPerfilesPorElResumenOLaSerieDeLpTambienSeBloquea() throws Exception {
+        int rechazadas = 0;
+        for (int i = 0; i < 8; i++) {
+            String sufijo = i % 2 == 0 ? "/resumen" : "/lp";
+            if (pedir("GET", perfil("Resumen " + i) + sufijo, "203.0.113.41").statusCode() == 429) {
+                rechazadas++;
+            }
+        }
+        assertThat(rechazadas).isEqualTo(4);
+        assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.41").statusCode()).isEqualTo(429);
+    }
 }

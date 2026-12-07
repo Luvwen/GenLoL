@@ -30,8 +30,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class FiltroLimites extends OncePerRequestFilter {
 
     private static final Pattern PERFIL = Pattern.compile("^/perfiles/([^/]+)/([^/]+)$");
-    /** Rasgos por personaje (KAN-32): no consulta a Riot, pero sirve para enumerar Perfiles. */
-    private static final Pattern RASGOS = Pattern.compile("^/perfiles/([^/]+)/([^/]+)/personajes/[^/]+/rasgos$");
+    /** Rasgos por personaje (KAN-32), resumen y serie de LP (KAN-40): no consultan a Riot, pero sirven para enumerar Perfiles. */
+    private static final Pattern LECTURA_SIN_RIOT = Pattern.compile("^/perfiles/([^/]+)/([^/]+)/(?:personajes/[^/]+/rasgos|resumen|lp)$");
     private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
     private static final String CUERPO = """
             {"type":"about:blank","title":"Too Many Requests","status":429,\
@@ -90,10 +90,10 @@ class FiltroLimites extends OncePerRequestFilter {
                         (perfil.group(1) + "/" + perfil.group(2)).toLowerCase(Locale.ROOT));
             }
         }
-        Matcher rasgos = RASGOS.matcher(ruta);
-        if (espera == 0 && "GET".equals(pedido.getMethod()) && rasgos.matches()) {
+        Matcher enumerable = LECTURA_SIN_RIOT.matcher(ruta);
+        if (espera == 0 && "GET".equals(pedido.getMethod()) && enumerable.matches()) {
             nivel = "enumeracion";
-            espera = limitador.registrarBusqueda(ip, (rasgos.group(1) + "/" + rasgos.group(2)).toLowerCase(Locale.ROOT));
+            espera = limitador.registrarBusqueda(ip, (enumerable.group(1) + "/" + enumerable.group(2)).toLowerCase(Locale.ROOT));
         }
         if (espera > 0) {
             metricas.counter("genlol.limites.rechazos", "nivel", nivel).increment();
