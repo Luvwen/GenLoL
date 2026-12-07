@@ -731,8 +731,13 @@ class LecturaIT {
                                                           ELSE 1 + (j + substr(p.riot_id, 6)::int) % 29 END
                  WHERE p.riot_id LIKE 'LA2_95%'""");
 
-        long inicio = System.nanoTime();
         JsonNode pagina = ok("/perfiles/la2/Carga0-LAS/partidas");
+        // El presupuesto se mide sobre la consulta (sin HTTP), para no depender de una CI lenta.
+        long perfil = jdbc.queryForObject("SELECT id FROM perfil WHERE puuid = 'kan46-0'", Long.class);
+        var repositorio = new LecturaRepositorio(org.springframework.jdbc.core.simple.JdbcClient.create(dataSource));
+        repositorio.historial(perfil, Paginado.primera(), FiltrosHistorial.NINGUNO);       // en caliente
+        long inicio = System.nanoTime();
+        repositorio.historial(perfil, Paginado.primera(), FiltrosHistorial.NINGUNO);
         long ms = (System.nanoTime() - inicio) / 1_000_000;
 
         assertThat(pagina.get("items").size()).isEqualTo(20);
@@ -740,6 +745,6 @@ class LecturaIT {
         assertThat(StreamSupport.stream(pagina.get("items").spliterator(), false)
                 .flatMap(f -> StreamSupport.stream(f.get("participantes").spliterator(), false))
                 .anyMatch(p -> p.get("duo").asBoolean())).isTrue();
-        assertThat(ms).as("historial con duos en ms").isLessThan(1500);
+        assertThat(ms).as("historial con duos en ms").isLessThan(1000);
     }
 }

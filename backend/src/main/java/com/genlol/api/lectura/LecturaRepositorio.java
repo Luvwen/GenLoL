@@ -154,7 +154,8 @@ class LecturaRepositorio {
 
     /**
      * Los jugadores de esas Partidas, por equipo y en el orden de Riot, con su duo probable. Los
-     * pares se cuentan solo para los compañeros de equipo de estas Partidas (no sobre toda la base).
+     * pares se cuentan solo para los compañeros de equipo de estas Partidas (no sobre toda la base),
+     * en una sola consulta agrupada; solo vuelven los que llegan al mínimo.
      */
     private Map<Long, List<Respuestas.ParticipanteResumen>> participantesConDuo(List<Long> partidas) {
         record Jugador(Duos.Jugador clave, Respuestas.ParticipanteResumen datos) {
@@ -178,14 +179,13 @@ class LecturaRepositorio {
                               JOIN participante b ON b.partida_id = a.partida_id AND b.equipo = a.equipo
                                                  AND b.perfil_id > a.perfil_id
                              WHERE a.partida_id IN (:partidas))
-                        SELECT menor, mayor,
-                               (SELECT count(*) FROM (
-                                    SELECT 1 FROM participante x
-                                      JOIN participante y ON y.partida_id = x.partida_id AND y.perfil_id = pares.mayor
-                                                         AND y.equipo = x.equipo
-                                     WHERE x.perfil_id = pares.menor
-                                     LIMIT :minimo) t) AS juntos
-                          FROM pares""")
+                        SELECT pares.menor, pares.mayor, count(*) AS juntos
+                          FROM pares
+                          JOIN participante x ON x.perfil_id = pares.menor
+                          JOIN participante y ON y.partida_id = x.partida_id AND y.perfil_id = pares.mayor
+                                             AND y.equipo = x.equipo
+                         GROUP BY pares.menor, pares.mayor
+                        HAVING count(*) >= :minimo""")
                 .param("partidas", partidas).param("minimo", Duos.MINIMO_PARTIDAS_JUNTOS)
                 .query(rs -> {
                     juntos.put(new Duos.Par(rs.getLong("menor"), rs.getLong("mayor")), rs.getInt("juntos"));

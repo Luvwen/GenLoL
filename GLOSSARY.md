@@ -14,6 +14,10 @@ _Avoid_: cuenta, usuario, invocador
 La posición que el jugador realmente ocupó en una Partida, aunque difiera de la asignada en la selección.
 _Avoid_: línea, posición asignada
 
+**Duo probable**:
+Dos jugadores del mismo equipo en una Partida que ya jugaron juntos, en el mismo equipo, 2 o más Partidas guardadas. Es una inferencia: no confirma que hayan entrado juntos a la cola.
+_Avoid_: dúo, premade, grupo
+
 ### Partidas
 
 **Partida**:
