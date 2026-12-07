@@ -44,7 +44,8 @@ class MediasRepositorio {
      * <p>Orden de locks: el {@code ORDER BY} hace que Postgres inserte (y bloquee) las filas siempre en
      * el mismo orden de clave, así dos importaciones que tocan las mismas medias se esperan en vez de
      * trabarse. El estándar SQL no lo garantiza, pero el ejecutor de Postgres inserta en el orden en que
-     * el SELECT entrega las filas; lo cubre {@code RasgosIT.acumularEnParaleloSobreLasMismasMediasNoSeTrabaYSumaTodo}.
+     * el SELECT entrega las filas. {@code RasgosIT.acumularEnParaleloSobreLasMismasMediasNoSeTrabaYSumaTodo}
+     * verifica que acumulaciones simultáneas sobre las mismas medias no se traban ni pierden sumas.
      */
     int acumular(long partidaId) {
         return jdbc.sql("""

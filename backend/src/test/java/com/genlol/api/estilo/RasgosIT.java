@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -23,11 +24,16 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -411,30 +417,32 @@ class RasgosIT {
         // El INSERT del backfill tal como está en V9, sobre la tabla vacía, en una transacción que se descarta.
         String v9;
         try (var in = getClass().getResourceAsStream("/db/migration/V9__medias_rasgos.sql")) {
-            v9 = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            v9 = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
         int inicio = v9.lastIndexOf("INSERT INTO rasgo_media");
-        String backfill = v9.substring(inicio, v9.indexOf(';', inicio)).replaceAll("\s+", " ");
+        String backfill = v9.substring(inicio, v9.indexOf(';', inicio)).replaceAll("\\s+", " ");
         // Usa las 7 columnas del enum: si se agrega un rasgo, este test obliga a revisar el backfill.
         for (Rasgo r : Rasgo.values()) {
             assertThat(backfill).contains("'" + r.name() + "', x." + r.columna());
         }
         var recalculadas = tx.execute(estado -> {
             estado.setRollbackOnly();
-            jdbc.update("DELETE FROM rasgo_media");   // solo en esta transacción de test, que se revierte
+            // Tabla temporal vacía con la misma estructura: pg_temp va primero en el search_path, así el
+            // INSERT de V9 tal cual escribe en ella. El rollback la descarta; la tabla real no se toca.
+            jdbc.execute("CREATE TEMP TABLE rasgo_media (LIKE rasgo_media INCLUDING ALL)");
             jdbc.update(backfill);
             return medias(741);
         });
 
         assertThat(recalculadas).isEqualTo(acumuladas);
-        assertThat(medias(741)).isEqualTo(acumuladas);   // el rollback dejó la tabla como estaba
+        assertThat(medias(741)).isEqualTo(acumuladas);   // fuera de la transacción se lee la tabla real, intacta
     }
 
     @Test
     void laListaBlancaDeIdsRechazaFormatosInvalidosYUnRolDesconocidoNoEntraEnLasMedias() {
         for (String[] ids : new String[][] {{"LA2_1'; DROP TABLE rasgo_media;--", "puuid"}, {"LA2_1", "x' OR '1'='1"},
                 {"../LA2_1", "puuid"}, {null, "puuid"}, {"LA2_1", null}, {"la2_1", "puuid"}}) {
-            org.assertj.core.api.Assertions.assertThatIllegalArgumentException().isThrownBy(() -> rasgos.de(ids[0], ids[1]));
+            assertThatIllegalArgumentException().isThrownBy(() -> rasgos.de(ids[0], ids[1]));
         }
         verify(repositorio, never()).participante(anyString(), anyString());
 
@@ -469,11 +477,11 @@ class RasgosIT {
         });
 
         int rondas = 15;
-        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var pool = Executors.newFixedThreadPool(2);
         try {
             for (int r = 0; r < rondas; r++) {
-                var largada = new java.util.concurrent.CountDownLatch(1);
-                var tareas = new ArrayList<java.util.concurrent.Future<Integer>>();
+                var largada = new CountDownLatch(1);
+                var tareas = new ArrayList<Future<Integer>>();
                 for (long id : ids) {
                     tareas.add(pool.submit(() -> {
                         largada.await();
@@ -482,7 +490,7 @@ class RasgosIT {
                 }
                 largada.countDown();
                 for (var tarea : tareas) {
-                    assertThat(tarea.get(30, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(porAcumulacion);
+                    assertThat(tarea.get(30, TimeUnit.SECONDS)).isEqualTo(porAcumulacion);
                 }
             }
         } finally {
