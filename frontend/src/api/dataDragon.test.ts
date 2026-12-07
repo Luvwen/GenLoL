@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cargarCatalogo, cargarVersion, DATA_DRAGON, reiniciarCatalogo, urlIcono } from './dataDragon'
+import { cargarCatalogo, cargarRecursos, cargarVersion, DATA_DRAGON, reiniciarCatalogo, reiniciarRecursos, urlIcono } from './dataDragon'
 
 const CHAMPION = {
   data: {
@@ -156,5 +156,111 @@ describe('ícono de invocador', () => {
     for (const version of ['latest', '../26.23.1', '26.23', null]) {
       expect(urlIcono(version, 1)).toBeNull()
     }
+  })
+})
+
+describe('ítems, hechizos y runas (KAN-48)', () => {
+  const ITEMS = {
+    data: {
+      '3089': { name: 'Sombrero', image: { full: '3089.png' } },
+      '1': { name: 'Escapada', image: { full: '../../evil.png' } },
+      '2': { name: 'Externo', image: { full: 'https://evil.example/x.png' } },
+      '3': { name: '', image: { full: '3.png' } },
+      abc: { name: 'Sin id', image: { full: 'abc.png' } },
+    },
+  }
+  const HECHIZOS = {
+    data: {
+      SummonerFlash: { key: '4', name: 'Destello', image: { full: 'SummonerFlash.png' } },
+      Raro: { key: 'x', name: 'Raro', image: { full: 'Raro.png' } },
+      Barra: { key: '5', name: 'Barra', image: { full: '/abs.png' } },
+    },
+  }
+  const RUNAS = [
+    {
+      id: 8100,
+      name: 'Dominación',
+      icon: 'perk-images/Styles/7200_Domination.png',
+      slots: [{ runes: [{ id: 8112, name: 'Electrocutar', icon: 'perk-images/Styles/Domination/Electrocute/Electrocute.png' }] }],
+    },
+    { id: 8300, name: 'Inspiración', icon: 'perk-images//doble.png', slots: 'nada' },
+  ]
+
+  function simularTodo(fallar: string[] = []) {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (fallar.some((f) => url.endsWith(f))) return json({}, 500)
+      if (url.endsWith('/api/versions.json')) return json(['26.23.1'])
+      if (url.endsWith('/champion.json')) return json(CHAMPION)
+      if (url.endsWith('/item.json')) return json(ITEMS)
+      if (url.endsWith('/summoner.json')) return json(HECHIZOS)
+      if (url.endsWith('/runesReforged.json')) return json(RUNAS)
+      throw new Error(`no simulada: ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  beforeEach(() => {
+    reiniciarCatalogo()
+    reiniciarRecursos()
+    localStorage.clear()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('arma las URLs solo con archivos validados y en el host de Data Dragon', async () => {
+    const fetchMock = simularTodo()
+
+    const r = await cargarRecursos('es')
+
+    expect(r.items.get(3089)).toEqual({ nombre: 'Sombrero', imagen: `${DATA_DRAGON}/cdn/26.23.1/img/item/3089.png` })
+    expect(r.hechizos.get(4)?.imagen).toBe(`${DATA_DRAGON}/cdn/26.23.1/img/spell/SummonerFlash.png`)
+    expect(r.runas.get(8112)?.imagen).toBe(`${DATA_DRAGON}/cdn/img/perk-images/Styles/Domination/Electrocute/Electrocute.png`)
+    expect(r.runas.get(8100)?.nombre).toBe('Dominación')
+    // ../, esquema, ruta absoluta, doble barra, nombre vacío o id no numérico: se ignoran.
+    expect([...r.items.keys()]).toEqual([3089])
+    expect([...r.hechizos.keys()]).toEqual([4])
+    expect(r.runas.has(8300)).toBe(false)
+    for (const [url] of fetchMock.mock.calls as unknown as [string][]) expect(url.startsWith(`${DATA_DRAGON}/`)).toBe(true)
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain(`${DATA_DRAGON}/cdn/26.23.1/data/es_MX/item.json`)
+  })
+
+  it('si falla un archivo se siguen viendo los otros, sin cachear la falla: la próxima carga lo reintenta', async () => {
+    simularTodo(['/runesReforged.json'])
+    const r = await cargarRecursos('es')
+    expect(r.items.size).toBe(1)
+    expect(r.runas.size).toBe(0)
+    expect(localStorage.getItem('genlol.ddragon.recursos.es')).toBeNull()
+
+    const fetchMock = simularTodo()
+    const otra = await cargarRecursos('es')
+
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/runesReforged.json'))).toBe(true)
+    expect(otra.runas.has(8112)).toBe(true)
+    expect(localStorage.getItem('genlol.ddragon.recursos.es')).not.toBeNull()
+  })
+
+  it('usa la caché local de la misma versión y la revalida', async () => {
+    simularTodo()
+    await cargarRecursos('es')
+    reiniciarRecursos()
+    const guardado = JSON.parse(localStorage.getItem('genlol.ddragon.recursos.es')!)
+    guardado.items.push([666, 'Adulterado', 'https://evil.example/x.png'])
+    localStorage.setItem('genlol.ddragon.recursos.es', JSON.stringify(guardado))
+    const fetchMock = simularTodo()
+
+    const r = await cargarRecursos('es')
+
+    expect(r.items.has(666)).toBe(false)
+    expect(r.items.has(3089)).toBe(true)
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/item.json'))).toBe(false)
+  })
+
+  it('sin localStorage disponible sigue funcionando', async () => {
+    simularTodo()
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('lleno')
+    })
+    await expect(cargarRecursos('en')).resolves.toMatchObject({ items: expect.any(Map) })
+    setItem.mockRestore()
   })
 })

@@ -67,7 +67,8 @@ describe('fila del historial', () => {
     expect(within(enlace).getByText('Puesto 2')).toBeInTheDocument()
     expect(within(enlace).getByText('Victoria')).toBeInTheDocument()
     expect(within(enlace).getByText('8 / 2 / 11')).toBeInTheDocument()
-    expect(enlace).not.toHaveTextContent(/oro|visión|daño/i)
+    // Nada del Desglose: ni oro ni visión ni las referencias.
+    expect(enlace).not.toHaveTextContent(/oro|visión|referencia/i)
   })
 
   it('ARAM, Arena y modos rotativos se muestran sin Nota', () => {
@@ -126,63 +127,14 @@ describe('pantalla de Perfil', () => {
     expect(await screen.findByRole('heading', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
   })
 
-  it('pagina con la página en la URL', async () => {
-    const pedidos = api({
-      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: { items: [partida()], pagina: 0, tamano: 20, hayMas: true } }) },
-      [`GET ${RUTA}/partidas?pagina=1&tamano=20`]: {
-        cuerpo: { items: [partida({ id: 'LA2_2', gano: false })], pagina: 1, tamano: 20, hayMas: false },
-      },
-    })
-    renderizarPerfil()
+  it('URL con filtros fuera de las listas cerradas: se ignoran y se usa la página del Perfil', async () => {
+    const pedidos = api({ [`GET ${RUTA}`]: { cuerpo: perfil() } })
+    renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?cola=999&rol=%3Cscript%3E&campeon=0')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Siguiente' }))
-
-    expect(await screen.findByText('Derrota')).toBeInTheDocument()
-    expect(screen.getByText('Página 2')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled()
-    expect(pedidos.mock.calls.some(([url]) => String(url).includes('pagina=1'))).toBe(true)
+    expect(await screen.findByRole('tab', { name: 'Todas' })).toHaveAttribute('aria-selected', 'true')
+    expect(document.querySelectorAll('.historial > li')).toHaveLength(1)
+    expect(pedidos.mock.calls.some(([url]) => String(url).includes('/partidas'))).toBe(false)
   })
-
-  it('una URL con la página ya puesta (volver del detalle) abre esa página', async () => {
-    api({
-      [`GET ${RUTA}`]: { cuerpo: perfil() },
-      [`GET ${RUTA}/partidas?pagina=3&tamano=20`]: { cuerpo: { items: [partida({ id: 'LA2_9' })], pagina: 3, tamano: 20, hayMas: false } },
-    })
-    renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?pagina=3')
-
-    expect(await screen.findByText('Página 4')).toBeInTheDocument()
-  })
-
-  it('si la URL cambia de página (atrás/adelante), no muestra filas de otra página mientras carga', async () => {
-    let liberar: () => void = () => {}
-    api({
-      [`GET ${RUTA}`]: { cuerpo: perfil() },
-      [`GET ${RUTA}/partidas?pagina=3&tamano=20`]: { cuerpo: { items: [partida({ id: 'LA2_3' })], pagina: 3, tamano: 20, hayMas: true } },
-    })
-    const fetchBase = vi.mocked(fetch).getMockImplementation()!
-    vi.mocked(fetch).mockImplementation(async (url, init) =>
-      String(url).includes('pagina=2')
-        ? new Promise<Response>((r) => {
-            liberar = () =>
-              r(new Response(JSON.stringify({ items: [partida({ id: 'LA2_2', gano: false })], pagina: 2, tamano: 20, hayMas: true })))
-          })
-        : fetchBase(url as string, init),
-    )
-    renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?pagina=3', '/perfil/la2/Jugador%20Uno-LAS?pagina=2')
-    expect(await screen.findByText('Página 4')).toBeInTheDocument()
-    // La página 1+ se pide al llegar el Perfil: 'Página N' puede verse antes que la lista.
-    expect(await screen.findByRole('link', { name: /Puesto/ })).toHaveAttribute('href', '/partida/LA2_3?jugador=Jugador%20Uno-LAS')
-
-    await userEvent.click(screen.getByRole('button', { name: 'ir' }))
-
-    expect(await screen.findByText('Página 3')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Puesto/ })).not.toBeInTheDocument()
-    expect(screen.getByText('Cargando…')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
-    liberar()
-    expect(await screen.findByRole('link', { name: /Puesto/ })).toHaveAttribute('href', '/partida/LA2_2?jugador=Jugador%20Uno-LAS')
-  })
-
   it('Actualizar recarga el historial y avisa cuántas Partidas nuevas llegaron', async () => {
     let actualizado = false
     api({
@@ -203,6 +155,217 @@ describe('pantalla de Perfil', () => {
     expect(await screen.findByText('Llegó 1 Partida nueva.')).toBeInTheDocument()
     await vi.waitFor(() => expect(document.querySelectorAll('.historial > li')).toHaveLength(2))
     expect(screen.getByRole('button', { name: 'Actualizar' })).toBeDisabled()
+  })
+})
+
+/** IntersectionObserver simulado: verFinal() hace como si el centinela entrara en pantalla. */
+class ObservadorFalso {
+  static activos = new Set<ObservadorFalso>()
+  private readonly callback: IntersectionObserverCallback
+  constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback
+  }
+  observe() {
+    ObservadorFalso.activos.add(this)
+  }
+  disconnect() {
+    ObservadorFalso.activos.delete(this)
+  }
+  avisar() {
+    this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+  }
+}
+
+const verFinal = () => act(() => [...ObservadorFalso.activos].forEach((o) => o.avisar()))
+/** El centinela se conecta en un efecto: se espera a que esté observando antes de avisar. */
+const conCentinela = () => vi.waitFor(() => expect(ObservadorFalso.activos.size).toBe(1))
+
+const lote = (desde: number, n: number) =>
+  Array.from({ length: n }, (_, i) => partida({ id: `LA2_${desde + i}`, gano: (desde + i) % 2 === 0, nota: 6, puesto: 4 }))
+
+const pagina = (items: ReturnType<typeof lote>, numero: number, hayMas: boolean) => ({ items, pagina: numero, tamano: 20, hayMas })
+const filas = () => document.querySelectorAll('.historial > li')
+/** La sección del historial: la columna lateral tiene sus propios errores y botones. */
+const enHistorial = () => within(screen.getByRole('region', { name: 'Historial' }))
+const llamadasA = (pedidos: ReturnType<typeof api>, fragmento: string) =>
+  pedidos.mock.calls.filter(([url]) => String(url).includes(fragmento)).length
+
+describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    ObservadorFalso.activos.clear()
+  })
+
+  it('al llegar al final suma 20 debajo sin repetir, recalcula el resumen y se detiene al final', async () => {
+    vi.stubGlobal('IntersectionObserver', ObservadorFalso)
+    let liberar: () => void = () => {}
+    const pedidos = api({
+      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: pagina(lote(0, 20), 0, true) }) },
+      // Entró una Partida nueva mientras tanto: la 19 se repite y no se muestra dos veces.
+      [`GET ${RUTA}/partidas?pagina=1&tamano=20`]: { cuerpo: pagina(lote(19, 21), 1, true) },
+      [`GET ${RUTA}/partidas?pagina=2&tamano=20`]: { cuerpo: pagina(lote(40, 5), 2, false) },
+    })
+    const fetchBase = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation((url, init) =>
+      String(url).includes('pagina=1')
+        ? new Promise<Response>((r) => {
+            liberar = () => r(fetchBase(url as string, init) as unknown as Response)
+          })
+        : fetchBase(url as string, init),
+    )
+    renderizarPerfil()
+
+    expect(await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })).toBeInTheDocument()
+    expect(screen.getByText('10 V · 10 D')).toHaveClass('tramo--celeste')
+
+    // Dos avisos seguidos mientras carga: un solo pedido.
+    await conCentinela()
+    verFinal()
+    verFinal()
+    expect(llamadasA(pedidos, 'pagina=1')).toBe(1)
+    expect(screen.getByRole('button', { name: /Cargando más Partidas/ })).toHaveAttribute('aria-busy', 'true')
+    liberar()
+
+    expect(await screen.findByRole('heading', { name: 'Resumen de las 40 Partidas cargadas' })).toBeInTheDocument()
+    expect(filas()).toHaveLength(40)
+    expect(new Set([...filas()].map((li) => li.querySelector('a')!.getAttribute('href'))).size).toBe(40)
+
+    await conCentinela()
+    verFinal()
+    expect(await screen.findByRole('heading', { name: 'Resumen de las 45 Partidas cargadas' })).toBeInTheDocument()
+    expect(screen.getByText('23 V · 22 D')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
+    expect(screen.getAllByText('No hay más Partidas.', { exact: false }).length).toBeGreaterThan(0)
+
+    verFinal()
+    expect(ObservadorFalso.activos.size).toBe(0)
+    expect(llamadasA(pedidos, 'pagina=3')).toBe(0)
+  })
+
+  it('sin IntersectionObserver, "Cargar más" con el teclado hace lo mismo', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    api({
+      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: pagina(lote(0, 20), 0, true) }) },
+      [`GET ${RUTA}/partidas?pagina=1&tamano=20`]: { cuerpo: pagina(lote(20, 3), 1, false) },
+    })
+    renderizarPerfil()
+
+    const boton = await screen.findByRole('button', { name: 'Cargar más' })
+    boton.focus()
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => expect(filas()).toHaveLength(23))
+  })
+
+  it('un 429 en la página siguiente muestra el error, no reintenta solo y deja reintentar', async () => {
+    vi.stubGlobal('IntersectionObserver', ObservadorFalso)
+    let llamadas = 0
+    const pedidos = api({
+      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: pagina(lote(0, 20), 0, true) }) },
+      [`GET ${RUTA}/partidas?pagina=1&tamano=20`]: () =>
+        ++llamadas === 1
+          ? { estado: 429, cuerpo: { codigo: 'DEMASIADAS_PETICIONES' }, headers: { 'Retry-After': '5' } }
+          : { cuerpo: pagina(lote(20, 2), 1, false) },
+    })
+    renderizarPerfil()
+    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
+
+    await conCentinela()
+    verFinal()
+    expect(await enHistorial().findByRole('alert')).toHaveTextContent('No pudimos cargar más Partidas')
+    verFinal()
+    verFinal()
+    expect(llamadasA(pedidos, 'pagina=1')).toBe(1)
+    expect(filas()).toHaveLength(20)
+
+    await userEvent.click(enHistorial().getByRole('button', { name: 'Reintentar' }))
+    await vi.waitFor(() => expect(filas()).toHaveLength(22))
+  })
+
+  it('una pestaña y un rol filtran combinados y reinician la lista; sin resultados, estado vacío', async () => {
+    vi.stubGlobal('IntersectionObserver', ObservadorFalso)
+    api({
+      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: pagina(lote(0, 20), 0, true) }) },
+      [`GET ${RUTA}/partidas?pagina=1&tamano=20`]: { cuerpo: pagina(lote(20, 20), 1, true) },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440`]: {
+        cuerpo: pagina([partida({ id: 'LA2_900', cola: { id: 440, nombre: 'Flex', evaluable: true } })], 0, false),
+      },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440&rol=UTILITY`]: { cuerpo: pagina([], 0, false) },
+    })
+    renderizarPerfil()
+    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
+    await conCentinela()
+    verFinal()
+    await vi.waitFor(() => expect(filas()).toHaveLength(40))
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Flex' }))
+
+    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida cargada' })).toBeInTheDocument()
+    expect(filas()).toHaveLength(1)
+    expect(screen.getByRole('tab', { name: 'Flex' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Flex')
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'UTILITY')
+
+    expect(await screen.findByText('No hay Partidas con estos filtros.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Resumen/ })).not.toBeInTheDocument()
+  })
+
+  it('elegir un campeón pide con campeon= y reinicia la lista; uno fuera del catálogo conserva su opción', async () => {
+    vi.stubGlobal('IntersectionObserver', ObservadorFalso)
+    const pedidos = api({
+      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: pagina([...lote(0, 19), partida({ id: 'LA2_77', campeonId: 64 })], 0, true) }) },
+      [`GET ${RUTA}/partidas?pagina=1&tamano=20`]: { cuerpo: pagina(lote(20, 20), 1, true) },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&campeon=64`]: { cuerpo: pagina([partida({ id: 'LA2_77', campeonId: 64 })], 0, false) },
+    })
+    renderizarPerfil()
+    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
+    await conCentinela()
+    verFinal()
+    await vi.waitFor(() => expect(filas()).toHaveLength(40))
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Campeón' }), '64')
+
+    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida cargada' })).toBeInTheDocument()
+    expect(filas()).toHaveLength(1)
+    expect(llamadasA(pedidos, 'campeon=64')).toBe(1)
+    expect(screen.getByRole('combobox', { name: 'Campeón' })).toHaveValue('64')
+  })
+
+  it('si la primera página filtrada falla, se ve el error y se puede reintentar', async () => {
+    let llamadas = 0
+    api({
+      [`GET ${RUTA}`]: { cuerpo: perfil() },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&campeon=103`]: () =>
+        ++llamadas === 1 ? { estado: 503, cuerpo: { codigo: 'NO_DISPONIBLE' } } : { cuerpo: pagina(lote(0, 2), 0, false) },
+    })
+    renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?campeon=103')
+
+    await screen.findByRole('heading', { name: 'Jugador Uno#LAS' })
+    await userEvent.click(await enHistorial().findByRole('button', { name: 'Reintentar' }))
+
+    await vi.waitFor(() => expect(filas()).toHaveLength(2))
+  })
+
+  it('las pestañas se recorren con flechas, Inicio y Fin', async () => {
+    api({
+      [`GET ${RUTA}`]: { cuerpo: perfil() },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=420`]: { cuerpo: pagina(lote(0, 1), 0, false) },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=450`]: { cuerpo: pagina(lote(0, 1), 0, false) },
+    })
+    renderizarPerfil()
+    const todas = await screen.findByRole('tab', { name: 'Todas' })
+    expect(screen.getAllByRole('tab').filter((t) => t.tabIndex === 0)).toEqual([todas])
+
+    todas.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: 'Solo/Duo' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Solo/Duo' })).toHaveAttribute('aria-selected', 'true')
+
+    await userEvent.keyboard('{End}')
+    expect(screen.getByRole('tab', { name: 'ARAM' })).toHaveFocus()
+    await userEvent.keyboard('{Home}')
+    expect(screen.getByRole('tab', { name: 'Todas' })).toHaveAttribute('aria-selected', 'true')
   })
 })
 

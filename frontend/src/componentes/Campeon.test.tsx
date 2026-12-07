@@ -116,7 +116,7 @@ describe('campeón', () => {
       </ProveedorCampeones>,
     )
 
-    expect(await screen.findByText('Wukong')).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: 'Wukong' })).toBeInTheDocument()
   })
 })
 

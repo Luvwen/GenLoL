@@ -22,7 +22,22 @@ export type PartidaResumen = {
   puesto: number | null
   estado: EstadoNota
   marcada: boolean
+  /** KAN-46. Ids de Data Dragon; en Partidas guardadas antes de KAN-45 vienen en null. 7 slots (6 = baratija). */
+  items?: (number | null)[]
+  hechizo1?: number | null
+  hechizo2?: number | null
+  runaPrincipal?: number | null
+  estiloSecundario?: number | null
+  nivelCampeon?: number | null
+  csPorMinuto?: number | null
+  /** Participación en kills, de 0 a 100. */
+  kp?: number | null
+  dano?: number
+  participantes?: ParticipanteResumen[]
 }
+
+/** Un jugador de una Partida del historial: Riot ID, campeón, equipo y si fue duo probable. */
+export type ParticipanteResumen = { campeonId: number; equipo: number; nombre: string; etiqueta: string; duo: boolean }
 
 export type Pagina<T> = { items: T[]; pagina: number; tamano: number; hayMas: boolean }
 
@@ -40,8 +55,6 @@ export type Perfil = {
   rangos?: Rango[]
   /** Rango final de cada temporada terminada con registros, de la más nueva a la más vieja. */
   temporadas?: RangoTemporada[]
-  /** Últimas 20 Partidas evaluables con Nota (KAN-40). */
-  forma?: FormaReciente | null
 }
 
 export type Rango = {
@@ -56,24 +69,33 @@ export type Rango = {
 
 export type RangoTemporada = { temporada: string; nombre: string; cola: Cola; tier: string; division: string | null; lp: number }
 
-/** winrate de 0 a 100; con 0 Partidas, los promedios vienen en null. */
-export type FormaReciente = {
-  partidas: number
-  victorias: number
-  winrate: number | null
-  notaPromedio: number | null
-  puestoPromedio: number | null
-}
-
 const base = (region: CodigoRegion, riotId: RiotId) => `/perfiles/${segmento(region)}/${segmento(riotIdEnRuta(riotId))}`
 
 /** Perfil y primera página del historial; si el Perfil es nuevo, el servidor lo importa (puede tardar). */
 export const obtenerPerfil = (region: CodigoRegion, riotId: RiotId, signal?: AbortSignal) =>
   apiGet<Perfil>(base(region, riotId), signal)
 
+/** Pestañas de cola del historial (KAN-48): lista cerrada, igual que la que acepta el servidor. */
+export const COLAS_HISTORIAL = [420, 440, 400, 450] as const
+export type ColaHistorial = (typeof COLAS_HISTORIAL)[number]
+
+/** Filtros combinables del historial (KAN-46); undefined = sin filtro. */
+export type FiltrosHistorial = { cola?: ColaHistorial; campeon?: number; rol?: string }
+
 /** Una página del historial de un Perfil ya guardado (nunca importa). */
-export const obtenerHistorial = (region: CodigoRegion, riotId: RiotId, pagina: number, signal?: AbortSignal) =>
-  apiGet<Pagina<PartidaResumen>>(`${base(region, riotId)}/partidas?pagina=${pagina}&tamano=${TAMANO_PAGINA}`, signal)
+export function obtenerHistorial(
+  region: CodigoRegion,
+  riotId: RiotId,
+  pagina: number,
+  filtros: FiltrosHistorial = {},
+  signal?: AbortSignal,
+) {
+  const parametros = new URLSearchParams({ pagina: String(pagina), tamano: String(TAMANO_PAGINA) })
+  if (filtros.cola !== undefined) parametros.set('cola', String(filtros.cola))
+  if (filtros.campeon !== undefined) parametros.set('campeon', String(filtros.campeon))
+  if (filtros.rol !== undefined) parametros.set('rol', filtros.rol)
+  return apiGet<Pagina<PartidaResumen>>(`${base(region, riotId)}/partidas?${parametros}`, signal)
+}
 
 /** Rasgos del jugador con un personaje (KAN-32). Con DATOS_INSUFICIENTES: rol null, 0 Partidas y listas vacías. */
 export type RasgosPersonaje = {

@@ -1,15 +1,23 @@
 import { Link } from 'react-router'
-import type { PartidaResumen } from '../api/perfiles'
+import type { PartidaResumen, ParticipanteResumen } from '../api/perfiles'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
-import { formatoDuracion, formatoFecha, formatoNota } from '../formato'
+import { formatoDuracion, formatoFecha, formatoNota, formatoNumero, formatoPorcentaje } from '../formato'
+import { nivelNota } from '../historial'
 import type { RiotId } from '../riotId'
-import { Campeon } from './Campeon'
+import { Campeon, RetratoCampeon } from './Campeon'
+import { IconoRecurso } from './Recursos'
 import type { CodigoRegion } from '../regiones'
 import { ROLES } from '../roles'
 import { rutaPartida, rutaPersonaje } from '../rutas'
 
-/** Fila del historial: solo Nota y Puesto, nunca el Desglose (eso está en el detalle). */
+const SLOTS = 7
+
+/**
+ * Fila del historial v2 (KAN-48): resultado y cola; campeón, nivel, hechizos, runas e ítems; KDA,
+ * CS/min, KP y daño; Nota y Puesto destacados; y los 10 jugadores con los duos marcados. Nunca el
+ * Desglose (eso está en el detalle). En Partidas viejas, lo que falta queda como espacio vacío.
+ */
 export function FilaPartida({
   partida,
   jugador,
@@ -22,26 +30,61 @@ export function FilaPartida({
 }) {
   const { t, idioma } = useIdioma()
   const resultado = partida.estado === 'REMAKE' ? 'remake' : partida.gano ? 'victoria' : 'derrota'
+  const items = Array.from({ length: SLOTS }, (_, i) => partida.items?.[i] ?? null)
+  const rol = partida.rol && ROLES.has(partida.rol) ? t(`rol.${partida.rol}` as Clave) : null
   return (
-    <li className="historial__item">
-      <Link to={rutaPartida(partida.id, jugador)} className={`fila-partida fila-partida--${resultado}`}>
+    <li className={`historial__item historial__item--${resultado}`}>
+      <Link to={rutaPartida(partida.id, jugador)} className="fila-partida">
         <div className="fila-partida__juego">
           <span className="fila-partida__resultado">{t(`partida.${resultado}`)}</span>
           <span className="fila-partida__cola">{partida.cola.nombre}</span>
           <span className="fila-partida__meta">
-            <time dateTime={partida.inicio}>{formatoFecha(partida.inicio, idioma)}</time> · {formatoDuracion(partida.duracionSegundos)}
+            <time dateTime={partida.inicio}>{formatoFecha(partida.inicio, idioma)}</time>
+          </span>
+          <span className="fila-partida__meta">
+            {formatoDuracion(partida.duracionSegundos)}
+            {rol && <> · {rol}</>}
           </span>
         </div>
-        <div className="fila-partida__jugador">
-          <span>
-            <Campeon id={partida.campeonId} />
-            {partida.rol && ROLES.has(partida.rol) && <> · {t(`rol.${partida.rol}` as Clave)}</>}
+
+        <div className="fila-partida__build">
+          <span className="fila-partida__retrato">
+            <RetratoCampeon id={partida.campeonId} tamano={48} />
+            {partida.nivelCampeon != null && (
+              <span className="fila-partida__nivel">
+                <span className="solo-lector">{t('partida.nivel')} </span>
+                {partida.nivelCampeon}
+              </span>
+            )}
           </span>
-          <span className="fila-partida__kda">
-            <span className="solo-lector">{t('partida.kda')} </span>
-            {partida.asesinatos} / {partida.muertes} / {partida.asistencias}
+          <span className="fila-partida__pila">
+            <IconoRecurso tipo="hechizos" id={partida.hechizo1} />
+            <IconoRecurso tipo="hechizos" id={partida.hechizo2} />
+          </span>
+          <span className="fila-partida__pila">
+            <IconoRecurso tipo="runas" id={partida.runaPrincipal} />
+            <IconoRecurso tipo="runas" id={partida.estiloSecundario} />
+          </span>
+          <span className="fila-partida__items" aria-label={t('partida.items')} role="group">
+            {items.map((id, slot) => (
+              <IconoRecurso key={slot} tipo="items" id={id} />
+            ))}
           </span>
         </div>
+
+        <dl className="fila-partida__metricas">
+          <div className="fila-partida__kda">
+            <dt className="solo-lector">{t('partida.kda')}</dt>
+            <dd>
+              {partida.asesinatos} / {partida.muertes} / {partida.asistencias}
+            </dd>
+          </div>
+          <Metrica etiqueta={t('partida.ratio')} valor={formatoNumero(ratio(partida), idioma, 2)} />
+          <Metrica etiqueta={t('partida.csMin')} valor={partida.csPorMinuto == null ? null : formatoNumero(partida.csPorMinuto, idioma, 1)} />
+          <Metrica etiqueta={t('partida.kp')} valor={partida.kp == null ? null : formatoPorcentaje(partida.kp / 100, idioma)} />
+          <Metrica etiqueta={t('partida.dano')} valor={partida.dano == null ? null : formatoNumero(partida.dano, idioma)} />
+        </dl>
+
         <div className="fila-partida__nota">
           <Calificacion partida={partida} />
           {partida.marcada && (
@@ -52,6 +95,10 @@ export function FilaPartida({
           )}
         </div>
       </Link>
+
+      {/* Fuera del enlace: diez nombres dentro volverían ilegible el nombre accesible de la fila. */}
+      <Equipos participantes={partida.participantes ?? []} jugador={jugador} />
+
       {/* Enlace aparte (no dentro del de la fila: un enlace no puede contener otro). */}
       {jugador && region && (
         <Link to={rutaPersonaje(region, jugador, partida.campeonId)} className="historial__personaje">
@@ -62,13 +109,60 @@ export function FilaPartida({
   )
 }
 
+/** KDA como cociente; con 0 muertes se divide por 1, como hace el cliente del juego. */
+const ratio = (p: PartidaResumen) => (p.asesinatos + p.asistencias) / Math.max(1, p.muertes)
+
+function Metrica({ etiqueta, valor }: { etiqueta: string; valor: string | null }) {
+  return (
+    <div className="fila-partida__metrica">
+      <dt>{etiqueta}</dt>
+      <dd>{valor ?? '–'}</dd>
+    </div>
+  )
+}
+
+/** Los dos equipos en miniatura; los duos probables llevan anillo y una marca "D", no solo color. */
+function Equipos({ participantes, jugador }: { participantes: ParticipanteResumen[]; jugador?: RiotId }) {
+  const { t } = useIdioma()
+  if (participantes.length === 0) return <div className="equipos-mini equipos-mini--vacio" aria-hidden="true" />
+  const equipos = [...new Set(participantes.map((p) => p.equipo))].sort((a, b) => a - b).slice(0, 2)
+  return (
+    <div className="equipos-mini" role="group" aria-label={t('partida.jugadores')}>
+      {equipos.map((equipo) => (
+        <ul key={equipo} className="equipos-mini__equipo" aria-label={t(equipo === 100 ? 'partida.equipoAzul' : 'partida.equipoRojo')}>
+          {participantes
+            .filter((p) => p.equipo === equipo)
+            .slice(0, 5)
+            .map((p, i) => {
+              const esJugador = jugador !== undefined && p.nombre === jugador.nombre && p.etiqueta === jugador.etiqueta
+              const detalle = `${p.nombre}#${p.etiqueta}${p.duo ? ` (${t('partida.duo')})` : ''}`
+              return (
+                <li key={i} className={`mini${p.duo ? ' mini--duo' : ''}${esJugador ? ' mini--jugador' : ''}`}>
+                  <RetratoCampeon id={p.campeonId} tamano={18} detalle={detalle} />
+                  <span className="mini__nombre" aria-hidden="true">
+                    {p.nombre}
+                  </span>
+                  {p.duo && (
+                    <span className="mini__duo" aria-hidden="true">
+                      D
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+        </ul>
+      ))}
+    </div>
+  )
+}
+
 function Calificacion({ partida }: { partida: PartidaResumen }) {
   const { t, idioma } = useIdioma()
   switch (partida.estado) {
     case 'EVALUADA':
       return partida.nota !== null && partida.puesto !== null ? (
         <span className="calificacion">
-          <span className="calificacion__nota">
+          <span className={`calificacion__nota calificacion__nota--${nivelNota(partida.nota)}`}>
             <span className="solo-lector">{t('partida.nota')} </span>
             {formatoNota(partida.nota, idioma)}
           </span>

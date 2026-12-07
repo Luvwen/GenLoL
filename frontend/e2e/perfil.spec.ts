@@ -72,7 +72,7 @@ test('en móvil no hay scroll horizontal y pasa axe', async ({ page }) => {
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 })
 
-test('el encabezado muestra rangos, ícono de reemplazo, nivel y forma, y pasa axe a 360 y 1440', async ({ page }) => {
+test('el encabezado muestra rangos, ícono de reemplazo y nivel (sin forma, KAN-48), y pasa axe a 360 y 1440', async ({ page }) => {
   await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
   await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
   const solo = { id: 420, nombre: 'Ranked Solo/Duo', evaluable: true }
@@ -89,7 +89,6 @@ test('el encabezado muestra rangos, ícono de reemplazo, nivel y forma, y pasa a
         nivel: 312,
         rangos: [{ cola: solo, tier: 'CHALLENGER', division: null, lp: 1450, victorias: 300, derrotas: 200, registradoEn: '2026-12-06T00:00:00Z' }],
         temporadas: [{ temporada: '2026-S2', nombre: 'Split 2', cola: solo, tier: 'GRANDMASTER', division: null, lp: 800 }],
-        forma: { partidas: 20, victorias: 13, winrate: 65, notaPromedio: 7.4, puestoPromedio: 3.1 },
       },
     }),
   )
@@ -99,7 +98,7 @@ test('el encabezado muestra rangos, ícono de reemplazo, nivel y forma, y pasa a
     await page.goto('/perfil/la2/Jugador%20Uno-LAS')
     const rangos = page.getByRole('list', { name: 'Rangos' })
     await expect(rangos.getByRole('listitem')).toHaveText(['Solo/Duo Retador 1450 LP', 'Flex Sin rango', '2026-S2 Solo/Duo Gran Maestro'])
-    await expect(page.getByRole('heading', { name: 'Últimas 20 partidas evaluables' })).toBeVisible()
+    await expect(page.locator('.encabezado-perfil .forma')).toHaveCount(0)
     await expect(page.getByTestId('icono-reemplazo')).toHaveText('J')
     await expect(page.locator('.icono-perfil__nivel')).toHaveText('Nivel 312')
 
@@ -125,7 +124,6 @@ test('Perfil v2 completo: columna lateral con cambio de cola y link de campeón,
         historial: { items: [fila('LA2_1'), fila('LA2_2', { gano: false })], pagina: 0, tamano: 20, hayMas: false },
         rangos: [{ cola: solo, tier: 'GOLD', division: 'I', lp: 40, victorias: 30, derrotas: 20, registradoEn: '2026-12-06T00:00:00Z' }],
         temporadas: [],
-        forma: { partidas: 2, victorias: 1, winrate: 50, notaPromedio: 6.5, puestoPromedio: 5 },
       },
     }),
   )
@@ -180,6 +178,93 @@ test('Perfil v2 completo: columna lateral con cambio de cola y link de campeón,
 
   await columnaLateral(page).getByRole('link').filter({ hasText: '2 partidas' }).click()
   await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS\/personaje\/103$/)
+})
+
+/** Fila v2 completa (KAN-46): equipamiento, métricas y los 10 jugadores con un duo. */
+const filaV2 = (n: number, cambios: Record<string, unknown> = {}) =>
+  fila(`LA2_${n}`, {
+    gano: n % 2 === 0,
+    items: [3089, null, 3020, null, null, null, 3340],
+    hechizo1: 4,
+    hechizo2: 14,
+    runaPrincipal: 8112,
+    estiloSecundario: 8300,
+    nivelCampeon: 16,
+    csPorMinuto: 7.4,
+    kp: 61.5,
+    dano: 24510,
+    participantes: Array.from({ length: 10 }, (_, i) => ({
+      campeonId: 100 + i,
+      equipo: i < 5 ? 100 : 200,
+      nombre: i === 0 ? 'Jugador Uno' : `J${i}`,
+      etiqueta: 'LAS',
+      duo: i < 2,
+    })),
+    ...cambios,
+  })
+
+test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y resumen que cambia; axe a 1440 y 360', async ({ page }) => {
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+  await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
+  const lote = (desde: number, n: number) => Array.from({ length: n }, (_, i) => filaV2(desde + i))
+  await page.route('**/perfiles/la2/**', (r) =>
+    r.fulfill({
+      json: {
+        nombre: 'Jugador Uno',
+        etiqueta: 'LAS',
+        region: 'la2',
+        ultimaActualizacion: null,
+        proximaActualizacion: null,
+        historial: { items: lote(1, 20), pagina: 0, tamano: 20, hayMas: true },
+      },
+    }),
+  )
+  const pedidos: string[] = []
+  await page.route('**/perfiles/la2/*/partidas?**', (r) => {
+    const p = new URL(r.request().url()).searchParams
+    pedidos.push(p.toString())
+    const flex = { cola: { id: 440, nombre: 'Clasificatoria Flex', evaluable: true } }
+    if (p.get('cola') === '440' && p.get('rol') === 'UTILITY') return r.fulfill({ json: { items: [], pagina: 0, tamano: 20, hayMas: false } })
+    if (p.get('cola') === '440') return r.fulfill({ json: { items: [filaV2(500, flex), filaV2(501, flex)], pagina: 0, tamano: 20, hayMas: false } })
+    const pagina = Number(p.get('pagina'))
+    return r.fulfill({ json: { items: lote(1 + pagina * 20, 20), pagina, tamano: 20, hayMas: pagina < 2 } })
+  })
+  await page.route('**/perfiles/la2/*/lp?**', (r) => r.fulfill({ json: [] }))
+  await page.route('**/perfiles/la2/*/resumen?**', (r) => r.fulfill({ json: { campeones: [], jugasteCon: [] } }))
+
+  for (const ancho of [1440, 360]) {
+    pedidos.length = 0
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await page.goto('/perfil/la2/Jugador%20Uno-LAS')
+    const resumen = page.getByRole('region', { name: /Resumen de las/ })
+    await expect(page.getByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })).toBeVisible()
+    await expect(page.locator('.historial > li')).toHaveCount(20)
+    await expect(page.locator('.historial > li').first().getByRole('group', { name: 'Jugadores de la Partida' }).locator('.mini__duo')).toHaveCount(2)
+
+    const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
+    const { default: AxeBuilder } = await import('@axe-core/playwright')
+    expect((await new AxeBuilder({ page }).analyze()).violations, `axe a ${ancho}px`).toEqual([])
+
+    // Scroll hasta el final: se suman 20 debajo y el resumen se recalcula.
+    await page.locator('.historial__fin').scrollIntoViewIfNeeded()
+    await expect(page.locator('.historial > li')).toHaveCount(40)
+    await expect(page.getByRole('heading', { name: 'Resumen de las 40 Partidas cargadas' })).toBeVisible()
+    await expect(resumen).toContainText('20 V · 20 D')
+    expect(pedidos.filter((q) => q.startsWith('pagina=1&'))).toHaveLength(1)
+
+    // Pestaña Flex con el teclado y rol Soporte: combinados, reinician la lista.
+    await page.getByRole('tab', { name: 'Todas' }).focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('tab', { name: 'Flex' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.historial > li')).toHaveCount(2)
+    await expect(page.getByRole('heading', { name: 'Resumen de las 2 Partidas cargadas' })).toBeVisible()
+    await expect(page).toHaveURL(/cola=440/)
+    await page.getByRole('combobox', { name: 'Rol' }).selectOption('UTILITY')
+    await expect(page.getByText('No hay Partidas con estos filtros.')).toBeVisible()
+    expect((await new AxeBuilder({ page }).analyze()).violations, `axe vacío a ${ancho}px`).toEqual([])
+  }
 })
 
 const columnaLateral = (page: Page) => page.getByRole('complementary', { name: 'Resumen del Perfil' })
