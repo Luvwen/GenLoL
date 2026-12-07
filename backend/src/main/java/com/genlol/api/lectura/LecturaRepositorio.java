@@ -167,6 +167,108 @@ class LecturaRepositorio {
                 rs.getObject("icono_id", Integer.class), rs.getObject("nivel_invocador", Integer.class));
     }
 
+    /** Partidas de la temporada en curso (sin temporada vigente, ninguna). Se completa con la cola. */
+    private static final String TEMPORADA_EN_CURSO = """
+            JOIN temporada t ON t.inicio <= now() AND (t.fin IS NULL OR t.fin > now())
+                            AND p.inicio >= t.inicio""";
+
+    static final int CAMPEONES_MAXIMO = 20;
+    static final int COMPANEROS_MAXIMO = 10;
+    static final int COMPANEROS_MINIMO_PARTIDAS = 2;
+    static final int FORMA_PARTIDAS = 20;
+
+    /** Forma reciente: las últimas 20 Partidas con Nota (cola evaluable, sin Remake) del Perfil. */
+    Respuestas.FormaReciente formaReciente(long perfilId) {
+        return jdbc.sql("""
+                        SELECT count(*) AS partidas, count(*) FILTER (WHERE gano) AS victorias,
+                               round(100.0 * count(*) FILTER (WHERE gano) / NULLIF(count(*), 0), 1) AS winrate,
+                               round(avg(nota), 2) AS nota, round(avg(puesto), 2) AS puesto
+                          FROM (SELECT x.gano, e.nota, e.puesto
+                                  FROM participante x
+                                  JOIN partida p ON p.id = x.partida_id
+                                  JOIN cola c ON c.id = p.cola_id
+                                  JOIN evaluacion e ON e.participante_id = x.id AND e.nota IS NOT NULL
+                                   AND e.formula_version_id = (""" + VersionDeLectura.SQL + """
+                                   )
+                                 WHERE x.perfil_id = :perfil AND c.evaluable AND NOT p.es_remake
+                                 ORDER BY p.inicio DESC, p.id DESC
+                                 LIMIT :limite) ultimas""")
+                .param("perfil", perfilId).param("limite", FORMA_PARTIDAS)
+                .query((rs, n) -> new Respuestas.FormaReciente(rs.getInt("partidas"), rs.getInt("victorias"),
+                        rs.getBigDecimal("winrate"), rs.getBigDecimal("nota"), rs.getBigDecimal("puesto")))
+                .single();
+    }
+
+    /** Campeones más jugados en la temporada en curso (sin Remakes), con el filtro de cola si viene. */
+    List<Respuestas.ResumenCampeon> campeones(long perfilId, Integer cola) {
+        var consulta = jdbc.sql("""
+                        SELECT x.campeon_id, count(*) AS partidas, count(*) FILTER (WHERE x.gano) AS victorias,
+                               round(100.0 * count(*) FILTER (WHERE x.gano) / count(*), 1) AS winrate,
+                               round((sum(x.asesinatos) + sum(x.asistencias))::numeric / GREATEST(sum(x.muertes), 1), 2) AS kda,
+                               round(avg(e.nota), 2) AS nota
+                          FROM participante x
+                          JOIN partida p ON p.id = x.partida_id
+                        """ + TEMPORADA_EN_CURSO + """
+                          LEFT JOIN evaluacion e ON e.participante_id = x.id AND e.formula_version_id = (
+                        """ + VersionDeLectura.SQL + """
+                        )
+                         WHERE x.perfil_id = :perfil AND NOT p.es_remake
+                        """ + (cola == null ? "" : " AND p.cola_id = :cola\n") + """
+                         GROUP BY x.campeon_id
+                         ORDER BY partidas DESC, victorias DESC, x.campeon_id
+                         LIMIT :limite""")
+                .param("perfil", perfilId).param("limite", CAMPEONES_MAXIMO);
+        if (cola != null) {
+            consulta = consulta.param("cola", cola);
+        }
+        return consulta.query((rs, n) -> new Respuestas.ResumenCampeon(rs.getInt("campeon_id"), rs.getInt("partidas"),
+                rs.getInt("victorias"), rs.getBigDecimal("winrate"), rs.getBigDecimal("kda"), rs.getBigDecimal("nota")))
+                .list();
+    }
+
+    /**
+     * "Jugaste con": quienes estuvieron en el mismo equipo al menos 2 Partidas de la temporada en
+     * curso (sin Remakes), hasta 10. Solo el Riot ID: nada de PUUID ni ids.
+     */
+    List<Respuestas.CompaneroFrecuente> jugasteCon(long perfilId, Integer cola) {
+        var consulta = jdbc.sql("""
+                        SELECT o.nombre_juego, o.etiqueta, count(*) AS partidas, count(*) FILTER (WHERE x.gano) AS victorias,
+                               round(100.0 * count(*) FILTER (WHERE x.gano) / count(*), 1) AS winrate
+                          FROM participante x
+                          JOIN partida p ON p.id = x.partida_id
+                        """ + TEMPORADA_EN_CURSO + """
+                          JOIN participante y ON y.partida_id = x.partida_id AND y.equipo = x.equipo
+                                             AND y.perfil_id <> x.perfil_id
+                          JOIN perfil o ON o.id = y.perfil_id
+                         WHERE x.perfil_id = :perfil AND NOT p.es_remake
+                        """ + (cola == null ? "" : " AND p.cola_id = :cola\n") + """
+                         GROUP BY o.id, o.nombre_juego, o.etiqueta
+                        HAVING count(*) >= :minimo
+                         ORDER BY partidas DESC, victorias DESC, o.nombre_juego, o.id
+                         LIMIT :limite""")
+                .param("perfil", perfilId).param("minimo", COMPANEROS_MINIMO_PARTIDAS)
+                .param("limite", COMPANEROS_MAXIMO);
+        if (cola != null) {
+            consulta = consulta.param("cola", cola);
+        }
+        return consulta.query((rs, n) -> new Respuestas.CompaneroFrecuente(rs.getString("nombre_juego"),
+                rs.getString("etiqueta"), rs.getInt("partidas"), rs.getInt("victorias"), rs.getBigDecimal("winrate")))
+                .list();
+    }
+
+    /** Serie de LP de una cola en los últimos {@code dias} días, de la más vieja a la más nueva. */
+    List<Respuestas.PuntoLp> serieLp(long perfilId, int cola, int dias) {
+        return jdbc.sql("""
+                        SELECT registrado_en, tier_codigo, division, lp FROM rango_registro
+                         WHERE perfil_id = :perfil AND cola_id = :cola
+                           AND registrado_en >= now() - make_interval(days => :dias)
+                         ORDER BY registrado_en, id""")
+                .param("perfil", perfilId).param("cola", cola).param("dias", dias)
+                .query((rs, n) -> new Respuestas.PuntoLp(instante(rs, "registrado_en"), rs.getString("tier_codigo"),
+                        rs.getString("division"), rs.getInt("lp")))
+                .list();
+    }
+
     /** Rango actual por cola: el último registro dentro de la temporada en curso (sin temporada: ninguno). */
     List<Respuestas.Rango> rangosActuales(long perfilId) {
         return jdbc.sql("""

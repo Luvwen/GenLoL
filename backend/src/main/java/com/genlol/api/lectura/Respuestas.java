@@ -33,7 +33,31 @@ final class Respuestas {
      */
     record Perfil(String nombre, String etiqueta, String region, Instant ultimaActualizacion,
             Instant proximaActualizacion, Pagina<PartidaResumen> historial, Integer iconoId, Integer nivel,
-            List<Rango> rangos, List<RangoTemporada> temporadas) {
+            List<Rango> rangos, List<RangoTemporada> temporadas, FormaReciente forma) {
+    }
+
+    /**
+     * Forma reciente (KAN-40): las últimas 20 Partidas evaluables con Nota (cola evaluable, sin
+     * Remake y con Nota en la versión de lectura). Sin ninguna: {@code partidas} 0 y promedios nulos.
+     */
+    record FormaReciente(int partidas, int victorias, BigDecimal winrate, BigDecimal notaPromedio,
+            BigDecimal puestoPromedio) {
+    }
+
+    /** Resúmenes de la temporada en curso, con el filtro de cola pedido. */
+    record Resumen(List<ResumenCampeon> campeones, List<CompaneroFrecuente> jugasteCon) {
+    }
+
+    /** {@code winrate} en porcentaje (0 a 100); {@code notaPromedio} nula si ninguna Partida tiene Nota. */
+    record ResumenCampeon(int campeonId, int partidas, int victorias, BigDecimal winrate, BigDecimal kda,
+            BigDecimal notaPromedio) {
+    }
+
+    /** Alguien que jugó en el mismo equipo al menos 2 Partidas; solo su Riot ID. */
+    record CompaneroFrecuente(String nombre, String etiqueta, int partidas, int victorias, BigDecimal winrate) {
+    }
+
+    record PuntoLp(Instant fecha, String tier, String division, int lp) {
     }
 
     /** Rango de una cola. {@code division} es nula de Maestro para arriba. */

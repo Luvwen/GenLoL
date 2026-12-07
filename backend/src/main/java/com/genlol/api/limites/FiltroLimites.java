@@ -30,8 +30,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class FiltroLimites extends OncePerRequestFilter {
 
     private static final Pattern PERFIL = Pattern.compile("^/perfiles/([^/]+)/([^/]+)$");
-    /** Rasgos por personaje (KAN-32): no consulta a Riot, pero sirve para enumerar Perfiles. */
-    private static final Pattern RASGOS = Pattern.compile("^/perfiles/([^/]+)/([^/]+)/personajes/[^/]+/rasgos$");
+    /** Rasgos por personaje (KAN-32), resumen y serie de LP (KAN-40): no consultan a Riot, pero sirven para enumerar Perfiles. */
+    private static final Pattern RASGOS = Pattern.compile("^/perfiles/([^/]+)/([^/]+)/(?:personajes/[^/]+/rasgos|resumen|lp)$");
     private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
     private static final String CUERPO = """
             {"type":"about:blank","title":"Too Many Requests","status":429,\

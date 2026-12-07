@@ -9,6 +9,8 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | `GET /perfiles/{region}/{Nombre-TAG}/partidas?pagina=0&tamano=20` | El historial paginado de un Perfil ya guardado, de la Partida más nueva a la más vieja. `tamano` va de 1 a 50. |
 | `GET /partidas/{idDeRiot}` | El detalle de una Partida: los Participantes ordenados por Puesto, con Nota, Desglose y rasgos de estilo. |
 | `GET /perfiles/{region}/{Nombre-TAG}/personajes/{campeonId}/rasgos` | Fortalezas y Puntos débiles del jugador con un personaje (KAN-32). No importa: un Perfil no guardado da 404. |
+| `GET /perfiles/{region}/{Nombre-TAG}/resumen?cola=420` | Campeones más jugados y "jugaste con" de la temporada en curso (KAN-40). Sin `cola`, todas. No importa: un Perfil no guardado da 404. |
+| `GET /perfiles/{region}/{Nombre-TAG}/lp?cola=420&dias=30` | Serie de LP de Solo/Duo (420, por defecto) o Flex (440) en los últimos `dias` (1 a 90, por defecto 30), de la más vieja a la más nueva (KAN-40). No importa. |
 | `POST /perfiles/{region}/{Nombre-TAG}/actualizar` | La Actualización a demanda (KAN-14). |
 
 ## Reglas
@@ -43,6 +45,14 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
     - Se registra con League-v4 en cada búsqueda que importa el Perfil y en cada Actualización, y solo para el Perfil buscado. Leer el Perfil después no consulta a Riot.
     - Si League-v4 falla, la búsqueda sigue y queda el último rango registrado.
   - `temporadas`: el rango final de cada temporada terminada en la que hay registros del Perfil, por cola. Es el último registro antes del fin de la temporada y se calcula al leer. Van de la temporada más nueva a la más vieja.
+- **Forma reciente** (`forma` en el Perfil, KAN-40): las últimas 20 Partidas evaluables con Nota (Solo/Duo, Flex o Normal Draft, sin Remakes ni Abandonos del jugador). Trae `partidas`, `victorias`, `winrate` (0 a 100), `notaPromedio` y `puestoPromedio`. Sin ninguna, `partidas` es 0 y los promedios vienen en null.
+- **Resumen** (KAN-40):
+  - Usa solo las Partidas de la temporada en curso, sin Remakes. Sin temporada vigente, las listas vienen vacías.
+  - `cola` es una lista cerrada: 400, 420, 440, 450 o 490. Cualquier otro valor da 400.
+  - `campeones`: hasta 20, ordenados por partidas. Cada uno trae `campeonId`, `partidas`, `victorias`, `winrate`, `kda` ((K + A) / max(M, 1)) y `notaPromedio` (null si ninguna tiene Nota, como en ARAM).
+  - `jugasteCon`: quienes jugaron en el mismo equipo al menos 2 Partidas, hasta 10. Solo `nombre` y `etiqueta`, más `partidas`, `victorias` y `winrate`.
+- **Serie de LP** (KAN-40): cada punto trae `fecha`, `tier`, `division` y `lp`, tal como se registraron (ver Perfil). `cola` solo acepta 420 o 440, y `dias` va de 1 a 90; fuera de rango da 400, sin ajuste silencioso. Sin registros, `[]`.
+- **Límite por IP**: `/resumen` y `/lp` cuentan como los rasgos por personaje (límite general y control de enumeración de Perfiles).
 - **Datos expuestos**: no se exponen PUUID ni ids internos. Las Partidas se identifican por su id de Riot.
 - **Caché**: todas las respuestas llevan `Cache-Control: no-store`.
 

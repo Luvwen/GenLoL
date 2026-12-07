@@ -434,4 +434,138 @@ class LecturaIT {
         assertThat(perfil.get("temporadas")).isEmpty();
         assertThat(perfil.get("iconoId").isNull()).isTrue();
     }
+
+    /** Lleva las Partidas a la temporada en curso (las de prueba son de 2025). */
+    private void enLaTemporadaEnCurso(String... ids) {
+        for (String id : ids) {
+            jdbc.update("UPDATE partida SET inicio = now() - interval '1 day' WHERE riot_id = ?", id);
+        }
+    }
+
+    @Test
+    void elResumenTraeCampeonesYJugasteConDeLaTemporadaEnCursoConFiltroDeCola() throws Exception {
+        enRiot("Resumido", "puuid-resumido", partida("LA2_89200", 420, -1, false), partida("LA2_89201", 420, -1, false),
+                partida("LA2_89202", 440, -1, false), partida("LA2_89203", 450, -1, false),
+                partida("LA2_89204", 420, -1, false));
+        ok("/perfiles/la2/Resumido-LAS");
+        // LA2_89204 queda en 2025: fuera de la temporada en curso.
+        enLaTemporadaEnCurso("LA2_89200", "LA2_89201", "LA2_89202", "LA2_89203");
+        jdbc.update("""
+                UPDATE participante SET campeon_id = 2
+                 WHERE partida_id = (SELECT id FROM partida WHERE riot_id = 'LA2_89202')
+                   AND perfil_id = (SELECT id FROM perfil WHERE puuid = 'puuid-resumido')""");
+        // El mismo compañero (J1) en dos Partidas, y un rival repetido que no cuenta.
+        jdbc.update("""
+                UPDATE participante SET perfil_id = (SELECT id FROM perfil WHERE puuid = 'la2-89200-j1')
+                 WHERE perfil_id = (SELECT id FROM perfil WHERE puuid = 'la2-89201-j1')""");
+        jdbc.update("""
+                UPDATE participante SET perfil_id = (SELECT id FROM perfil WHERE puuid = 'la2-89200-j7')
+                 WHERE perfil_id = (SELECT id FROM perfil WHERE puuid = 'la2-89201-j7')""");
+        riot.resetRequests();
+
+        JsonNode todas = ok("/perfiles/la2/Resumido-LAS/resumen");
+        JsonNode solo = ok("/perfiles/la2/Resumido-LAS/resumen?cola=420");
+        JsonNode flex = ok("/perfiles/la2/Resumido-LAS/resumen?cola=440");
+
+        assertThat(todas.get("campeones")).hasSize(2);
+        JsonNode masJugado = todas.get("campeones").get(0);
+        assertThat(masJugado.get("campeonId").asInt()).isEqualTo(1);
+        assertThat(masJugado.get("partidas").asInt()).isEqualTo(3);
+        assertThat(masJugado.get("victorias").asInt()).isEqualTo(3);
+        assertThat(masJugado.get("winrate").decimalValue()).isEqualByComparingTo("100");
+        assertThat(masJugado.get("kda").decimalValue()).isEqualByComparingTo("0");
+        assertThat(masJugado.get("notaPromedio").isNumber()).isTrue();
+        assertThat(todas.get("campeones").get(1).get("campeonId").asInt()).isEqualTo(2);
+        assertThat(todas.get("jugasteCon")).singleElement().satisfies(c -> {
+            assertThat(c.get("nombre").asString()).isEqualTo("J1");
+            assertThat(c.get("etiqueta").asString()).isEqualTo("LAS");
+            assertThat(c.get("partidas").asInt()).isEqualTo(2);
+            assertThat(c.get("winrate").decimalValue()).isEqualByComparingTo("100");
+        });
+        assertThat(solo.get("campeones")).singleElement()
+                .satisfies(c -> assertThat(c.get("partidas").asInt()).isEqualTo(2));
+        assertThat(solo.get("jugasteCon")).hasSize(1);
+        assertThat(flex.get("campeones")).singleElement()
+                .satisfies(c -> assertThat(c.get("campeonId").asInt()).isEqualTo(2));
+        assertThat(flex.get("jugasteCon")).isEmpty();
+        assertThat(todas.toString()).doesNotContain("puuid").doesNotContain("perfilId");
+        assertThat(riot.getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    void laFormaRecienteUsaLasUltimasEvaluablesConNota() throws Exception {
+        enRiot("Formado", "puuid-formado", partida("LA2_89300", 420, -1, false), partida("LA2_89301", 440, -1, false),
+                partida("LA2_89302", 450, -1, false), partida("LA2_89303", 420, -1, true),
+                partida("LA2_89304", 420, 0, false));
+        ok("/perfiles/la2/Formado-LAS");
+
+        JsonNode forma = ok("/perfiles/la2/Formado-LAS").get("forma");
+
+        // Cuentan Solo/Duo y Flex; no ARAM, ni el Remake, ni la Partida en la que abandonó (sin Nota).
+        assertThat(forma.get("partidas").asInt()).isEqualTo(2);
+        assertThat(forma.get("victorias").asInt()).isEqualTo(2);
+        assertThat(forma.get("winrate").decimalValue()).isEqualByComparingTo("100");
+        assertThat(forma.get("notaPromedio").isNumber()).isTrue();
+        assertThat(forma.get("puestoPromedio").decimalValue().doubleValue()).isBetween(1.0, 10.0);
+    }
+
+    @Test
+    void sinPartidasEvaluablesLaFormaVieneEnCeroYElResumenVacio() throws Exception {
+        enRiot("Aramero", "puuid-aramero", partida("LA2_89400", 450, -1, false));
+        ok("/perfiles/la2/Aramero-LAS");
+        enLaTemporadaEnCurso("LA2_89400");
+
+        JsonNode forma = ok("/perfiles/la2/Aramero-LAS").get("forma");
+        JsonNode flex = ok("/perfiles/la2/Aramero-LAS/resumen?cola=440");
+
+        assertThat(forma.get("partidas").asInt()).isZero();
+        assertThat(forma.get("winrate").isNull()).isTrue();
+        assertThat(forma.get("notaPromedio").isNull()).isTrue();
+        assertThat(flex.get("campeones")).isEmpty();
+        assertThat(flex.get("jugasteCon")).isEmpty();
+    }
+
+    @Test
+    void laSerieDeLpVieneOrdenadaYLimitadaALaVentanaYLaCola() throws Exception {
+        enRiot("Escalador", "puuid-escalador", partida("LA2_89500", 420, -1, false));
+        ok("/perfiles/la2/Escalador-LAS");
+        long id = jdbc.queryForObject("SELECT id FROM perfil WHERE puuid = 'puuid-escalador'", Long.class);
+        jdbc.update("""
+                INSERT INTO rango_registro (perfil_id, cola_id, tier_codigo, division, lp, victorias, derrotas, registrado_en)
+                VALUES (?, 420, 'SILVER', 'I', 90, 10, 9, now() - interval '40 days'),
+                       (?, 420, 'GOLD', 'IV', 10, 12, 9, now() - interval '1 day'),
+                       (?, 420, 'SILVER', 'I', 70, 11, 9, now() - interval '10 days'),
+                       (?, 440, 'BRONZE', 'II', 30, 3, 4, now() - interval '2 days')""", id, id, id, id);
+        riot.resetRequests();
+
+        JsonNode treinta = ok("/perfiles/la2/Escalador-LAS/lp");
+        JsonNode noventa = ok("/perfiles/la2/Escalador-LAS/lp?cola=420&dias=90");
+        JsonNode flex = ok("/perfiles/la2/Escalador-LAS/lp?cola=440&dias=30");
+
+        assertThat(treinta).hasSize(2);
+        assertThat(treinta.get(0).get("lp").asInt()).isEqualTo(70);
+        assertThat(treinta.get(1).get("tier").asString()).isEqualTo("GOLD");
+        assertThat(treinta.get(1).get("division").asString()).isEqualTo("IV");
+        assertThat(treinta.get(1).get("fecha").asString()).isNotBlank();
+        assertThat(noventa).hasSize(3);
+        assertThat(noventa.get(0).get("lp").asInt()).isEqualTo(90);
+        assertThat(flex).singleElement().satisfies(p -> assertThat(p.get("tier").asString()).isEqualTo("BRONZE"));
+        assertThat(ok("/perfiles/la2/Escalador-LAS/lp?dias=1")).isEmpty();
+        assertThat(riot.getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    void elResumenYLaSerieValidanLosParametrosYNoImportan() throws Exception {
+        for (String ruta : new String[] {"/resumen?cola=1700", "/resumen?cola=abc", "/resumen?cola=420%27", "/lp?cola=450",
+                "/lp?dias=0", "/lp?dias=91", "/lp?dias=abc", "/lp?cola=420&dias=-5"}) {
+            assertThat(problema("/perfiles/la2/Alguien-LAS" + ruta, 400).get("codigo").asString()).as(ruta)
+                    .isEqualTo("PARAMETRO_INVALIDO");
+        }
+        assertThat(problema("/perfiles/la2/NoGuardado-LAS/resumen", 404).get("codigo").asString())
+                .isEqualTo("PERFIL_NO_ENCONTRADO");
+        assertThat(problema("/perfiles/la2/NoGuardado-LAS/lp", 404).get("codigo").asString())
+                .isEqualTo("PERFIL_NO_ENCONTRADO");
+        riot.verify(0, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/NoGuardado/LAS")));
+        riot.verify(0, getRequestedFor(urlEqualTo("/riot/account/v1/accounts/by-riot-id/Alguien/LAS")));
+    }
 }

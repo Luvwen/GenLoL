@@ -71,7 +71,8 @@ class LecturaController {
         return sinCache(new Respuestas.Perfil(perfil.nombre(), perfil.etiqueta(), perfil.region(),
                 perfil.ultimaActualizacion(), perfil.proximaActualizacion(),
                 repositorio.historial(perfil.id(), Paginado.primera()), perfil.iconoId(), perfil.nivel(),
-                repositorio.rangosActuales(perfil.id()), repositorio.rangosPorTemporada(perfil.id())));
+                repositorio.rangosActuales(perfil.id()), repositorio.rangosPorTemporada(perfil.id()),
+                repositorio.formaReciente(perfil.id())));
     }
 
     /** {@code GET /perfiles/la2/Nombre-TAG/partidas?pagina=0&tamano=20}: historial de un Perfil ya guardado. */
@@ -118,6 +119,53 @@ class LecturaController {
         var perfil = repositorio.perfil(plataforma.codigo(), id.nombre(), id.etiqueta())
                 .orElseThrow(IngestaException.PerfilNoEncontrado::new);
         return sinCache(MapeoRasgos.aContrato(campeon, rasgos.dePersonaje(perfil.id(), campeon)));
+    }
+
+    /**
+     * {@code GET /perfiles/la2/Nombre-TAG/resumen?cola=420}: campeones más jugados y "jugaste con" de
+     * la temporada en curso (KAN-40). Sin {@code cola}, todas. No importa ni consulta a Riot.
+     */
+    @ApiResponses({
+            @ApiResponse(responseCode = "200"),
+            @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description = "PERFIL_NO_ENCONTRADO (no importa: usar GET del Perfil)",
+                    content = @Content(mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))})
+    @GetMapping("/perfiles/{region}/{riotId}/resumen")
+    ResponseEntity<Respuestas.Resumen> resumen(@PathVariable String region, @PathVariable String riotId,
+            @RequestParam(required = false) String cola) {
+        Integer filtro = FiltrosResumen.colaResumen(cola);
+        long perfil = perfilGuardado(region, riotId);
+        return sinCache(new Respuestas.Resumen(repositorio.campeones(perfil, filtro), repositorio.jugasteCon(perfil, filtro)));
+    }
+
+    /**
+     * {@code GET /perfiles/la2/Nombre-TAG/lp?cola=420&dias=30}: serie de LP de Solo/Duo o Flex en los
+     * últimos días (1 a 90; por defecto Solo/Duo y 30). Sin registros: lista vacía. No consulta a Riot.
+     */
+    @ApiResponses({
+            @ApiResponse(responseCode = "200"),
+            @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description = "PERFIL_NO_ENCONTRADO (no importa: usar GET del Perfil)",
+                    content = @Content(mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))})
+    @GetMapping("/perfiles/{region}/{riotId}/lp")
+    ResponseEntity<java.util.List<Respuestas.PuntoLp>> serieLp(@PathVariable String region, @PathVariable String riotId,
+            @RequestParam(required = false) String cola,
+            @RequestParam(defaultValue = "" + FiltrosResumen.DIAS_POR_DEFECTO) int dias) {
+        int filtro = FiltrosResumen.colaRango(cola);
+        int ventana = FiltrosResumen.dias(dias);
+        return sinCache(repositorio.serieLp(perfilGuardado(region, riotId), filtro, ventana));
+    }
+
+    /** Id del Perfil ya importado; si no está, 404 (estos endpoints nunca importan). */
+    private long perfilGuardado(String region, String riotId) {
+        Plataforma plataforma = plataforma(region);
+        RiotId id = RiotId.parsearRuta(riotId);
+        return repositorio.perfil(plataforma.codigo(), id.nombre(), id.etiqueta())
+                .orElseThrow(IngestaException.PerfilNoEncontrado::new).id();
     }
 
     /** {@code GET /partidas/LA2_123}: detalle con Participantes, Nota, Puesto y Desglose. */
