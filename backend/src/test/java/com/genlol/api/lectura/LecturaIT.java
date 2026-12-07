@@ -12,7 +12,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -574,7 +576,7 @@ class LecturaIT {
     @Autowired
     javax.sql.DataSource dataSource;
 
-    private static java.util.List<String> ids(JsonNode pagina) {
+    private static List<String> ids(JsonNode pagina) {
         return StreamSupport.stream(pagina.get("items").spliterator(), false).map(i -> i.get("id").asString()).toList();
     }
 
@@ -650,7 +652,7 @@ class LecturaIT {
         ok("/perfiles/la2/Estable-LAS");
         String base = "/perfiles/la2/Estable-LAS/partidas?tamano=2&pagina=";
 
-        java.util.List<String> todas = new java.util.ArrayList<>();
+        List<String> todas = new ArrayList<>();
         for (int pagina = 0; pagina < 3; pagina++) {
             todas.addAll(ids(ok(base + pagina)));
         }
@@ -808,6 +810,31 @@ class LecturaIT {
     }
 
     @Test
+    void conLosCamposNuevosLaNotaElPuestoYElDesgloseDelBuscadoNoCambian() throws Exception {
+        enRiot("Regresion", "puuid-regresion", partida("LA2_96300", 420, -1, false));
+        ok("/perfiles/la2/Regresion-LAS");
+        JsonNode antes = ok("/partidas/LA2_96300");
+        // Lo mismo, pero leyendo la Partida con el equipamiento cargado en la base (como si fuera nueva).
+        jdbc.update("""
+                UPDATE participante x SET hechizo1 = 4, hechizo2 = 14, runa_principal = 8005, nivel_campeon = 16
+                  FROM partida p WHERE p.id = x.partida_id AND p.riot_id = 'LA2_96300'""");
+
+        JsonNode despues = ok("/partidas/LA2_96300");
+
+        for (int i = 0; i < 10; i++) {
+            JsonNode a = antes.get("participantes").get(i);
+            JsonNode d = despues.get("participantes").get(i);
+            assertThat(d.get("nombre")).isEqualTo(a.get("nombre"));
+            assertThat(d.get("nota")).isEqualTo(a.get("nota"));
+            assertThat(d.get("puesto")).isEqualTo(a.get("puesto"));
+            assertThat(d.get("estado")).isEqualTo(a.get("estado"));
+            assertThat(d.get("desglose")).isEqualTo(a.get("desglose"));
+            assertThat(d.get("nivelCampeon").asInt()).isEqualTo(16);
+        }
+        assertThat(despues.get("versionFormula")).isEqualTo(antes.get("versionFormula"));
+    }
+
+    @Test
     void elDetalleMarcaLosDuosConLaMismaReglaQueElHistorial() throws Exception {
         enRiot("DuoDetalle", "puuid-duo-detalle", partida("LA2_96200", 420, -1, false), partida("LA2_96201", 420, -1, false));
         for (String id : new String[] {"LA2_96200", "LA2_96201"}) {
@@ -822,7 +849,7 @@ class LecturaIT {
 
         JsonNode participantes = ok("/partidas/LA2_96200").get("participantes");
 
-        java.util.List<String> duos = StreamSupport.stream(participantes.spliterator(), false)
+        List<String> duos = StreamSupport.stream(participantes.spliterator(), false)
                 .filter(p -> p.get("duo").asBoolean()).map(p -> p.get("nombre").asString()).sorted().toList();
         assertThat(duos).containsExactly("DuoDetalle", "J2");
     }

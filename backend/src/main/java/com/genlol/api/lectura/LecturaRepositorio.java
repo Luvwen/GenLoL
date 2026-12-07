@@ -295,12 +295,7 @@ class LecturaRepositorio {
         var duos = Duos.marcar(claves, paresJuntos(List.of(partidaId)));
         List<Respuestas.Participante> conDuo = new ArrayList<>();
         for (int i = 0; i < leidos.size(); i++) {
-            Respuestas.Participante p = leidos.get(i);
-            conDuo.add(!duos.contains(claves.get(i)) ? p : new Respuestas.Participante(p.nombre(), p.etiqueta(),
-                    p.equipo(), p.rol(), p.campeonId(), p.gano(), p.abandono(), p.asesinatos(), p.muertes(),
-                    p.asistencias(), p.cs(), p.oro(), p.danoCampeones(), p.puntajeVision(), p.danoObjetivos(), p.nota(),
-                    p.puesto(), p.estado(), p.desglose(), p.rasgos(), p.items(), p.hechizo1(), p.hechizo2(),
-                    p.runaPrincipal(), p.estiloSecundario(), p.nivelCampeon(), true));
+            conDuo.add(leidos.get(i).conDuo(duos.contains(claves.get(i))));
         }
         return List.copyOf(conDuo);
     }

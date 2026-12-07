@@ -1,6 +1,7 @@
 package com.genlol.api.lectura;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,8 +30,7 @@ class EquiposPartidaTest {
     void sumaLasKillsYTomaElResultadoDeLosParticipantesDeCadaEquipo() {
         assertThat(EquiposPartida.armar(diez(), Map.of())).extracting(Respuestas.Equipo::equipo,
                 Respuestas.Equipo::gano, Respuestas.Equipo::asesinatos)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(100, false, 5 + 6 + 7 + 8 + 9),
-                        org.assertj.core.groups.Tuple.tuple(200, true, 0 + 1 + 2 + 3 + 4));
+                .containsExactly(tuple(100, false, 5 + 6 + 7 + 8 + 9), tuple(200, true, 0 + 1 + 2 + 3 + 4));
     }
 
     @Test

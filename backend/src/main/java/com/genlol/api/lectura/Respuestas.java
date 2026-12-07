@@ -101,6 +101,12 @@ final class Respuestas {
                     asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
                     otros, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, duo);
         }
+
+        Participante conDuo(boolean esDuo) {
+            return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
+                    asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
+                    rasgos, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, esDuo);
+        }
     }
 
     /**
