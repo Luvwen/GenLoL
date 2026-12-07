@@ -66,6 +66,7 @@ for (const ancho of [360, 1440]) {
       const violaciones = await page.evaluate(() => (window as unknown as { violacionesCsp: string[] }).violacionesCsp)
       // connect-src se ignora: en local la API está en localhost, no en el host de dev que permite la CSP.
       expect(violaciones.filter((v) => !v.startsWith('connect-src'))).toEqual([])
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
     }
   })
 }

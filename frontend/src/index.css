@@ -19,6 +19,7 @@
   --texto-md: 1rem;
   --texto-lg: 1.25rem;
   --texto-xl: clamp(1.75rem, 5vw, 2.5rem);
+  --texto-marca: clamp(2.5rem, 9vw, 4rem);
 
   --espacio-1: 0.25rem;
   --espacio-2: 0.5rem;
@@ -237,7 +238,7 @@ p {
 }
 
 .inicio__marca {
-  font-size: clamp(2.5rem, 9vw, 4rem);
+  font-size: var(--texto-marca);
   font-weight: 750;
   line-height: 1;
   letter-spacing: -0.04em;
@@ -1126,7 +1127,12 @@ p {
   font-size: var(--texto-sm);
   font-weight: 700;
   line-height: 1.3;
-  white-space: pre;
+  /* pre-wrap: conserva los espacios entre partes y deja cortar línea si el contexto es largo. */
+  white-space: pre-wrap;
+}
+
+.insignia-rango__tier {
+  white-space: nowrap;
 }
 
 .insignia-rango__contexto,

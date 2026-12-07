@@ -7,19 +7,19 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SelectorIdioma } from './SelectorIdioma'
 import { renderizar } from '../test-utils'
-import { InsigniaRango, TIERS_RIOT, tierDe } from './InsigniaRango'
+import { InsigniaRango, TIERS_RIOT } from './InsigniaRango'
 
-const NOMBRES: Record<(typeof TIERS_RIOT)[number], [string, string]> = {
-  IRON: ['Hierro', 'Iron'],
-  BRONZE: ['Bronce', 'Bronze'],
-  SILVER: ['Plata', 'Silver'],
-  GOLD: ['Oro', 'Gold'],
-  PLATINUM: ['Platino', 'Platinum'],
-  EMERALD: ['Esmeralda', 'Emerald'],
-  DIAMOND: ['Diamante', 'Diamond'],
-  MASTER: ['Maestro', 'Master'],
-  GRANDMASTER: ['Gran Maestro', 'Grandmaster'],
-  CHALLENGER: ['Retador', 'Challenger'],
+const NOMBRES: Record<(typeof TIERS_RIOT)[number], [string, string, string]> = {
+  IRON: ['Hierro', 'Iron', 'hierro'],
+  BRONZE: ['Bronce', 'Bronze', 'bronce'],
+  SILVER: ['Plata', 'Silver', 'plata'],
+  GOLD: ['Oro', 'Gold', 'oro'],
+  PLATINUM: ['Platino', 'Platinum', 'platino'],
+  EMERALD: ['Esmeralda', 'Emerald', 'esmeralda'],
+  DIAMOND: ['Diamante', 'Diamond', 'diamante'],
+  MASTER: ['Maestro', 'Master', 'maestro'],
+  GRANDMASTER: ['Gran Maestro', 'Grandmaster', 'gran-maestro'],
+  CHALLENGER: ['Retador', 'Challenger', 'retador'],
 }
 
 function insignia(container: HTMLElement) {
@@ -36,8 +36,8 @@ describe('InsigniaRango', () => {
         <InsigniaRango tier={tier} division="II" lp={45} />
       </>,
     )
-    const [es, en] = NOMBRES[tier]
-    const clave = tierDe(tier)
+    // La clave esperada va escrita a mano: no se calcula con la función que se prueba.
+    const [es, en, clave] = NOMBRES[tier]
 
     expect(insignia(container)).toHaveClass(`insignia-rango--${clave}`)
     expect(insignia(container)).toHaveTextContent(es)
