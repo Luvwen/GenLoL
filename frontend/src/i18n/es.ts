@@ -88,7 +88,7 @@ export const es = {
   'lateral.vd': '{v} V · {d} D',
   'lateral.wr': '{wr} de victorias',
   'lp.titulo': 'LP de {cola} en {dias} días',
-  'lp.insuficientes': 'Datos insuficientes para el gráfico: hacen falta al menos 2 registros de rango.',
+  'lp.insuficientes': 'Todavía no hay registros de rango en esta cola.',
   'lp.pico': 'Pico: {rango}',
   'lp.cambioUno': '1 cambio de división',
   'lp.cambios': '{n} cambios de división',
@@ -221,6 +221,7 @@ export const es = {
   'rango.granMaestro': 'Gran Maestro',
   'rango.retador': 'Retador',
   'rango.sinRango': 'Sin rango',
+  'rango.emblema': 'Emblema de {tier}',
   'rango.lp': '{lp} LP',
 } as const
 

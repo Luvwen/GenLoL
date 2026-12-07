@@ -60,9 +60,6 @@ public record PartidaRiot(Metadata metadata, Info info) {
             JsonNode wardsKilled,
             JsonNode detectorWardsPlaced,
             JsonNode challenges,
-            // Ícono y nivel del Perfil en esa Partida (KAN-39): nulos si Riot no los manda.
-            Integer profileIcon,
-            Integer summonerLevel,
             // Ítems, hechizos, runas y nivel de campeón (KAN-45): como JsonNode por el mismo motivo
             // que el estilo. Se validan en Equipamiento.
             JsonNode item0,
@@ -90,7 +87,7 @@ public record PartidaRiot(Metadata metadata, Info info) {
                     gameEndedInEarlySurrender, timePlayed, kills, deaths, assists, totalMinionsKilled,
                     neutralMinionsKilled, goldEarned, totalDamageDealtToChampions, visionScore,
                     damageDealtToObjectives, turretKills, dragonKills, baronKills, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null);
         }
     }
 }

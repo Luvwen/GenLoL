@@ -131,7 +131,7 @@ test('Perfil v2 completo: columna lateral con cambio de cola y link de campeón,
     const cola = new URL(r.request().url()).searchParams.get('cola')
     const serie =
       cola === '440'
-        ? []
+        ? [{ fecha: '2026-12-01T00:00:00Z', tier: 'SILVER', division: 'II', lp: 15 }]
         : [
             { fecha: '2026-11-10T00:00:00Z', tier: 'GOLD', division: 'II', lp: 70 },
             { fecha: '2026-11-20T00:00:00Z', tier: 'GOLD', division: 'I', lp: 5 },
@@ -159,6 +159,14 @@ test('Perfil v2 completo: columna lateral con cambio de cola y link de campeón,
     await page.goto('/perfil/la2/Jugador%20Uno-LAS')
     const lateral = columnaLateral(page)
     await expect(lateral.getByRole('figure')).toContainText('Pico: Oro I 40 LP')
+    // Tarjeta de rango (KAN-56): emblema oficial servido desde el propio sitio, Flex sin rango.
+    const filasRango = lateral.locator('.tarjeta-rango__fila')
+    await expect(filasRango.nth(0)).toContainText('Oro I')
+    await expect(filasRango.nth(0)).toContainText('60 % de victorias')
+    await expect(filasRango.nth(1)).toContainText('Sin rango')
+    const emblema = lateral.getByRole('img', { name: 'Emblema de Oro' })
+    await expect(emblema).toBeVisible()
+    expect(await emblema.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
     await expect(lateral.getByText('Compa#LAS')).toBeVisible()
     await expect(page.locator('.historial > li')).toHaveCount(2)
 
@@ -170,7 +178,8 @@ test('Perfil v2 completo: columna lateral con cambio de cola y link de campeón,
     expect((await new AxeBuilder({ page }).analyze()).violations, `axe a ${ancho}px`).toEqual([])
 
     await lateral.getByRole('button', { name: 'Flex' }).click()
-    await expect(lateral.getByText(/Datos insuficientes/)).toBeVisible()
+    // Un solo registro de LP: un punto con el LP actual (KAN-56).
+    await expect(lateral.getByRole('figure')).toContainText('Pico: Plata II 15 LP')
     await expect(lateral.getByText('Todavía no hay partidas en esta cola esta temporada.')).toBeVisible()
     await lateral.getByRole('button', { name: 'Solo/Duo' }).click()
     await expect(lateral.getByRole('figure')).toBeVisible()

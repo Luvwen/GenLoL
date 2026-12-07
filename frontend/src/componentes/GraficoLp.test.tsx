@@ -64,12 +64,21 @@ describe('geometría del gráfico de LP', () => {
     expect(g.pico.punto).toMatchObject({ tier: 'GOLD', division: 'I', lp: 90 })
   })
 
-  it('con menos de 2 puntos válidos no hay gráfico', () => {
+  it('sin puntos válidos no hay gráfico', () => {
     expect(geometriaLp([])).toBeNull()
-    expect(geometriaLp([punto(1, 'GOLD', 'I', 10)])).toBeNull()
-    expect(geometriaLp([punto(1, 'GOLD', 'I', 10), { fecha: 'ayer', tier: 'GOLD', division: 'I', lp: 5 }])).toBeNull()
+    expect(geometriaLp([{ fecha: 'ayer', tier: 'GOLD', division: 'I', lp: 5 }])).toBeNull()
     expect(geometriaLp('no es una lista')).toBeNull()
     expect(geometriaLp(null)).toBeNull()
+  })
+
+  it('con un solo punto válido queda un punto al centro, sin NaN (KAN-56)', () => {
+    for (const serie of [[punto(1, 'GOLD', 'I', 10)], [punto(1, 'GOLD', 'I', 10), { fecha: 'ayer', tier: 'GOLD', division: 'I', lp: 5 }]]) {
+      const g = geometriaLp(serie)!
+      expect(g.puntos).toEqual([{ x: 160, y: 60 }])
+      expect(g.linea).toBe('160,60')
+      expect(g.divisiones).toEqual([])
+      expect(g.pico.punto).toMatchObject({ tier: 'GOLD', division: 'I', lp: 10 })
+    }
   })
 
   it('descarta puntos inválidos y ordena por fecha', () => {
@@ -102,9 +111,16 @@ describe('GraficoLp', () => {
     expect(document.querySelector('[style]')).toBeNull()
   })
 
-  it('con menos de 2 puntos dice que faltan datos', () => {
+  it('con un solo registro muestra el punto con el LP actual', () => {
     renderizar(<GraficoLp serie={[punto(1, 'GOLD', 'I', 10)]} />)
-    expect(screen.getByText(/Datos insuficientes/)).toBeInTheDocument()
+    expect(screen.getByTestId('marca-pico')).toHaveAttribute('cx', '160')
+    expect(screen.getByRole('figure')).toHaveAccessibleName('De Oro I 10 LP a Oro I 10 LP. Pico: Oro I 10 LP. Sin cambios de división.')
+    expect(document.querySelector('svg')?.innerHTML).not.toMatch(/NaN|Infinity/)
+  })
+
+  it('sin registros dice que todavía no hay datos', () => {
+    renderizar(<GraficoLp serie={[]} />)
+    expect(screen.getByText('Todavía no hay registros de rango en esta cola.')).toBeInTheDocument()
     expect(document.querySelector('svg')).toBeNull()
   })
 

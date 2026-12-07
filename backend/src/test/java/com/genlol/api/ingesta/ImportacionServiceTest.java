@@ -50,7 +50,7 @@ class ImportacionServiceTest {
     void preparar() {
         servicio = new ImportacionService(riot, repositorio, evaluacion, mock(com.genlol.api.estilo.RasgosService.class), tx,
                 new IngestaProperties(20, 2, Duration.ofSeconds(1), Duration.ofMinutes(5), Duration.ofMinutes(5),
-                        Duration.ofMinutes(1), 10));
+                        Duration.ofMinutes(1), 10, Duration.ofMinutes(10)));
         when(riot.cuentaPorRiotId(any(), any())).thenReturn(new CuentaRiot("puuid-x", "Equis", "LAS"));
         when(repositorio.perfilPorPuuid("puuid-x")).thenReturn(Optional.empty());
         when(riot.idsDePartidas(eq("puuid-x"), any(), anyInt(), anyInt())).thenReturn(List.of("LA2_1"));

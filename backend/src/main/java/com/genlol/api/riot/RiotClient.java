@@ -35,6 +35,7 @@ public class RiotClient {
     static final String IDS_DE_PARTIDAS = "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}";
     static final String PARTIDA = "/lol/match/v5/matches/{id}";
     static final String RANGOS = "/lol/league/v4/entries/by-puuid/{puuid}";
+    static final String INVOCADOR = "/lol/summoner/v4/summoners/by-puuid/{puuid}";
 
     private static final Pattern PUUID = Pattern.compile("^[A-Za-z0-9_-]{1,78}$");
     private static final Pattern ID_PARTIDA = Pattern.compile("^[A-Z0-9]{2,5}_[0-9]{1,20}$");
@@ -123,6 +124,16 @@ public class RiotClient {
         validar(PUUID, puuid, "PUUID");
         List<RangoRiot> rangos = ejecutar(plataforma.codigo(), "rangos", RANGOS, Map.of("puuid", puuid), LISTA_DE_RANGOS);
         return rangos == null ? List.of() : rangos;
+    }
+
+    /**
+     * Summoner-v4: ícono y nivel actuales del PUUID (KAN-56). Como League-v4, va al host de la
+     * plataforma con su propio límite de tasa.
+     */
+    public InvocadorRiot invocador(String puuid, Plataforma plataforma) {
+        validar(PUUID, puuid, "PUUID");
+        return ejecutar(plataforma.codigo(), "invocador", INVOCADOR, Map.of("puuid", puuid),
+                ParameterizedTypeReference.forType(InvocadorRiot.class));
     }
 
     /**

@@ -22,9 +22,6 @@ final class MapeoPartida {
     private static final Pattern PUUID = Pattern.compile("^[A-Za-z0-9_-]{1,78}$");
     /** Jugado menos que esto (fracción de la duración) = Abandono: más del 25 % fuera de la Partida. */
     static final double FRACCION_MINIMA_JUGADA = 0.75;
-    /** Topes del ícono y el nivel (coinciden con los CHECK de la tabla perfil). */
-    static final int ICONO_MAXIMO = 100_000;
-    static final int NIVEL_MAXIMO = 10_000;
 
     private MapeoPartida() {
     }
@@ -85,8 +82,6 @@ final class MapeoPartida {
                     corto(p.dragonKills()),
                     corto(p.baronKills()),
                     EstiloDeJuego.de(p, remake),
-                    enRango(p.profileIcon(), 0, ICONO_MAXIMO),
-                    enRango(p.summonerLevel(), 1, NIVEL_MAXIMO),
                     Equipamiento.de(p)));
         }
         if (jugadores.isEmpty()) {
@@ -108,11 +103,6 @@ final class MapeoPartida {
             throw new DatoInvalido();
         }
         return (short) valor;
-    }
-
-    /** Ícono o nivel: fuera de rango no invalida la Partida, solo queda sin dato. */
-    private static Integer enRango(Integer valor, int minimo, int maximo) {
-        return valor != null && valor >= minimo && valor <= maximo ? valor : null;
     }
 
     private static int noNegativo(int valor) {

@@ -114,31 +114,6 @@ class MapeoPartidaTest {
                 .containsExactly("LA2_9", "LA2_7", "LA2_6");
     }
 
-    @Test
-    void tomaElIconoYElNivelYDescartaLosFueraDeRangoSinInvalidarLaPartida() {
-        PartidaRiot.Participante base = participante("yo", 100, "TOP", 1800, false);
-
-        assertThat(conPrimerJugador(conIcono(base, 4568, 312)).orElseThrow().jugadores().getFirst())
-                .satisfies(j -> {
-                    assertThat(j.iconoId()).isEqualTo(4568);
-                    assertThat(j.nivel()).isEqualTo(312);
-                });
-        assertThat(conPrimerJugador(conIcono(base, -1, 0)).orElseThrow().jugadores().getFirst())
-                .satisfies(j -> {
-                    assertThat(j.iconoId()).isNull();
-                    assertThat(j.nivel()).isNull();
-                });
-        assertThat(conPrimerJugador(conIcono(base, null, null)).orElseThrow().jugadores().getFirst().iconoId()).isNull();
-    }
-
-    private static PartidaRiot.Participante conIcono(PartidaRiot.Participante p, Integer icono, Integer nivel) {
-        return new PartidaRiot.Participante(p.puuid(), p.riotIdGameName(), p.riotIdTagline(), p.teamId(), p.teamPosition(),
-                p.championId(), p.win(), p.gameEndedInEarlySurrender(), p.timePlayed(), p.kills(), p.deaths(), p.assists(),
-                p.totalMinionsKilled(), p.neutralMinionsKilled(), p.goldEarned(), p.totalDamageDealtToChampions(),
-                p.visionScore(), p.damageDealtToObjectives(), p.turretKills(), p.dragonKills(), p.baronKills(),
-                null, null, null, null, icono, nivel, null, null, null, null, null, null, null, null, null, null, null);
-    }
-
     // --- KAN-45: ítems, hechizos, runas, nivel y objetivos --------------------------------
 
     private static PartidaImportada completa(String equipamientoPrimero, String equipos) {

@@ -14,6 +14,7 @@ import java.util.concurrent.TimeoutException;
 import com.genlol.api.estilo.RasgosService;
 import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.riot.CuentaRiot;
+import com.genlol.api.riot.InvocadorRiot;
 import com.genlol.api.riot.PartidaRiot;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RangoRiot;
@@ -123,7 +124,11 @@ public class ImportacionService {
             if (existente.isPresent() && existente.get().ultimaActualizacion() != null) {
                 // Ya importado: solo se refresca el Riot ID. La región pedida no se aplica: cualquiera
                 // podría mudar el Perfil buscándolo con otra región.
-                tx.executeWithoutResult(s -> repositorio.actualizarRiotId(existente.get().id(), nombre, etiqueta));
+                long id = existente.get().id();
+                tx.executeWithoutResult(s -> repositorio.actualizarRiotId(id, nombre, etiqueta));
+                // El ícono y el nivel se piden a la plataforma guardada del Perfil (KAN-56).
+                Plataforma.desdeCodigo(existente.get().region())
+                        .ifPresent(guardada -> registrarInvocador(id, cuenta.puuid(), guardada));
                 return new Resultado(existente.get().id(), true, 0);
             }
 
@@ -135,6 +140,7 @@ public class ImportacionService {
                         nombre, etiqueta));
                 int nuevas = importarPartidas(cuenta.puuid(), plataforma);
                 registrarRango(perfilId, cuenta.puuid(), plataforma);
+                registrarInvocador(perfilId, cuenta.puuid(), plataforma);
                 tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, props.cooldown()));
                 return new Resultado(perfilId, false, nuevas);
             } finally {
@@ -190,6 +196,50 @@ public class ImportacionService {
         } catch (DataAccessException | TransactionException e) {
             log.warn("No se pudo guardar el rango, queda el último registrado");
         }
+    }
+
+    /** Topes del ícono y el nivel: id de ícono de Data Dragon y nivel de invocador razonables. */
+    static final long ICONO_MAXIMO = 99_999;
+    static final long NIVEL_MAXIMO = 10_000;
+
+    /**
+     * Ícono y nivel actuales del Perfil buscado (Summoner-v4, KAN-56), como máximo una vez por
+     * ventana y Perfil. Si Riot o la base fallan, la búsqueda sigue con el ícono guardado: un valor
+     * faltante o fuera de rango nunca pisa uno válido.
+     */
+    void registrarInvocador(long perfilId, String puuid, Plataforma plataforma) {
+        try {
+            if (!Boolean.TRUE.equals(tx.execute(s -> repositorio.reservarConsultaInvocador(perfilId, props.ventanaInvocador())))) {
+                return;
+            }
+        } catch (DataAccessException | TransactionException e) {
+            log.warn("No se pudo reservar la consulta del invocador, queda el ícono guardado");
+            return;
+        }
+        InvocadorRiot invocador;
+        try {
+            invocador = riot.invocador(puuid, plataforma);
+        } catch (RiotException e) {
+            log.warn("Invocador no disponible: Riot falló, queda el ícono guardado");
+            return;
+        }
+        if (invocador == null) {
+            return;
+        }
+        Integer icono = enRango(invocador.profileIconId(), 0, ICONO_MAXIMO);
+        Integer nivel = enRango(invocador.summonerLevel(), 1, NIVEL_MAXIMO);
+        if (icono == null && nivel == null) {
+            return;
+        }
+        try {
+            tx.executeWithoutResult(s -> repositorio.guardarInvocador(perfilId, icono, nivel));
+        } catch (DataAccessException | TransactionException e) {
+            log.warn("No se pudo guardar el invocador, queda el ícono guardado");
+        }
+    }
+
+    private static Integer enRango(Long valor, long minimo, long maximo) {
+        return valor != null && valor >= minimo && valor <= maximo ? valor.intValue() : null;
     }
 
     private int importarPartidas(String puuid, Plataforma plataforma) {

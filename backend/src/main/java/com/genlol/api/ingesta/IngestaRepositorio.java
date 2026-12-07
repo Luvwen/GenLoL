@@ -19,7 +19,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 class IngestaRepositorio {
 
-    record PerfilGuardado(long id, Instant ultimaActualizacion) {
+    record PerfilGuardado(long id, String region, Instant ultimaActualizacion) {
     }
 
     record PerfilParaActualizar(long id, String puuid) {
@@ -32,9 +32,9 @@ class IngestaRepositorio {
     }
 
     Optional<PerfilGuardado> perfilPorPuuid(String puuid) {
-        return jdbc.sql("SELECT id, ultima_actualizacion FROM perfil WHERE puuid = :puuid")
+        return jdbc.sql("SELECT id, region_codigo, ultima_actualizacion FROM perfil WHERE puuid = :puuid")
                 .param("puuid", puuid)
-                .query((rs, n) -> new PerfilGuardado(rs.getLong("id"),
+                .query((rs, n) -> new PerfilGuardado(rs.getLong("id"), rs.getString("region_codigo"),
                         rs.getTimestamp("ultima_actualizacion") == null ? null
                                 : rs.getTimestamp("ultima_actualizacion").toInstant()))
                 .optional();
@@ -105,6 +105,32 @@ class IngestaRepositorio {
                         UPDATE perfil SET actualizable_desde = now() + make_interval(secs => :reserva)
                          WHERE id = :id AND (actualizable_desde IS NULL OR actualizable_desde <= now())""")
                 .param("reserva", reserva.toSeconds()).param("id", perfilId).update() == 1;
+    }
+
+    /**
+     * Reserva la consulta de ícono y nivel a Summoner-v4 (KAN-56): gana si nunca se consultó o si ya
+     * pasó la ventana. Se marca antes de llamar, así un fallo de Riot tampoco se repite enseguida.
+     *
+     * @return true si esta petición puede consultar
+     */
+    boolean reservarConsultaInvocador(long perfilId, Duration ventana) {
+        return jdbc.sql("""
+                        UPDATE perfil SET invocador_consultado_en = now()
+                         WHERE id = :id
+                           AND (invocador_consultado_en IS NULL
+                                OR invocador_consultado_en <= now() - make_interval(secs => :ventana))""")
+                .param("ventana", ventana.toSeconds()).param("id", perfilId).update() == 1;
+    }
+
+    /** Guarda ícono y nivel; un valor nulo (faltante o fuera de rango) no pisa el guardado. */
+    void guardarInvocador(long perfilId, Integer iconoId, Integer nivel) {
+        jdbc.sql("""
+                        UPDATE perfil
+                           SET icono_id = COALESCE(:icono, icono_id),
+                               nivel_invocador = COALESCE(:nivel, nivel_invocador)
+                         WHERE id = :id""")
+                .param("icono", iconoId, Types.INTEGER).param("nivel", nivel, Types.INTEGER).param("id", perfilId)
+                .update();
     }
 
     /** Segundos que faltan para poder actualizar (al menos 1). */
@@ -195,7 +221,6 @@ class IngestaRepositorio {
                     .param("nivelCampeon", eq.nivelCampeon(), Types.SMALLINT)
                     .query(Long.class).single();
             guardarItems(participanteId, eq);
-            actualizarIconoYNivel(perfilId, j, p.inicio());
         }
         for (ObjetivosEquipo e : p.equipos()) {
             jdbc.sql("""
@@ -231,28 +256,6 @@ class IngestaRepositorio {
             jdbc.sql("INSERT INTO participante_item (participante_id, slot, item_id) VALUES " + valores)
                     .params(parametros).update();
         }
-    }
-
-    /**
-     * Ícono y nivel del Perfil: los de su Partida más reciente guardada (KAN-39). Solo se pisan si
-     * esta Partida es la más nueva del Perfil (ya está insertada, así que el máximo la incluye):
-     * importar una Partida vieja no vuelve atrás el ícono. El Perfil ya está bloqueado por el upsert
-     * de {@link #idDePerfil}, así que no se toman locks nuevos.
-     */
-    private void actualizarIconoYNivel(long perfilId, PartidaImportada.Jugador j, java.time.Instant inicio) {
-        if (j.iconoId() == null && j.nivel() == null) {
-            return;
-        }
-        jdbc.sql("""
-                        UPDATE perfil
-                           SET icono_id = COALESCE(:icono, icono_id),
-                               nivel_invocador = COALESCE(:nivel, nivel_invocador)
-                         WHERE id = :perfil
-                           AND :inicio >= (SELECT max(p.inicio) FROM participante x JOIN partida p ON p.id = x.partida_id
-                                            WHERE x.perfil_id = :perfil)""")
-                .param("icono", j.iconoId(), Types.INTEGER).param("nivel", j.nivel(), Types.INTEGER)
-                .param("perfil", perfilId).param("inicio", Timestamp.from(inicio))
-                .update();
     }
 
     /**

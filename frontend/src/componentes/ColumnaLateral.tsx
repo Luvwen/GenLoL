@@ -21,7 +21,7 @@ import { rutaPerfil, rutaPersonaje } from '../rutas'
 import { Campeon } from './Campeon'
 import { Cargando, ErrorEstado } from './Estados'
 import { GraficoLp } from './GraficoLp'
-import { InsigniaRango } from './InsigniaRango'
+import { TarjetaRango } from './TarjetaRango'
 
 const NOMBRE_COLA: Record<ColaRango, Clave> = { 420: 'cola.soloDuo', 440: 'cola.flex' }
 /** Filas de campeones visibles en la columna: el resto queda para la pestaña de campeones. */
@@ -35,7 +35,7 @@ type Props = {
   recarga: number
 }
 
-/** Columna lateral del Perfil (KAN-42): rango por cola, gráfico de LP, campeones y "jugaste con". */
+/** Columna lateral del Perfil (KAN-42): tarjeta de rango, gráfico de LP, campeones y "jugaste con". */
 export function ColumnaLateral({ perfil, region, riotId, recarga }: Props) {
   const { t } = useIdioma()
   const [cola, setCola] = useState<ColaRango>(420)
@@ -44,7 +44,7 @@ export function ColumnaLateral({ perfil, region, riotId, recarga }: Props) {
 
   return (
     <aside className="lateral" aria-label={t('lateral.titulo')}>
-      <RangosPorCola perfil={perfil} />
+      <TarjetaRango perfil={perfil} />
 
       <div className="lateral__selector" role="group" aria-label={t('lateral.cola')}>
         {COLAS_RANGO.map((opcion) => (
@@ -124,41 +124,6 @@ function Estado<T>({ consulta, children }: { consulta: Consulta<T>; children: (d
 }
 
 const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-
-/** Rango actual de cada cola con tier, LP, V-D y WR. */
-export function RangosPorCola({ perfil }: { perfil: Perfil }) {
-  const { t, idioma } = useIdioma()
-  return (
-    <section className="tarjeta lateral__bloque" aria-labelledby="lateral-rangos">
-      <h2 id="lateral-rangos" className="lateral__titulo">
-        {t('lateral.rangos')}
-      </h2>
-      <dl className="rangos-cola">
-        {COLAS_RANGO.map((cola) => {
-          const rango = Array.isArray(perfil.rangos) ? perfil.rangos.find((r) => r?.cola?.id === cola) : undefined
-          const victorias = numero(rango?.victorias)
-          const derrotas = numero(rango?.derrotas)
-          const total = victorias !== null && derrotas !== null ? victorias + derrotas : 0
-          return (
-            <div key={cola} className="rangos-cola__fila">
-              <dt className="rangos-cola__cola">{t(NOMBRE_COLA[cola])}</dt>
-              <dd className="rangos-cola__datos">
-                <InsigniaRango tier={rango?.tier} division={rango?.division} lp={rango?.lp} />
-                {rango && total > 0 && (
-                  <span className="rangos-cola__vd">
-                    {t('lateral.vd').replace('{v}', String(victorias)).replace('{d}', String(derrotas))}
-                    {' · '}
-                    {t('lateral.wr').replace('{wr}', formatoPorcentaje((victorias ?? 0) / total, idioma))}
-                  </span>
-                )}
-              </dd>
-            </div>
-          )
-        })}
-      </dl>
-    </section>
-  )
-}
 
 /** Campeones más jugados de la temporada; cada uno lleva a "tu estilo con…" (KAN-34). */
 export function ResumenCampeones({

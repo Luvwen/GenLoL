@@ -76,6 +76,7 @@ genlol:
     cooldown: 5m
     cooldown-fallo: 1m
     actualizaciones-por-minuto: 10
+    ventana-invocador: 10m
   evaluacion:
     recalculo:
       al-iniciar: true

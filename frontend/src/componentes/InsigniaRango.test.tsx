@@ -130,6 +130,12 @@ describe('InsigniaRango', () => {
       expect.soft(contraste(texto, variable(`rango-${color}`)), color).toBeGreaterThanOrEqual(4.5)
     }
   })
+  it('el contexto (Solo/Duo, Flex) tiene el mismo tono y peso que el tier (KAN-56)', () => {
+    const css = readFileSync(resolve('src/index.css'), 'utf8')
+    const regla = css.match(/\.insignia-rango__contexto,\s*\.insignia-rango__lp \{([^}]*)\}/)?.[1]
+    expect(regla).toBeDefined()
+    expect(regla).not.toMatch(/color|font-weight|opacity/)
+  })
 })
 
 function luminancia(hex: string) {

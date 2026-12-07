@@ -45,10 +45,10 @@ export function puntosValidos(serie: unknown): PuntoValido[] {
     .sort((a, b) => a.instante - b.instante)
 }
 
-/** Geometría del gráfico; null con menos de 2 puntos válidos. Todas las coordenadas son finitas. */
+/** Geometría del gráfico; null sin puntos válidos. Con uno solo, un punto al centro (KAN-56). Coordenadas siempre finitas. */
 export function geometriaLp(serie: unknown): Geometria | null {
   const validos = puntosValidos(serie)
-  if (validos.length < 2) return null
+  if (validos.length === 0) return null
   const desde = validos[0].instante
   const lapso = validos[validos.length - 1].instante - desde
   const valores = validos.map((p) => p.valor)
@@ -57,7 +57,7 @@ export function geometriaLp(serie: unknown): Geometria | null {
   const util = { x: ANCHO - 2 * MARGEN, y: ALTO - 2 * MARGEN }
 
   const puntos = validos.map((p, i) => {
-    const fraccionX = lapso > 0 ? (p.instante - desde) / lapso : i / (validos.length - 1)
+    const fraccionX = lapso > 0 ? (p.instante - desde) / lapso : validos.length > 1 ? i / (validos.length - 1) : 0.5
     const fraccionY = rango > 0 ? (p.valor - minimo) / rango : 0.5
     return { x: redondear(MARGEN + fraccionX * util.x), y: redondear(ALTO - MARGEN - fraccionY * util.y) }
   })
