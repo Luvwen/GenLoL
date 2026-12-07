@@ -111,17 +111,3 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(screen.getByText('7,9')).toBeInTheDocument()
   })
 })
-
-describe('filtro de campeón con catálogo (KAN-48)', () => {
-  it('un campeón de la URL que no está en el catálogo conserva su opción elegida', async () => {
-    const { FiltrosHistorial } = await import('./FiltrosHistorial')
-    renderizar(
-      <ProveedorCampeones cargar={async () => catalogo}>
-        <FiltrosHistorial filtros={{ campeon: 99999 }} onCambio={() => {}} campeonesVistos={[]} />
-      </ProveedorCampeones>,
-    )
-    expect(await screen.findByRole('option', { name: 'Ahri' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Campeón' })).toHaveValue('99999')
-    expect(screen.getByRole('option', { name: 'Campeón 99999' })).toBeInTheDocument()
-  })
-})

@@ -119,33 +119,33 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
 
           {/* Fuera de la rama "listo": cambiar un filtro no vuelve a cargar ni hace parpadear los íconos. */}
           <ProveedorRecursos>
-          <div id={ID_PANEL} role="tabpanel" aria-labelledby={idPestana(filtros.cola)} className="historial-panel">
-            {estado === 'cargando' && <Cargando />}
-            {estado === 'error' && <ErrorEstado onReintentar={historial.reintentar} />}
-            {estado === 'listo' &&
-              (items.length === 0 ? (
-                <Vacio texto={sinFiltros(filtros) ? t('perfil.sinPartidas') : t('filtros.sinResultados')} />
-              ) : (
-                <>
-                  <ResumenHistorial partidas={items} />
-                  <ol className="historial">
-                    {items.map((partida) => (
-                      <FilaPartida key={partida.id} partida={partida} jugador={jugador} region={regionFila} />
-                    ))}
-                  </ol>
-                  <FinDeLista historial={historial} />
-                </>
-              ))}
+            <div id={ID_PANEL} role="tabpanel" aria-labelledby={idPestana(filtros.cola)} className="historial-panel">
+              {estado === 'cargando' && <Cargando />}
+              {estado === 'error' && <ErrorEstado onReintentar={historial.reintentar} />}
+              {estado === 'listo' &&
+                (items.length === 0 ? (
+                  <Vacio texto={sinFiltros(filtros) ? t('perfil.sinPartidas') : t('filtros.sinResultados')} />
+                ) : (
+                  <>
+                    <ResumenHistorial partidas={items} />
+                    <ol className="historial">
+                      {items.map((partida) => (
+                        <FilaPartida key={partida.id} partida={partida} jugador={jugador} region={regionFila} />
+                      ))}
+                    </ol>
+                    <FinDeLista historial={historial} />
+                  </>
+                ))}
 
-            {hayMarcadas && (
-              <p className="perfil__leyenda">
-                <span className="marca" aria-hidden="true">
-                  !
-                </span>
-                {t('partida.marcadaExplicacion')}
-              </p>
-            )}
-          </div>
+              {hayMarcadas && (
+                <p className="perfil__leyenda">
+                  <span className="marca" aria-hidden="true">
+                    !
+                  </span>
+                  {t('partida.marcadaExplicacion')}
+                </p>
+              )}
+            </div>
           </ProveedorRecursos>
         </section>
       </div>
