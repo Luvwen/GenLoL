@@ -8,6 +8,7 @@ import { ErrorEstado } from '../componentes/Estados'
 import { SelectorRegion } from '../componentes/SelectorRegion'
 import { useIdioma } from '../i18n/idioma'
 import { regionGuardada, type CodigoRegion } from '../regiones'
+import { guardarReciente } from '../recientes'
 import { parsearRiotId } from '../riotId'
 import { rutaPerfil } from '../rutas'
 
@@ -76,6 +77,8 @@ export function Busqueda({ intervaloMinimoMs = INTERVALO_MINIMO_MS }: Props) {
     try {
       const perfil = await obtenerPerfil(region, riotId, controller.signal)
       // La región real del Perfil manda: puede no ser la elegida (docs/api-lectura.md).
+      // Solo se recuerda una búsqueda exitosa: un 404 o un error no llegan acá (KAN-51).
+      guardarReciente({ region: perfil.region, nombre: perfil.nombre, tag: perfil.etiqueta })
       navegar(rutaPerfil(perfil.region, { nombre: perfil.nombre, etiqueta: perfil.etiqueta }))
     } catch (e) {
       if (controller.signal.aborted) return

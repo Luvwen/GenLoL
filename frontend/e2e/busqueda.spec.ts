@@ -62,3 +62,21 @@ test('un error de la API muestra el error y al reintentar llega al Perfil', asyn
 
   await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS$/)
 })
+
+test('una búsqueda exitosa aparece en recientes al volver al inicio y lleva al Perfil', async ({ page }) => {
+  await simularApi(page, 200, PERFIL)
+  const pedidosConRecientes: string[] = []
+  page.on('request', (r) => {
+    if (decodeURIComponent(r.url() + (r.postData() ?? '')).includes('genlol.recientes')) pedidosConRecientes.push(r.url())
+  })
+
+  await buscar(page, 'Jugador Uno#LAS')
+  await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS$/)
+  await page.goBack()
+
+  const recientes = page.getByRole('region', { name: 'Búsquedas recientes' })
+  await expect(recientes.getByRole('link', { name: /Jugador Uno#LAS/ })).toBeVisible()
+  await recientes.getByRole('link', { name: /Jugador Uno#LAS/ }).click()
+  await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS$/)
+  expect(pedidosConRecientes).toEqual([])
+})
