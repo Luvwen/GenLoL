@@ -7,7 +7,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | --- | --- |
 | `GET /perfiles/{region}/{Nombre-TAG}` | El Perfil y la primera página de su historial. Si el Perfil no está guardado, lo importa (KAN-13). Si ya está, no consulta a Riot. |
 | `GET /perfiles/{region}/{Nombre-TAG}/partidas?pagina=0&tamano=20&cola=&campeon=&rol=` | El historial paginado de un Perfil ya guardado, de la Partida más nueva a la más vieja, con filtros opcionales y combinables (KAN-46). `tamano` va de 1 a 20 y `pagina` de 0 a 500. |
-| `GET /partidas/{idDeRiot}` | El detalle de una Partida: los Participantes ordenados por Puesto, con Nota, Desglose y rasgos de estilo. |
+| `GET /partidas/{idDeRiot}` | El detalle de una Partida: los dos equipos con resultado, kills y objetivos, y los Participantes ordenados por Puesto, con Nota, Desglose, rasgos de estilo, equipamiento y duo (KAN-47). |
 | `GET /perfiles/{region}/{Nombre-TAG}/personajes/{campeonId}/rasgos` | Fortalezas y Puntos débiles del jugador con un personaje (KAN-32). No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/resumen?cola=420` | Campeones más jugados y "jugaste con" de la temporada en curso (KAN-40). Sin `cola`, todas. No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/lp?cola=420&dias=30` | Serie de LP de Solo/Duo (420, por defecto) o Flex (440) en los últimos `dias` (1 a 90, por defecto 30), de la más vieja a la más nueva (KAN-40). No importa. |
@@ -21,6 +21,11 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `csPorMinuto` (un decimal; null sin duración), `kp` (participación en kills, 0 a 100, un decimal; null si el equipo no hizo kills) y `dano` (daño a campeones).
   - `participantes`: los jugadores de la Partida por equipo, en el orden de Riot. Cada uno trae `campeonId`, `equipo`, `nombre`, `etiqueta` y `duo`. Sin PUUID ni rango.
   - `duo` es true si ese jugador tiene en su equipo de esa Partida a alguien con quien jugó, en el mismo equipo, 2 o más Partidas guardadas. Se calcula al leer, solo para los jugadores de la página.
+- **Detalle de Partida** (KAN-47):
+  - `equipos`: uno por equipo, en orden (100, 200). Cada uno trae `equipo`, `gano` y `asesinatos` (salen de sus Participantes) y los objetivos `torres`, `inhibidores`, `dragones`, `heraldos` y `barones`. Los objetivos vienen en null en Partidas guardadas antes de KAN-45 o si Riot no los mandó.
+  - Cada Participante suma `items` (7 slots, null = vacío), `hechizo1`, `hechizo2`, `runaPrincipal`, `estiloSecundario`, `nivelCampeon` y `duo`, con la misma regla que el historial. En Partidas viejas, el equipamiento viene en null.
+  - Los rasgos se calculan para los 10 Participantes, solo con datos de la Partida y la media de su personaje y Rol: sin PUUID, sin historial cruzado y sin rango.
+  - Un id con formato inválido da 400. Un id válido que no existe da 404 `PARTIDA_NO_ENCONTRADA`.
 - **Filtros del historial** (KAN-46): `cola` (400, 420, 440, 450 o 490), `campeon` (entero positivo) y `rol` (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM` o `UTILITY`). Sin filtros, todas. Un valor inválido da 400. Sin resultados, `items` vacío y `hayMas` false.
 - **Paginación del historial**: por número de página (offset acotado), `hayMas` indica si hay otra. "Ver más" pide `pagina + 1`. Son 4 consultas fijas por página, sin N+1.
 - **`estado`** de cada Participante:

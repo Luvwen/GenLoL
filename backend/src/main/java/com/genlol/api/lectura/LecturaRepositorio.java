@@ -171,6 +171,23 @@ class LecturaRepositorio {
                         new Respuestas.ParticipanteResumen(rs.getInt("campeon_id"), rs.getInt("equipo"),
                                 rs.getString("nombre_juego"), rs.getString("etiqueta"), false)))
                 .list();
+        Map<Duos.Par, Integer> juntos = paresJuntos(partidas);
+        var duos = Duos.marcar(jugadores.stream().map(Jugador::clave).toList(), juntos);
+        Map<Long, List<Respuestas.ParticipanteResumen>> porPartida = new LinkedHashMap<>();
+        for (Jugador j : jugadores) {
+            Respuestas.ParticipanteResumen d = j.datos();
+            porPartida.computeIfAbsent(j.clave().partida(), k -> new ArrayList<>()).add(duos.contains(j.clave())
+                    ? new Respuestas.ParticipanteResumen(d.campeonId(), d.equipo(), d.nombre(), d.etiqueta(), true) : d);
+        }
+        porPartida.replaceAll((k, v) -> List.copyOf(v));
+        return porPartida;
+    }
+
+    /**
+     * Partidas juntos, en el mismo equipo, de los compañeros de equipo de esas Partidas: una sola
+     * consulta agrupada; solo vuelven los pares que llegan al mínimo de duo.
+     */
+    private Map<Duos.Par, Integer> paresJuntos(List<Long> partidas) {
         Map<Duos.Par, Integer> juntos = new HashMap<>();
         jdbc.sql("""
                         WITH pares AS (
@@ -190,15 +207,7 @@ class LecturaRepositorio {
                 .query(rs -> {
                     juntos.put(new Duos.Par(rs.getLong("menor"), rs.getLong("mayor")), rs.getInt("juntos"));
                 });
-        var duos = Duos.marcar(jugadores.stream().map(Jugador::clave).toList(), juntos);
-        Map<Long, List<Respuestas.ParticipanteResumen>> porPartida = new LinkedHashMap<>();
-        for (Jugador j : jugadores) {
-            Respuestas.ParticipanteResumen d = j.datos();
-            porPartida.computeIfAbsent(j.clave().partida(), k -> new ArrayList<>()).add(duos.contains(j.clave())
-                    ? new Respuestas.ParticipanteResumen(d.campeonId(), d.equipo(), d.nombre(), d.etiqueta(), true) : d);
-        }
-        porPartida.replaceAll((k, v) -> List.copyOf(v));
-        return porPartida;
+        return juntos;
     }
 
     private static Integer entero(ResultSet rs, String columna) throws SQLException {
@@ -229,7 +238,8 @@ class LecturaRepositorio {
             List<Long> ids = new ArrayList<>();
             List<Respuestas.Participante> participantes = participantes(c.id(), ids);
             return new PartidaLeida(c.id(), new Respuestas.Partida(riotId, c.cola(), c.inicio(), c.duracion(),
-                    c.versionJuego(), c.remake(), c.marcada(), c.versionFormula(), participantes), List.copyOf(ids));
+                    c.versionJuego(), c.remake(), c.marcada(), c.versionFormula(),
+                    EquiposPartida.armar(participantes, objetivos(c.id())), participantes), List.copyOf(ids));
         });
     }
 
@@ -250,11 +260,14 @@ class LecturaRepositorio {
                     return null;
                 })
                 .list();
-        return jdbc.sql("""
-                        SELECT x.id, f.nombre_juego, f.etiqueta, x.equipo, x.rol, x.campeon_id, x.gano, x.abandono,
-                               x.asesinatos, x.muertes, x.asistencias, x.cs, x.oro, x.dano_campeones, x.puntaje_vision,
-                               x.dano_objetivos, e.nota, e.puesto, e.participante_id IS NOT NULL AS evaluado,
-                               p.es_remake, c.evaluable
+        Map<Long, Integer[]> items = itemsDePartida(partidaId);
+        List<Duos.Jugador> claves = new ArrayList<>();
+        List<Respuestas.Participante> leidos = jdbc.sql("""
+                        SELECT x.id, x.perfil_id, f.nombre_juego, f.etiqueta, x.equipo, x.rol, x.campeon_id, x.gano,
+                               x.abandono, x.asesinatos, x.muertes, x.asistencias, x.cs, x.oro, x.dano_campeones,
+                               x.puntaje_vision, x.dano_objetivos, x.hechizo1, x.hechizo2, x.runa_principal,
+                               x.estilo_secundario, x.nivel_campeon, e.nota, e.puesto,
+                               e.participante_id IS NOT NULL AS evaluado, p.es_remake, c.evaluable
                           FROM participante x JOIN perfil f ON f.id = x.perfil_id
                           JOIN partida p ON p.id = x.partida_id JOIN cola c ON c.id = p.cola_id
                           LEFT JOIN evaluacion e ON e.participante_id = x.id AND e.formula_version_id = (
@@ -264,16 +277,64 @@ class LecturaRepositorio {
                          ORDER BY e.puesto NULLS LAST, x.equipo, x.id""")
                 .param("partida", partidaId)
                 .query((rs, n) -> {
-                    ids.add(rs.getLong("id"));
+                    long id = rs.getLong("id");
+                    ids.add(id);
+                    claves.add(new Duos.Jugador(partidaId, rs.getLong("perfil_id"), rs.getInt("equipo")));
                     return new Respuestas.Participante(rs.getString("nombre_juego"), rs.getString("etiqueta"),
                         rs.getInt("equipo"), rs.getString("rol"), rs.getInt("campeon_id"), rs.getBoolean("gano"),
                         rs.getBoolean("abandono"), rs.getInt("asesinatos"), rs.getInt("muertes"),
                         rs.getInt("asistencias"), rs.getInt("cs"), rs.getInt("oro"), rs.getInt("dano_campeones"),
                         rs.getInt("puntaje_vision"), rs.getInt("dano_objetivos"), rs.getBigDecimal("nota"),
                         (Integer) rs.getObject("puesto"), estado(rs),
-                        List.copyOf(desglose.getOrDefault(rs.getLong("id"), List.of())), null);
+                        List.copyOf(desglose.getOrDefault(id, List.of())), null,
+                        slots(items.get(id)), (Integer) rs.getObject("hechizo1"), (Integer) rs.getObject("hechizo2"),
+                        (Integer) rs.getObject("runa_principal"), (Integer) rs.getObject("estilo_secundario"),
+                        entero(rs, "nivel_campeon"), false);
                 })
                 .list();
+        var duos = Duos.marcar(claves, paresJuntos(List.of(partidaId)));
+        List<Respuestas.Participante> conDuo = new ArrayList<>();
+        for (int i = 0; i < leidos.size(); i++) {
+            Respuestas.Participante p = leidos.get(i);
+            conDuo.add(!duos.contains(claves.get(i)) ? p : new Respuestas.Participante(p.nombre(), p.etiqueta(),
+                    p.equipo(), p.rol(), p.campeonId(), p.gano(), p.abandono(), p.asesinatos(), p.muertes(),
+                    p.asistencias(), p.cs(), p.oro(), p.danoCampeones(), p.puntajeVision(), p.danoObjetivos(), p.nota(),
+                    p.puesto(), p.estado(), p.desglose(), p.rasgos(), p.items(), p.hechizo1(), p.hechizo2(),
+                    p.runaPrincipal(), p.estiloSecundario(), p.nivelCampeon(), true));
+        }
+        return List.copyOf(conDuo);
+    }
+
+    /** Ítems de todos los Participantes de una Partida, por id de Participante. */
+    private Map<Long, Integer[]> itemsDePartida(long partidaId) {
+        Map<Long, Integer[]> items = new HashMap<>();
+        jdbc.sql("""
+                        SELECT i.participante_id, i.slot, i.item_id
+                          FROM participante_item i JOIN participante x ON x.id = i.participante_id
+                         WHERE x.partida_id = :partida""")
+                .param("partida", partidaId)
+                .query(rs -> {
+                    items.computeIfAbsent(rs.getLong("participante_id"), k -> new Integer[SLOTS_ITEMS])
+                            [rs.getInt("slot")] = rs.getInt("item_id");
+                });
+        return items;
+    }
+
+    /** Siete slots, null = vacío (también en Partidas anteriores a KAN-45). */
+    private static List<Integer> slots(Integer[] items) {
+        return Collections.unmodifiableList(Arrays.asList(items == null ? new Integer[SLOTS_ITEMS] : items));
+    }
+
+    /** Objetivos guardados de cada equipo de la Partida (vacío en Partidas anteriores a KAN-45). */
+    private Map<Integer, EquiposPartida.Objetivos> objetivos(long partidaId) {
+        Map<Integer, EquiposPartida.Objetivos> objetivos = new HashMap<>();
+        jdbc.sql("SELECT equipo, torres, inhibidores, dragones, heraldos, barones FROM equipo_partida WHERE partida_id = :partida")
+                .param("partida", partidaId)
+                .query(rs -> {
+                    objetivos.put(rs.getInt("equipo"), new EquiposPartida.Objetivos(entero(rs, "torres"),
+                            entero(rs, "inhibidores"), entero(rs, "dragones"), entero(rs, "heraldos"), entero(rs, "barones")));
+                });
+        return objetivos;
     }
 
     private static PerfilGuardado perfil(ResultSet rs, int n) throws SQLException {

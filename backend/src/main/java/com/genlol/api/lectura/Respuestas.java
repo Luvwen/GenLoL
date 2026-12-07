@@ -85,15 +85,21 @@ final class Respuestas {
     record MetricaDesglose(String metrica, BigDecimal valor, BigDecimal referencia) {
     }
 
+    /**
+     * Un Participante del detalle. Desde KAN-47 suma ítems (7 slots, null = vacío), hechizos, runa
+     * principal, estilo secundario y nivel de campeón (nulos en Partidas anteriores a KAN-45) y su
+     * duo probable (misma regla que el historial).
+     */
     record Participante(String nombre, String etiqueta, int equipo, String rol, int campeonId, boolean gano,
             boolean abandono, int asesinatos, int muertes, int asistencias, int cs, int oro, int danoCampeones,
             int puntajeVision, int danoObjetivos, BigDecimal nota, Integer puesto, EstadoNota estado,
-            List<MetricaDesglose> desglose, Rasgos rasgos) {
+            List<MetricaDesglose> desglose, Rasgos rasgos, List<Integer> items, Integer hechizo1, Integer hechizo2,
+            Integer runaPrincipal, Integer estiloSecundario, Integer nivelCampeon, boolean duo) {
 
         Participante conRasgos(Rasgos otros) {
             return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
                     asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
-                    otros);
+                    otros, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, duo);
         }
     }
 
@@ -125,10 +131,19 @@ final class Respuestas {
 
     /** Detalle de una Partida: todos los Participantes, con Nota, Puesto y Desglose de la versión de lectura. */
     record Partida(String id, Cola cola, Instant inicio, int duracionSegundos, String versionJuego, boolean remake,
-            boolean marcada, String versionFormula, List<Participante> participantes) {
+            boolean marcada, String versionFormula, List<Equipo> equipos, List<Participante> participantes) {
 
         Partida conParticipantes(List<Participante> otros) {
-            return new Partida(id, cola, inicio, duracionSegundos, versionJuego, remake, marcada, versionFormula, otros);
+            return new Partida(id, cola, inicio, duracionSegundos, versionJuego, remake, marcada, versionFormula,
+                    equipos, otros);
         }
+    }
+
+    /**
+     * Un equipo del detalle (KAN-47). {@code gano} y {@code asesinatos} salen de sus Participantes;
+     * los objetivos, de KAN-45, son nulos en Partidas anteriores o si Riot no los mandó.
+     */
+    record Equipo(int equipo, boolean gano, int asesinatos, Integer torres, Integer inhibidores, Integer dragones,
+            Integer heraldos, Integer barones) {
     }
 }
