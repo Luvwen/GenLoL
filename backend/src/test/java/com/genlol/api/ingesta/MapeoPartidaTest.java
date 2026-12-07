@@ -218,6 +218,16 @@ class MapeoPartidaTest {
     }
 
     @Test
+    void losEstilosSeEligenPorSuDescripcionAunqueRiotCambieElOrden() {
+        assertThat(delPrimero("\"perks\":{\"styles\":[{\"description\":\"subStyle\",\"style\":8100,"
+                + "\"selections\":[{\"perk\":8139}]},{\"description\":\"primaryStyle\",\"style\":8000,"
+                + "\"selections\":[{\"perk\":8005}]}]}")).satisfies(e -> {
+            assertThat(e.runaPrincipal()).isEqualTo(8005);
+            assertThat(e.estiloSecundario()).isEqualTo(8100);
+        });
+    }
+
+    @Test
     void losEquiposInvalidosORepetidosSeOmitenYUnConteoRaroQuedaNulo() {
         PartidaImportada p = completa(null, "[{\"teamId\":100,\"objectives\":{\"tower\":{\"kills\":-1},"
                 + "\"dragon\":{\"kills\":\"2\"},\"baron\":{\"kills\":2}}},{\"teamId\":100},{\"teamId\":0},"

@@ -210,15 +210,26 @@ class IngestaRepositorio {
         return partidaId;
     }
 
-    /** Una fila por slot ocupado; los vacíos (null) no se guardan. */
+    /**
+     * Una fila por slot ocupado (los vacíos, null, no se guardan), en un solo INSERT por
+     * Participante: menos idas y vueltas a la base. El SQL solo lleva nombres de parámetros fijos.
+     */
     private void guardarItems(long participanteId, Equipamiento eq) {
+        StringBuilder valores = new StringBuilder();
+        Map<String, Object> parametros = new HashMap<>();
+        parametros.put("participante", participanteId);
         for (int slot = 0; slot < eq.items().size(); slot++) {
             Integer item = eq.items().get(slot);
             if (item != null) {
-                jdbc.sql("INSERT INTO participante_item (participante_id, slot, item_id) VALUES (:participante, :slot, :item)")
-                        .param("participante", participanteId).param("slot", (short) slot).param("item", item)
-                        .update();
+                valores.append(valores.isEmpty() ? "" : ", ").append("(:participante, :s").append(slot)
+                        .append(", :i").append(slot).append(')');
+                parametros.put("s" + slot, (short) slot);
+                parametros.put("i" + slot, item);
             }
+        }
+        if (!valores.isEmpty()) {
+            jdbc.sql("INSERT INTO participante_item (participante_id, slot, item_id) VALUES " + valores)
+                    .params(parametros).update();
         }
     }
 

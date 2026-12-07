@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 import com.genlol.api.TestcontainersConfiguration;
@@ -27,6 +28,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Importación inicial de punta a punta: Riot falso (WireMock) + Postgres real (Testcontainers). */
@@ -366,11 +369,11 @@ class ImportacionIT {
     IngestaRepositorio repositorio;
 
     @Autowired
-    org.springframework.transaction.PlatformTransactionManager transacciones;
+    PlatformTransactionManager transacciones;
 
     /** Como la app: una transacción por Partida (el chequeo de Participantes corre al confirmar). */
-    private java.util.Optional<Long> guardar(PartidaImportada p) {
-        return new org.springframework.transaction.support.TransactionTemplate(transacciones)
+    private Optional<Long> guardar(PartidaImportada p) {
+        return new TransactionTemplate(transacciones)
                 .execute(estado -> repositorio.guardarPartida(p));
     }
 

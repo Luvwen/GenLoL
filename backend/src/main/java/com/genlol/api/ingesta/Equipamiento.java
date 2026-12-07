@@ -45,7 +45,7 @@ record Equipamiento(
         }
         JsonNode estilos = campo(p.perks(), "styles");
         boolean estilosValidos = estilos != null && estilos.isArray() && estilos.size() <= ESTILOS_MAXIMOS;
-        JsonNode principal = estilosValidos ? elemento(estilos, 0) : null;
+        JsonNode principal = estilosValidos ? estilo(estilos, "primaryStyle", 0) : null;
         JsonNode selecciones = campo(principal, "selections");
         boolean seleccionesValidas = selecciones != null && selecciones.isArray() && selecciones.size() <= SELECCIONES_MAXIMAS;
         return new Equipamiento(
@@ -53,7 +53,18 @@ record Equipamiento(
                 entero(p.summoner1Id(), 1, ID_MAXIMO),
                 entero(p.summoner2Id(), 1, ID_MAXIMO),
                 seleccionesValidas ? entero(campo(elemento(selecciones, 0), "perk"), 1, ID_MAXIMO) : null,
-                estilosValidos ? entero(campo(elemento(estilos, 1), "style"), 1, ID_MAXIMO) : null,
+                estilosValidos ? entero(campo(estilo(estilos, "subStyle", 1), "style"), 1, ID_MAXIMO) : null,
                 entero(p.champLevel(), 1, NIVEL_MAXIMO));
+    }
+
+    /** El estilo con esa {@code description}; si ninguno la trae, el de esa posición (orden de Riot). */
+    private static JsonNode estilo(JsonNode estilos, String descripcion, int posicion) {
+        for (int i = 0; i < estilos.size(); i++) {
+            JsonNode d = campo(estilos.get(i), "description");
+            if (d != null && d.isString() && descripcion.equals(d.asString())) {
+                return estilos.get(i);
+            }
+        }
+        return elemento(estilos, posicion);
     }
 }
