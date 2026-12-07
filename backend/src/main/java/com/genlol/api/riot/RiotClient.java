@@ -155,7 +155,7 @@ public class RiotClient {
 
             int estado = respuesta.estado();
             // Uso de la cuota de Riot: cada intento cuenta, con su resultado (sin URL ni parámetros).
-            metricas.counter("genlol.riot.solicitudes", "cluster", host, "endpoint", endpoint,
+            metricas.counter("genlol.riot.solicitudes", "host", host, "endpoint", endpoint,
                     "resultado", resultadoMetrica(estado)).increment();
             if (estado >= 200 && estado < 300) {
                 circuito.exito();

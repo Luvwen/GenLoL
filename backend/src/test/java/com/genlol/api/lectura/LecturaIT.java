@@ -418,4 +418,20 @@ class LecturaIT {
         });
         assertThat(perfil.toString()).doesNotContain("puuid").doesNotContain("perfilId");
     }
+
+    @Test
+    void sinRegistrosLasListasDeRangoVienenVaciasYUnaTemporadaSinRegistrosNoAparece() throws Exception {
+        enRiot("SinRango", "puuid-sin-rango", partida("LA2_89100", 420, -1, false));
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/puuid-sin-rango")).willReturn(okJson("[]")));
+        jdbc.update("""
+                INSERT INTO temporada (codigo, nombre, inicio, fin)
+                VALUES ('TEST-VACIA', 'Temporada sin registros', '2019-01-01Z', '2019-06-01Z') ON CONFLICT DO NOTHING""");
+
+        JsonNode perfil = ok("/perfiles/la2/SinRango-LAS");
+
+        assertThat(perfil.get("rangos").isArray()).isTrue();
+        assertThat(perfil.get("rangos")).isEmpty();
+        assertThat(perfil.get("temporadas")).isEmpty();
+        assertThat(perfil.get("iconoId").isNull()).isTrue();
+    }
 }

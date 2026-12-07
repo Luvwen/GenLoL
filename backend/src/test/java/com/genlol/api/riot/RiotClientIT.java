@@ -275,4 +275,18 @@ class RiotClientIT {
         assertThatThrownBy(() -> cliente().rangos("a/b", Plataforma.LA2)).isInstanceOf(IllegalArgumentException.class);
         assertThat(riot.getAllServeEvents()).isEmpty();
     }
+
+    @Test
+    void cincoFallasDelRangoAbrenElCircuitoYLaSiguienteNoLlamaARiot() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(aResponse().withStatus(500)));
+        RiotClient cliente = cliente();
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> cliente.rangos("abc-123", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        }
+        riot.resetRequests();
+
+        assertThatThrownBy(() -> cliente.rangos("abc-123", Plataforma.LA2))
+                .isInstanceOf(RiotException.NoDisponible.class).hasMessageContaining("demasiadas fallas");
+        assertThat(riot.getAllServeEvents()).isEmpty();
+    }
 }

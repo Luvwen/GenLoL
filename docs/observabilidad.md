@@ -44,7 +44,7 @@ incorrecto, responde el mismo 404 problem+json que una ruta inexistente.
 | Métrica | Qué mide |
 | --- | --- |
 | `http.server.requests` | Latencia y estado por plantilla de ruta (errores 4xx/5xx) |
-| `genlol.riot.solicitudes` | Uso de la cuota de Riot: cada intento, por cluster y resultado (`2xx`, `404`, `429`, `5xx`, `otro`, `red`) |
+| `genlol.riot.solicitudes` | Uso de la cuota de Riot: cada intento, por `host` (cluster como `americas` o plataforma como `la2`, que usa League-v4), `endpoint` (`cuenta`, `ids_partidas`, `partida`, `rangos`) y resultado (`2xx`, `404`, `429`, `5xx`, `otro`, `red`). La etiqueta `host` reemplaza a `cluster` desde KAN-39 |
 | `genlol.actualizaciones` | Actualizaciones por resultado (`exito`, `en_espera`, `ocupado`, `fallo`) |
 | `genlol.limites.rechazos` | Rechazos por límite, por nivel |
 | `genlol.alertas` | Alertas disparadas, por tipo |

@@ -40,6 +40,9 @@ class ModeloDatosIT {
     @Autowired
     Flyway flyway;
 
+    @Autowired
+    javax.sql.DataSource dataSource;
+
     // --- helpers -----------------------------------------------------------
 
     private long perfil() {
@@ -392,5 +395,47 @@ class ModeloDatosIT {
                 .containsEntry("icono_id", null).containsEntry("nivel_invocador", null);
         assertThatThrownBy(() -> jdbc.update("UPDATE perfil SET nivel_invocador = 0 WHERE id = ?", perfil))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void laMigracionDeRangoSeAplicaSobreUnaBaseConDatosYLosDejaIntactos() throws Exception {
+        String esquema = "kan39_migracion";
+        // Mismo patrón que EstiloDeJuegoIT: una conexión propia, que al final se desaloja del pool.
+        java.sql.Connection fisica = dataSource.getConnection();
+        var conexion = new org.springframework.jdbc.datasource.SingleConnectionDataSource(fisica, true);
+        try {
+            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
+                    .schemas(esquema).defaultSchema(esquema).target("10").load().migrate();
+            JdbcTemplate datos = new JdbcTemplate(conexion);
+            datos.execute("SET search_path TO " + esquema);
+            datos.update("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) "
+                    + "SELECT 'mig-' || n, 'la2', 'Mig' || n, 'LAS' FROM generate_series(0, 9) n");
+            datos.update("""
+                    WITH p AS (
+                        INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, version_juego)
+                        VALUES ('LA2_MIG39', 'la2', 420, now(), 1800, '16.1') RETURNING id)
+                    INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, asesinatos, muertes,
+                        asistencias, cs, oro, dano_campeones, puntaje_vision, dano_objetivos, torres, dragones, barones)
+                    SELECT p.id, f.id, 100, 'TOP', 1, true, 3, 2, 1, 150, 9000, 12000, 20, 3000, 1, 0, 0
+                      FROM p CROSS JOIN perfil f""");
+
+            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
+                    .schemas(esquema).defaultSchema(esquema).target("11").load().migrate();
+
+            datos.execute("SET search_path TO " + esquema);
+            assertThat(datos.queryForObject("SELECT count(*) FROM perfil WHERE icono_id IS NULL AND nivel_invocador IS NULL",
+                    Integer.class)).isEqualTo(10);
+            assertThat(datos.queryForObject("SELECT count(*) FROM participante WHERE asesinatos = 3 AND cs = 150",
+                    Integer.class)).isEqualTo(10);
+            assertThat(datos.queryForObject("SELECT count(*) FROM tier", Integer.class)).isEqualTo(10);
+            assertThat(datos.queryForObject("SELECT count(*) FROM temporada WHERE fin IS NULL", Integer.class)).isEqualTo(1);
+            assertThat(datos.queryForObject("SELECT count(*) FROM rango_registro", Integer.class)).isZero();
+        } finally {
+            new JdbcTemplate(conexion).execute("RESET search_path");
+            dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).evictConnection(fisica);
+        }
+        for (int i = 0; i < 12; i++) {
+            assertThat(jdbc.queryForObject("SELECT current_schema()", String.class)).isEqualTo("public");
+        }
     }
 }
