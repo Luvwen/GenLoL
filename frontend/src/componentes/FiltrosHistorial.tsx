@@ -1,9 +1,9 @@
-import { useRef, type KeyboardEvent } from 'react'
 import { COLAS_HISTORIAL, type ColaHistorial, type FiltrosHistorial as Filtros } from '../api/perfiles'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { ROLES } from '../roles'
 import { useCatalogoCampeones } from './Campeon'
+import { Pestanas } from './Pestanas'
 
 const PESTANAS: (ColaHistorial | undefined)[] = [undefined, ...COLAS_HISTORIAL]
 
@@ -12,7 +12,7 @@ export const ID_PANEL = 'historial-panel'
 
 /**
  * Pestañas de cola y filtros de campeón y rol (KAN-48). Listas cerradas: el valor elegido siempre es
- * uno de los ofrecidos. Las pestañas siguen el patrón ARIA tablist (flechas, Inicio y Fin).
+ * uno de los ofrecidos.
  */
 export function FiltrosHistorial({
   filtros,
@@ -26,28 +26,7 @@ export function FiltrosHistorial({
 }) {
   const { t, idioma } = useIdioma()
   const catalogo = useCatalogoCampeones()
-  const pestanas = useRef<(HTMLButtonElement | null)[]>([])
   const activa = PESTANAS.indexOf(filtros.cola)
-
-  const elegirCola = (indice: number) => {
-    onCambio({ ...filtros, cola: PESTANAS[indice] })
-    pestanas.current[indice]?.focus()
-  }
-
-  // Se parte de la pestaña que recibió la tecla (no de la activa del último render): dos flechas
-  // seguidas, antes de que la URL se actualice, avanzan dos pestañas.
-  const alTeclear = (e: KeyboardEvent<HTMLButtonElement>, desde: number) => {
-    const ultimo = PESTANAS.length - 1
-    const destino =
-      e.key === 'ArrowRight' ? (desde + 1) % PESTANAS.length
-      : e.key === 'ArrowLeft' ? (desde - 1 + PESTANAS.length) % PESTANAS.length
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? ultimo
-      : null
-    if (destino === null) return
-    e.preventDefault()
-    elegirCola(destino)
-  }
 
   // Con catálogo: todos los campeones por nombre. Sin él: los vistos, con el texto de respaldo.
   // El elegido siempre tiene su opción (aunque no esté en el catálogo): el select nunca miente.
@@ -61,27 +40,16 @@ export function FiltrosHistorial({
 
   return (
     <div className="filtros-historial">
-      <div className="pestanas" role="tablist" aria-label={t('filtros.colas')}>
-        {PESTANAS.map((cola, i) => (
-          <button
-            key={cola ?? 'todas'}
-            ref={(el) => {
-              pestanas.current[i] = el
-            }}
-            id={idPestana(cola)}
-            type="button"
-            role="tab"
-            aria-selected={i === activa}
-            aria-controls={ID_PANEL}
-            tabIndex={i === activa ? 0 : -1}
-            className="pestanas__pestana"
-            onClick={() => elegirCola(i)}
-            onKeyDown={(e) => alTeclear(e, i)}
-          >
-            {t(cola === undefined ? 'filtros.todas' : (`filtros.cola.${cola}` as Clave))}
-          </button>
-        ))}
-      </div>
+      <Pestanas
+        etiqueta={t('filtros.colas')}
+        pestanas={PESTANAS.map((cola) => ({
+          id: idPestana(cola),
+          texto: t(cola === undefined ? 'filtros.todas' : (`filtros.cola.${cola}` as Clave)),
+        }))}
+        activa={activa}
+        onCambio={(i) => onCambio({ ...filtros, cola: PESTANAS[i] })}
+        idPanel={ID_PANEL}
+      />
 
       <div className="filtros-historial__selectores">
         <label className="selector">

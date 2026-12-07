@@ -2,18 +2,25 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../api/cliente'
 import { ID_PARTIDA, obtenerPartida, type Participante, type Partida, type Rasgos } from '../api/partidas'
-import { Campeon } from '../componentes/Campeon'
+import { RetratoCampeon } from '../componentes/Campeon'
+import { EquipoPartida } from '../componentes/EquipoPartida'
+import { Pestanas } from '../componentes/Pestanas'
+import { ProveedorRecursos } from '../componentes/Recursos'
 import { Desglose } from '../componentes/Desglose'
 import { RasgosEstilo } from '../componentes/RasgosEstilo'
-import { Cargando, ErrorEstado } from '../componentes/Estados'
+import { Cargando, ErrorEstado, Vacio } from '../componentes/Estados'
 import { Tarjeta } from '../componentes/Tarjeta'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
-import { formatoDuracion, formatoFecha, formatoNota, formatoNumero } from '../formato'
+import { equiposDe } from '../detalle'
+import { formatoDuracion, formatoFecha, formatoNota } from '../formato'
 import { riotIdDeRuta, riotIdEnRuta } from '../riotId'
 import { NoEncontrada } from './NoEncontrada'
 
-/** Detalle de una Partida con los 10 Participantes y el Desglose del consultado (KAN-24). */
+/**
+ * Detalle de una Partida (KAN-24, v2 en KAN-49): pestaña de equipos lado a lado con totales y
+ * objetivos, y pestaña de Nota y rasgos para cualquier Participante.
+ */
 export function DetallePartida() {
   const { id } = useParams()
   if (!id || !ID_PARTIDA.test(id)) return <NoEncontrada />
@@ -54,11 +61,19 @@ function PantallaPartida({ id }: { id: string }) {
 
   const { partida } = carga
   const buscado = riotIdDeRuta(parametros.get('jugador') ?? '')
-  const consultado = buscado
-    ? partida.participantes.find((p) => mismoJugador(p, buscado.nombre, buscado.etiqueta))
-    : undefined
-  const elegir = (p: Participante) =>
-    setParametros({ jugador: riotIdEnRuta({ nombre: p.nombre, etiqueta: p.etiqueta }) }, { replace: true })
+  const elegido = buscado ? partida.participantes.find((p) => mismoJugador(p, buscado.nombre, buscado.etiqueta)) : undefined
+  // Vista en la URL; sin ella, quien llega con un jugador (desde el historial) ve su Nota y rasgos.
+  const vistaUrl = parametros.get('vista')
+  const vista: Vista = esVista(vistaUrl) ? vistaUrl : buscado ? 'rasgos' : 'equipos'
+  const irA = (nueva: Vista, p: Participante | undefined = elegido) =>
+    setParametros(
+      { ...(p ? { jugador: riotIdEnRuta({ nombre: p.nombre, etiqueta: p.etiqueta }) } : {}), vista: nueva },
+      { replace: true },
+    )
+  // Sin jugador elegido, la pestaña de rasgos muestra al primero por Puesto.
+  const enRasgos = elegido ?? partida.participantes[0]
+  const equipos = equiposDe(partida)
+  const maximoDano = Math.max(0, ...partida.participantes.map((p) => (Number.isFinite(p.danoCampeones) ? p.danoCampeones : 0)))
 
   return (
     <div className="detalle">
@@ -72,69 +87,67 @@ function PantallaPartida({ id }: { id: string }) {
       </header>
 
       <AvisoPartida partida={partida} />
+      {buscado && !elegido && <p className="aviso">{t('detalle.jugadorAusente')}</p>}
 
-      {consultado && <TarjetaJugador participante={consultado} partida={partida} />}
-      {buscado && !consultado && <p className="aviso">{t('detalle.jugadorAusente')}</p>}
+      <Pestanas
+        etiqueta={t('detalle.vistas')}
+        pestanas={VISTAS.map((v) => ({ id: `detalle-vista-${v}`, texto: t(`detalle.vista.${v}`) }))}
+        activa={VISTAS.indexOf(vista)}
+        onCambio={(i) => irA(VISTAS[i])}
+        idPanel="detalle-panel"
+      />
 
-      <section aria-labelledby="titulo-participantes">
-        <h2 id="titulo-participantes" className="detalle__subtitulo">
-          {t('detalle.participantes')}
-        </h2>
-        <p className="detalle__ayuda">{t('detalle.ayudaTabla')}</p>
-        <table className="participantes">
-          <thead>
-            <tr>
-              <th scope="col">{t('detalle.puesto')}</th>
-              <th scope="col">{t('detalle.jugador')}</th>
-              <th scope="col">{t('partida.kda')}</th>
-              <th scope="col" className="participantes__opcional">
-                {t('detalle.cs')}
-              </th>
-              <th scope="col" className="participantes__opcional">
-                {t('detalle.oro')}
-              </th>
-              <th scope="col" className="participantes__nota">
-                {t('partida.nota')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {/* Orden del servidor, sin reordenar: el índice es una key estable (los nombres pueden repetirse). */}
-            {partida.participantes.map((p, i) => {
-              const esConsultado = p === consultado
-              return (
-                <tr key={i} className={esConsultado ? 'participantes__fila--actual' : undefined}>
-                  <td className="participantes__puesto">{p.puesto ?? '—'}</td>
-                  <th scope="row" className="participantes__jugador">
-                    <span className={`equipo equipo--${p.equipo === 100 ? 'azul' : 'rojo'}`} aria-hidden="true" />
-                    <span className="solo-lector">{t(p.equipo === 100 ? 'detalle.equipoAzul' : 'detalle.equipoRojo')}: </span>
-                    <button
-                      type="button"
-                      className="participantes__nombre"
-                      aria-pressed={esConsultado}
-                      onClick={() => elegir(p)}
-                    >
-                      {p.nombre}
-                      <span className="participantes__etiqueta">#{p.etiqueta}</span>
-                    </button>
-                    <span className="participantes__campeon">
-                      <Campeon id={p.campeonId} />
-                    </span>
-                  </th>
-                  <td className="participantes__kda">
-                    {p.asesinatos}/{p.muertes}/{p.asistencias}
-                  </td>
-                  <td className="participantes__opcional">{formatoNumero(p.cs, idioma)}</td>
-                  <td className="participantes__opcional">{formatoNumero(p.oro, idioma)}</td>
-                  <td className="participantes__nota">
-                    <NotaCorta participante={p} />
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </section>
+      <ProveedorRecursos>
+        <div id="detalle-panel" role="tabpanel" aria-labelledby={`detalle-vista-${vista}`} className="detalle__panel">
+          {vista === 'equipos' ? (
+            partida.participantes.length === 0 ? (
+              <Vacio texto={t('detalle.sinParticipantes')} />
+            ) : (
+              <>
+                <p className="detalle__ayuda">{t('detalle.ayudaEquipos')}</p>
+                <div className="equipos-partida">
+                  {equipos.map((e) => (
+                    <EquipoPartida
+                      key={e.equipo}
+                      equipo={e}
+                      participantes={partida.participantes.filter((p) => p.equipo === e.equipo)}
+                      maximoDano={maximoDano}
+                      elegido={elegido}
+                      onElegir={(p) => irA('rasgos', p)}
+                    />
+                  ))}
+                </div>
+              </>
+            )
+          ) : enRasgos ? (
+            <>
+              <label className="selector detalle__selector">
+                <span className="selector__etiqueta">{t('detalle.participante')}</span>
+                <select
+                  className="selector__control"
+                  value={partida.participantes.indexOf(enRasgos)}
+                  onChange={(e) => irA('rasgos', partida.participantes[Number(e.target.value)])}
+                >
+                  {equipos.map((e) => (
+                    <optgroup key={e.equipo} label={t(e.equipo === 100 ? 'detalle.equipoAzul' : 'detalle.equipoRojo')}>
+                      {partida.participantes.map((p, i) =>
+                        p.equipo === e.equipo ? (
+                          <option key={i} value={i}>
+                            {`${p.nombre}#${p.etiqueta}`}
+                          </option>
+                        ) : null,
+                      )}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <TarjetaJugador participante={enRasgos} partida={partida} />
+            </>
+          ) : (
+            <Vacio texto={t('detalle.sinParticipantes')} />
+          )}
+        </div>
+      </ProveedorRecursos>
 
       <p className="perfil__origen">{t('perfil.origen')}</p>
       <Link className="enlace" to="/">
@@ -143,6 +156,10 @@ function PantallaPartida({ id }: { id: string }) {
     </div>
   )
 }
+
+const VISTAS = ['equipos', 'rasgos'] as const
+type Vista = (typeof VISTAS)[number]
+const esVista = (v: string | null): v is Vista => v === 'equipos' || v === 'rasgos'
 
 function AvisoPartida({ partida }: { partida: Partida }) {
   const { t } = useIdioma()
@@ -165,10 +182,14 @@ function TarjetaJugador({ participante: p, partida }: { participante: Participan
   return (
     <Tarjeta className="jugador" aria-labelledby="titulo-jugador">
       <div className="jugador__cabecera">
-        <h2 id="titulo-jugador" className="jugador__nombre">
-          {p.nombre}
-          <span className="perfil__etiqueta">#{p.etiqueta}</span>
-        </h2>
+        {/* El retrato va fuera del h2: el nombre de la región sigue siendo solo el Riot ID. */}
+        <div className="jugador__quien">
+          <RetratoCampeon id={p.campeonId} tamano={32} />
+          <h2 id="titulo-jugador" className="jugador__nombre">
+            {p.nombre}
+            <span className="perfil__etiqueta">#{p.etiqueta}</span>
+          </h2>
+        </div>
         {p.estado === 'EVALUADA' && p.nota !== null && p.puesto !== null && (
           <div className="jugador__calificacion">
             <span className="jugador__nota">
@@ -202,14 +223,6 @@ function TarjetaJugador({ participante: p, partida }: { participante: Participan
 
 /** Una API anterior a KAN-31 no manda rasgos: se ven como datos insuficientes. */
 const SIN_DATOS: Rasgos = { estado: 'SIN_DATOS', fortalezas: [], puntosDebiles: [] }
-
-function NotaCorta({ participante: p }: { participante: Participante }) {
-  const { t, idioma } = useIdioma()
-  if (p.estado === 'EVALUADA' && p.nota !== null) return <>{formatoNota(p.nota, idioma)}</>
-  if (p.estado === 'ABANDONO') return <span className="etiqueta etiqueta--peligro">{t('partida.abandono')}</span>
-  if (p.estado === 'PENDIENTE') return <span className="etiqueta">{t('partida.calculando')}</span>
-  return <span className="etiqueta">{t('partida.sinNota')}</span>
-}
 
 function mismoJugador(p: Participante, nombre: string, etiqueta: string): boolean {
   const igual = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0
