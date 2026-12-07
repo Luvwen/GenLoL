@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -23,11 +24,16 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -383,6 +389,117 @@ class RasgosIT {
             assertThat(rasgo.get("muestra").asLong()).isGreaterThanOrEqualTo(10);
         }
         assertThat(respuesta.body()).doesNotContain("puuid").doesNotContain("perfilId");
+    }
+
+    /** Suma y cantidad por rasgo de un personaje y Rol, ordenadas: para comparar dos estados de la tabla. */
+    private List<Map<String, Object>> medias(int campeon) {
+        return jdbc.queryForList("""
+                SELECT rol_codigo, rasgo_codigo, round(suma::numeric, 6) AS suma, cantidad
+                  FROM rasgo_media WHERE campeon_id = ? ORDER BY rol_codigo, rasgo_codigo""", campeon);
+    }
+
+    @Test
+    void elBackfillDeV9SumaUnaVezLoMismoQueLaAcumulacionYExcluyeLoNoClasificable() throws Exception {
+        var partidas = new java.util.LinkedHashMap<String, String>();
+        partidas.put("LA2_97401", partida("LA2_97401", 420, false, diez("LA2_97401", new J("puuid-bf", 741, "TOP"),
+                new J("bf-a", 741, "TOP", 2, 3, 1800), new J("bf-b", 741, "MIDDLE"))));
+        partidas.put("LA2_97402", partida("LA2_97402", 420, false, diez("LA2_97402", new J("puuid-bf", 741, "TOP", 3, 9, 1800))));
+        // No cuentan: Remake, ARAM y Abandono (pocos minutos jugados).
+        partidas.put("LA2_97403", partida("LA2_97403", 420, true, diez("LA2_97403", new J("puuid-bf", 741, "TOP"))));
+        partidas.put("LA2_97404", partida("LA2_97404", 450, false, diez("LA2_97404", new J("puuid-bf", 741, "TOP"))));
+        partidas.put("LA2_97405", partida("LA2_97405", 420, false, diez("LA2_97405", new J("puuid-bf", 741, "TOP", 1, 6, 200))));
+        importar("Backfill", "puuid-bf", partidas);
+        var acumuladas = medias(741);
+        assertThat(acumuladas).isNotEmpty();
+        assertThat(acumuladas).filteredOn(f -> f.get("rol_codigo").equals("TOP") && f.get("rasgo_codigo").equals("CS_10"))
+                .singleElement().satisfies(f -> assertThat(((Number) f.get("cantidad")).longValue()).isEqualTo(3));
+
+        // El INSERT del backfill tal como está en V9, sobre la tabla vacía, en una transacción que se descarta.
+        String v9;
+        try (var in = getClass().getResourceAsStream("/db/migration/V9__medias_rasgos.sql")) {
+            v9 = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        int inicio = v9.lastIndexOf("INSERT INTO rasgo_media");
+        String backfill = v9.substring(inicio, v9.indexOf(';', inicio)).replaceAll("\\s+", " ");
+        // Usa las 7 columnas del enum: si se agrega un rasgo, este test obliga a revisar el backfill.
+        for (Rasgo r : Rasgo.values()) {
+            assertThat(backfill).contains("'" + r.name() + "', x." + r.columna());
+        }
+        var recalculadas = tx.execute(estado -> {
+            estado.setRollbackOnly();
+            // Tabla temporal vacía con la misma estructura: pg_temp va primero en el search_path, así el
+            // INSERT de V9 tal cual escribe en ella. El rollback la descarta; la tabla real no se toca.
+            jdbc.execute("CREATE TEMP TABLE rasgo_media (LIKE rasgo_media INCLUDING ALL)");
+            jdbc.update(backfill);
+            return medias(741);
+        });
+
+        assertThat(recalculadas).isEqualTo(acumuladas);
+        assertThat(medias(741)).isEqualTo(acumuladas);   // fuera de la transacción se lee la tabla real, intacta
+    }
+
+    @Test
+    void laListaBlancaDeIdsRechazaFormatosInvalidosYUnRolDesconocidoNoEntraEnLasMedias() {
+        for (String[] ids : new String[][] {{"LA2_1'; DROP TABLE rasgo_media;--", "puuid"}, {"LA2_1", "x' OR '1'='1"},
+                {"../LA2_1", "puuid"}, {null, "puuid"}, {"LA2_1", null}, {"la2_1", "puuid"}}) {
+            assertThatIllegalArgumentException().isThrownBy(() -> rasgos.de(ids[0], ids[1]));
+        }
+        verify(repositorio, never()).participante(anyString(), anyString());
+
+        // teamPosition fuera de la lista: la ingesta sigue, el Rol queda vacío y no suma a ninguna media.
+        importar("RolRaro", "puuid-rol-raro", Map.of("LA2_97501",
+                partida("LA2_97501", 420, false, diez("LA2_97501", new J("puuid-rol-raro", 742, "INVALID")))));
+        assertThat(jdbc.queryForObject("""
+                SELECT x.rol FROM participante x JOIN perfil f ON f.id = x.perfil_id WHERE f.puuid = 'puuid-rol-raro'""",
+                String.class)).isNull();
+        assertThat(medias(742)).isEmpty();
+        assertThat(rasgos.de("LA2_97501", "puuid-rol-raro")).isEqualTo(RasgosDeEstilo.NINGUNO);
+    }
+
+    @Test
+    void acumularEnParaleloSobreLasMismasMediasNoSeTrabaYSumaTodo() throws Exception {
+        // Dos Partidas con los mismos 5 pares personaje y Rol: cada acumulación toca las mismas 35 filas.
+        String[] roles = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"};
+        long[] ids = new long[2];
+        for (int k = 0; k < 2; k++) {
+            String id = "LA2_9760" + k;
+            List<J> jugadores = new ArrayList<>();
+            for (int i = 0; i < 10; i++) {
+                jugadores.add(new J("par-" + k + "-" + i, 751 + i % 5, roles[i % 5]));
+            }
+            importar("Paralelo" + k, "par-" + k + "-0", Map.of(id, partida(id, 420, false, jugadores)));
+            ids[k] = jdbc.queryForObject("SELECT id FROM partida WHERE riot_id = ?", Long.class, id);
+        }
+        long antes = jdbc.queryForObject("SELECT sum(cantidad) FROM rasgo_media WHERE campeon_id BETWEEN 751 AND 755", Long.class);
+        int porAcumulacion = tx.execute(estado -> {
+            estado.setRollbackOnly();
+            return repositorio.acumular(ids[0]);
+        });
+
+        int rondas = 15;
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int r = 0; r < rondas; r++) {
+                var largada = new CountDownLatch(1);
+                var tareas = new ArrayList<Future<Integer>>();
+                for (long id : ids) {
+                    tareas.add(pool.submit(() -> {
+                        largada.await();
+                        return tx.execute(estado -> repositorio.acumular(id));
+                    }));
+                }
+                largada.countDown();
+                for (var tarea : tareas) {
+                    assertThat(tarea.get(30, TimeUnit.SECONDS)).isEqualTo(porAcumulacion);
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        long despues = jdbc.queryForObject("SELECT sum(cantidad) FROM rasgo_media WHERE campeon_id BETWEEN 751 AND 755", Long.class);
+        // Cada fila suma 2 Participantes (uno por equipo) por acumulación.
+        assertThat(despues - antes).isEqualTo(2L * rondas * 2 * porAcumulacion);
     }
 
     /** Inicios distintos según el orden del mapa: la primera es la más reciente (un día entre cada una). */
