@@ -34,10 +34,13 @@ public class RiotClient {
     static final String CUENTA_POR_RIOT_ID = "/riot/account/v1/accounts/by-riot-id/{nombre}/{etiqueta}";
     static final String IDS_DE_PARTIDAS = "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}";
     static final String PARTIDA = "/lol/match/v5/matches/{id}";
+    static final String RANGOS = "/lol/league/v4/entries/by-puuid/{puuid}";
 
     private static final Pattern PUUID = Pattern.compile("^[A-Za-z0-9_-]{1,78}$");
     private static final Pattern ID_PARTIDA = Pattern.compile("^[A-Z0-9]{2,5}_[0-9]{1,20}$");
     private static final ParameterizedTypeReference<List<String>> LISTA_DE_IDS = new ParameterizedTypeReference<>() {
+    };
+    private static final ParameterizedTypeReference<List<RangoRiot>> LISTA_DE_RANGOS = new ParameterizedTypeReference<>() {
     };
 
     private final RiotClienteProperties props;
@@ -90,8 +93,9 @@ public class RiotClient {
 
     /** Account-v1: Riot ID → cuenta (con PUUID). */
     public CuentaRiot cuentaPorRiotId(RiotId riotId, Plataforma plataforma) {
-        return get(plataforma.clusterCuentas(), CUENTA_POR_RIOT_ID,
-                Map.of("nombre", riotId.nombre(), "etiqueta", riotId.etiqueta()), CuentaRiot.class);
+        return ejecutar(plataforma.clusterCuentas().host(), "cuenta", CUENTA_POR_RIOT_ID,
+                Map.of("nombre", riotId.nombre(), "etiqueta", riotId.etiqueta()),
+                ParameterizedTypeReference.forType(CuentaRiot.class));
     }
 
     /** Match-v5: ids de las Partidas de un PUUID, de la más nueva a la más vieja. */
@@ -100,30 +104,38 @@ public class RiotClient {
         if (inicio < 0 || cantidad < 1 || cantidad > 100) {
             throw new IllegalArgumentException("inicio >= 0 y cantidad entre 1 y 100");
         }
-        return get(plataforma.clusterPartidas(), IDS_DE_PARTIDAS,
+        return ejecutar(plataforma.clusterPartidas().host(), "ids_partidas", IDS_DE_PARTIDAS,
                 Map.of("puuid", puuid, "inicio", inicio, "cantidad", cantidad), LISTA_DE_IDS);
     }
 
     /** Match-v5: detalle de una Partida. */
     public PartidaRiot partida(String idPartida, Plataforma plataforma) {
         validar(ID_PARTIDA, idPartida, "id de Partida");
-        return get(plataforma.clusterPartidas(), PARTIDA, Map.of("id", idPartida), PartidaRiot.class);
+        return ejecutar(plataforma.clusterPartidas().host(), "partida", PARTIDA, Map.of("id", idPartida),
+                ParameterizedTypeReference.forType(PartidaRiot.class));
     }
 
-    private <T> T get(Cluster cluster, String plantilla, Map<String, ?> variables, Class<T> tipo) {
-        return ejecutar(cluster, plantilla, variables, ParameterizedTypeReference.forType(tipo));
+    /**
+     * League-v4: rango actual del PUUID en cada cola clasificatoria. Va al host de la plataforma
+     * (la2, euw1...), no al del cluster, con su propio límite de tasa. Sin colas: lista vacía.
+     */
+    public List<RangoRiot> rangos(String puuid, Plataforma plataforma) {
+        validar(PUUID, puuid, "PUUID");
+        List<RangoRiot> rangos = ejecutar(plataforma.codigo(), "rangos", RANGOS, Map.of("puuid", puuid), LISTA_DE_RANGOS);
+        return rangos == null ? List.of() : rangos;
     }
 
-    private <T> T get(Cluster cluster, String plantilla, Map<String, ?> variables, ParameterizedTypeReference<T> tipo) {
-        return ejecutar(cluster, plantilla, variables, tipo);
-    }
-
-    private <T> T ejecutar(Cluster cluster, String plantilla, Map<String, ?> variables, ParameterizedTypeReference<T> tipo) {
+    /**
+     * @param host     host de Riot (cluster o plataforma): también es la clave del límite de tasa
+     * @param endpoint nombre fijo del endpoint para la métrica de cuota
+     */
+    private <T> T ejecutar(String host, String endpoint, String plantilla, Map<String, ?> variables,
+            ParameterizedTypeReference<T> tipo) {
         circuito.verificar();
-        String url = props.urlBase().replace("{host}", cluster.host()) + plantilla;
+        String url = props.urlBase().replace("{host}", host) + plantilla;
 
         for (int intento = 0; ; intento++) {
-            limitador.adquirir(cluster.host());
+            limitador.adquirir(host);
             Respuesta<T> respuesta;
             try {
                 // exchange(fn) cierra la respuesta al terminar, también en los errores.
@@ -143,7 +155,7 @@ public class RiotClient {
 
             int estado = respuesta.estado();
             // Uso de la cuota de Riot: cada intento cuenta, con su resultado (sin URL ni parámetros).
-            metricas.counter("genlol.riot.solicitudes", "cluster", cluster.host(),
+            metricas.counter("genlol.riot.solicitudes", "host", host, "endpoint", endpoint,
                     "resultado", resultadoMetrica(estado)).increment();
             if (estado >= 200 && estado < 300) {
                 circuito.exito();
@@ -174,13 +186,13 @@ public class RiotClient {
                     circuito.falla();
                     throw new RiotException.NoDisponible("Riot pidió esperar más de lo permitido", null);
                 }
-                limitador.bloquear(cluster.host(), reloj.instant().plus(espera));
+                limitador.bloquear(host, reloj.instant().plus(espera));
             } else {
                 espera = reintentos.backoff(intento);
                 dormidor.dormir(espera);
             }
             log.warn("Riot respondió {} en {} {}; reintento {} de {} en {} ms", estado == -1 ? "error de red" : estado,
-                    cluster.host(), plantilla, intento + 1, props.maxReintentos(), espera.toMillis());
+                    host, plantilla, intento + 1, props.maxReintentos(), espera.toMillis());
         }
     }
 

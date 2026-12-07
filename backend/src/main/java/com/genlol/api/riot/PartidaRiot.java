@@ -51,7 +51,10 @@ public record PartidaRiot(Metadata metadata, Info info) {
             JsonNode wardsPlaced,
             JsonNode wardsKilled,
             JsonNode detectorWardsPlaced,
-            JsonNode challenges) {
+            JsonNode challenges,
+            // Ícono y nivel del Perfil en esa Partida (KAN-39): nulos si Riot no los manda.
+            Integer profileIcon,
+            Integer summonerLevel) {
 
         /**
          * Sin datos de estilo: para armar Partidas en tests. Jackson usa el constructor canónico (los
@@ -65,7 +68,7 @@ public record PartidaRiot(Metadata metadata, Info info) {
             this(puuid, riotIdGameName, riotIdTagline, teamId, teamPosition, championId, win,
                     gameEndedInEarlySurrender, timePlayed, kills, deaths, assists, totalMinionsKilled,
                     neutralMinionsKilled, goldEarned, totalDamageDealtToChampions, visionScore,
-                    damageDealtToObjectives, turretKills, dragonKills, baronKills, null, null, null, null);
+                    damageDealtToObjectives, turretKills, dragonKills, baronKills, null, null, null, null, null, null);
         }
     }
 }

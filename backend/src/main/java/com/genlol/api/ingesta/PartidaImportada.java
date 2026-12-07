@@ -35,6 +35,9 @@ record PartidaImportada(
             short torres,
             short dragones,
             short barones,
-            EstiloDeJuego estilo) {
+            EstiloDeJuego estilo,
+            /** Ícono y nivel del Perfil en esta Partida; nulos si faltan o están fuera de rango. */
+            Integer iconoId,
+            Integer nivel) {
     }
 }

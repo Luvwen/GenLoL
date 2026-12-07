@@ -212,4 +212,81 @@ class RiotClientIT {
         assertThatThrownBy(() -> cliente.idsDePartidas("abc", Plataforma.LA2, 0, 101)).isInstanceOf(IllegalArgumentException.class);
         assertThat(riot.getAllServeEvents()).isEmpty();
     }
+
+    // League-v4 (KAN-39): rango del Perfil buscado, al host de la plataforma.
+
+    @Test
+    void traeElRangoPorColaIgnorandoCamposNuevos() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(okJson("""
+                [{"leagueId":"x","queueType":"RANKED_SOLO_5x5","tier":"GOLD","rank":"II","leaguePoints":45,
+                  "wins":30,"losses":25,"hotStreak":false,"campoNuevo":1},
+                 {"queueType":"RANKED_FLEX_SR","tier":"MASTER","rank":"I","leaguePoints":120,"wins":10,"losses":4}]""")));
+
+        List<RangoRiot> rangos = cliente().rangos("abc-123", Plataforma.LA2);
+
+        assertThat(rangos).containsExactly(new RangoRiot("RANKED_SOLO_5x5", "GOLD", "II", 45, 30, 25),
+                new RangoRiot("RANKED_FLEX_SR", "MASTER", "I", 120, 10, 4));
+        riot.verify(getRequestedFor(urlPathEqualTo("/lol/league/v4/entries/by-puuid/abc-123"))
+                .withHeader("X-Riot-Token", equalTo(CLAVE)));
+    }
+
+    @Test
+    void sinColasClasificatoriasDevuelveUnaListaVacia() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(okJson("[]")));
+
+        assertThat(cliente().rangos("abc-123", Plataforma.LA2)).isEmpty();
+    }
+
+    @Test
+    void elRangoUsaElHostDeLaPlataformaYSuPropioLimite() {
+        var props = new RiotClienteProperties(riot.baseUrl() + "/{host}", Duration.ofSeconds(2), Duration.ofSeconds(2), 3,
+                Duration.ofMillis(500), Duration.ofSeconds(8), Duration.ofSeconds(130),
+                List.of(new RiotClienteProperties.Limite(20, Duration.ofSeconds(1))), 5, Duration.ofSeconds(30));
+        riot.stubFor(get(urlEqualTo("/la2/lol/league/v4/entries/by-puuid/abc-123")).willReturn(okJson("[]")));
+
+        new RiotClient(CLAVE, props, reloj, reloj, () -> 1.0).rangos("abc-123", Plataforma.LA2);
+
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/la2/lol/league/v4/entries/by-puuid/abc-123")));
+    }
+
+    @Test
+    void elRangoReintentaUn429RespetandoRetryAfter() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).inScenario("429-rango")
+                .whenScenarioStateIs(Scenario.STARTED)
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "3"))
+                .willSetStateTo("libre"));
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).inScenario("429-rango")
+                .whenScenarioStateIs("libre").willReturn(okJson("[]")));
+
+        assertThat(cliente().rangos("abc-123", Plataforma.LA2)).isEmpty();
+        assertThat(reloj.esperas).containsExactly(Duration.ofSeconds(3));
+    }
+
+    @Test
+    void elRangoConUn5xxPersistenteFallaTrasLosReintentos() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(aResponse().withStatus(503)));
+
+        assertThatThrownBy(() -> cliente().rangos("abc-123", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        riot.verify(4, getRequestedFor(urlPathEqualTo("/lol/league/v4/entries/by-puuid/abc-123")));
+    }
+
+    @Test
+    void elRangoRechazaUnPuuidInvalidoSinLlamar() {
+        assertThatThrownBy(() -> cliente().rangos("a/b", Plataforma.LA2)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(riot.getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    void cincoFallasDelRangoAbrenElCircuitoYLaSiguienteNoLlamaARiot() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(aResponse().withStatus(500)));
+        RiotClient cliente = cliente();
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> cliente.rangos("abc-123", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        }
+        riot.resetRequests();
+
+        assertThatThrownBy(() -> cliente.rangos("abc-123", Plataforma.LA2))
+                .isInstanceOf(RiotException.NoDisponible.class).hasMessageContaining("demasiadas fallas");
+        assertThat(riot.getAllServeEvents()).isEmpty();
+    }
 }

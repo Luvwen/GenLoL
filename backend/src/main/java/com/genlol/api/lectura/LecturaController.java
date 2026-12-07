@@ -70,7 +70,8 @@ class LecturaController {
                 .orElseThrow(IngestaException.PerfilNoEncontrado::new);
         return sinCache(new Respuestas.Perfil(perfil.nombre(), perfil.etiqueta(), perfil.region(),
                 perfil.ultimaActualizacion(), perfil.proximaActualizacion(),
-                repositorio.historial(perfil.id(), Paginado.primera())));
+                repositorio.historial(perfil.id(), Paginado.primera()), perfil.iconoId(), perfil.nivel(),
+                repositorio.rangosActuales(perfil.id()), repositorio.rangosPorTemporada(perfil.id())));
     }
 
     /** {@code GET /perfiles/la2/Nombre-TAG/partidas?pagina=0&tamano=20}: historial de un Perfil ya guardado. */

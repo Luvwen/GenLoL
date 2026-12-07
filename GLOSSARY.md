@@ -38,6 +38,20 @@ Una Partida evaluable con al menos un Abandono.
 La importación de las Partidas nuevas de un Perfil, disparada a demanda por quien lo consulta.
 _Avoid_: sync, refresh, sincronización
 
+### Ranked
+
+**Temporada**:
+El período de ranked de Riot con fecha de inicio y de fin. El Rango de un Perfil vuelve a empezar en cada una.
+_Avoid_: season, split, act
+
+**Tier**:
+El escalón de Riot en ranked, de Hierro a Retador. De Hierro a Diamante se divide en divisiones (IV a I); de Maestro para arriba no.
+_Avoid_: liga, elo
+
+**Rango**:
+El Tier, la división y los LP de un Perfil buscado en una cola de ranked en un momento dado. El rango final de una Temporada es el último que se registró antes de que termine.
+_Avoid_: elo, rank, MMR
+
 ### Evaluación
 
 **Nota**:

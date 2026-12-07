@@ -54,7 +54,8 @@ final class PartidasDePrueba {
                     .append(",\"gameEndedInEarlySurrender\":false,\"timePlayed\":1800,\"kills\":1,\"deaths\":1,")
                     .append("\"assists\":1,\"totalMinionsKilled\":100,\"neutralMinionsKilled\":10,\"goldEarned\":9000,")
                     .append("\"totalDamageDealtToChampions\":12000,\"visionScore\":20,\"damageDealtToObjectives\":3000,")
-                    .append("\"turretKills\":1,\"dragonKills\":0,\"baronKills\":0}");
+                    .append("\"turretKills\":1,\"dragonKills\":0,\"baronKills\":0,")
+                    .append("\"profileIcon\":").append(1000 + i).append(",\"summonerLevel\":").append(100 + i).append('}');
         }
         return sb.append("]}}").toString();
     }

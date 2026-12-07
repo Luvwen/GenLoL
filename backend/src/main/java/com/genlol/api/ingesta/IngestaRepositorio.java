@@ -187,8 +187,55 @@ class IngestaRepositorio {
                     .param("bajoTorre", j.estilo().killsBajoTorre(), Types.DOUBLE)
                     .param("muertesMin", j.estilo().muertes(), Types.DOUBLE)
                     .update();
+            actualizarIconoYNivel(perfilId, j, p.inicio());
         }
         return partidaId;
+    }
+
+    /**
+     * Ícono y nivel del Perfil: los de su Partida más reciente guardada (KAN-39). Solo se pisan si
+     * esta Partida es la más nueva del Perfil (ya está insertada, así que el máximo la incluye):
+     * importar una Partida vieja no vuelve atrás el ícono. El Perfil ya está bloqueado por el upsert
+     * de {@link #idDePerfil}, así que no se toman locks nuevos.
+     */
+    private void actualizarIconoYNivel(long perfilId, PartidaImportada.Jugador j, java.time.Instant inicio) {
+        if (j.iconoId() == null && j.nivel() == null) {
+            return;
+        }
+        jdbc.sql("""
+                        UPDATE perfil
+                           SET icono_id = COALESCE(:icono, icono_id),
+                               nivel_invocador = COALESCE(:nivel, nivel_invocador)
+                         WHERE id = :perfil
+                           AND :inicio >= (SELECT max(p.inicio) FROM participante x JOIN partida p ON p.id = x.partida_id
+                                            WHERE x.perfil_id = :perfil)""")
+                .param("icono", j.iconoId(), Types.INTEGER).param("nivel", j.nivel(), Types.INTEGER)
+                .param("perfil", perfilId).param("inicio", Timestamp.from(inicio))
+                .update();
+    }
+
+    /**
+     * Registra el rango de un Perfil en una cola, solo si cambió algo (tier, división, LP, victorias
+     * o derrotas) respecto de su último registro en esa cola. Las búsquedas y Actualizaciones del
+     * mismo Perfil no corren en paralelo (cooldown y deduplicación por PUUID).
+     *
+     * @return true si insertó un registro nuevo
+     */
+    boolean registrarRango(long perfilId, RangoImportado r) {
+        return jdbc.sql("""
+                        INSERT INTO rango_registro (perfil_id, cola_id, tier_codigo, division, lp, victorias, derrotas)
+                        SELECT :perfil, :cola, :tier, :division, :lp, :victorias, :derrotas
+                         WHERE NOT EXISTS (
+                               SELECT 1 FROM (SELECT tier_codigo, division, lp, victorias, derrotas FROM rango_registro
+                                               WHERE perfil_id = :perfil AND cola_id = :cola
+                                               ORDER BY registrado_en DESC, id DESC LIMIT 1) ultimo
+                                WHERE ultimo.tier_codigo = :tier AND ultimo.division IS NOT DISTINCT FROM :division
+                                  AND ultimo.lp = :lp AND ultimo.victorias = :victorias
+                                  AND ultimo.derrotas = :derrotas)""")
+                .param("perfil", perfilId).param("cola", r.colaId()).param("tier", r.tier())
+                .param("division", r.division(), Types.VARCHAR).param("lp", r.lp())
+                .param("victorias", r.victorias()).param("derrotas", r.derrotas())
+                .update() == 1;
     }
 
     /**

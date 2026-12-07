@@ -297,4 +297,66 @@ class ImportacionIT {
         assertThat(jdbc.queryForObject("SELECT evaluable FROM cola WHERE id = 2400", Boolean.class)).isFalse();
         assertThat(partidasDe("puuid-seis")).isEqualTo(1);
     }
+
+    // --- rango, ícono y nivel (KAN-39) -------------------------------------
+
+    private void rango(String puuid, String json) {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/" + puuid)).willReturn(okJson(json)));
+    }
+
+    private int registrosDeRango(String puuid) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM rango_registro r JOIN perfil p ON p.id = r.perfil_id WHERE p.puuid = ?""",
+                Integer.class, puuid);
+    }
+
+    @Test
+    void laBusquedaRegistraElRangoConUnaSolaLlamadaYSoloDelBuscado() {
+        cuenta("Rango", "LAS", "puuid-rango");
+        List<String> ids = partidas("puuid-rango", "71", 3);
+        rango("puuid-rango", """
+                [{"queueType":"RANKED_SOLO_5x5","tier":"GOLD","rank":"II","leaguePoints":45,"wins":30,"losses":25},
+                 {"queueType":"RANKED_TFT","tier":"GOLD","rank":"I","leaguePoints":1,"wins":1,"losses":1}]""");
+
+        importacion.importarPrimeraVez(RiotId.parsear("Rango#LAS"), Plataforma.LA2);
+
+        riot.verify(1, getRequestedFor(urlPathMatching("/lol/league/v4/entries/by-puuid/.*")));
+        assertThat(jdbc.queryForMap("""
+                SELECT r.cola_id, r.tier_codigo, r.division, r.lp, r.victorias, r.derrotas
+                  FROM rango_registro r JOIN perfil p ON p.id = r.perfil_id WHERE p.puuid = 'puuid-rango'"""))
+                .containsEntry("cola_id", 420).containsEntry("tier_codigo", "GOLD").containsEntry("division", "II")
+                .containsEntry("lp", 45).containsEntry("victorias", 30).containsEntry("derrotas", 25);
+        String otro = ids.getFirst().toLowerCase().replace('_', '-') + "-j1";
+        assertThat(registrosDeRango(otro)).isZero();
+    }
+
+    @Test
+    void unFalloDeLeagueNoRompeLaBusqueda() {
+        cuenta("SinLiga", "LAS", "puuid-sin-liga");
+        partidas("puuid-sin-liga", "72", 2);
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/puuid-sin-liga")).willReturn(aResponse().withStatus(503)));
+
+        var resultado = importacion.importarPrimeraVez(RiotId.parsear("SinLiga#LAS"), Plataforma.LA2);
+
+        assertThat(resultado.partidasNuevas()).isEqualTo(2);
+        assertThat(registrosDeRango("puuid-sin-liga")).isZero();
+        assertThat(jdbc.queryForObject("SELECT ultima_actualizacion IS NOT NULL FROM perfil WHERE puuid = 'puuid-sin-liga'",
+                Boolean.class)).isTrue();
+    }
+
+    @Test
+    void elIconoYElNivelSonLosDeLaPartidaMasReciente() {
+        cuenta("Icono", "LAS", "puuid-icono");
+        List<String> ids = partidas("puuid-icono", "73", 2);
+        // La segunda (más vieja) trae otro ícono y nivel: no debe pisar los de la más nueva.
+        String vieja = PartidasDePrueba.json(ids.get(1), "puuid-icono", 420, 10)
+                .replace("1767225600000", "1767100000000")
+                .replace("\"profileIcon\":1000,\"summonerLevel\":100", "\"profileIcon\":9999,\"summonerLevel\":50");
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + ids.get(1))).willReturn(okJson(vieja)));
+
+        importacion.importarPrimeraVez(RiotId.parsear("Icono#LAS"), Plataforma.LA2);
+
+        assertThat(jdbc.queryForMap("SELECT icono_id, nivel_invocador FROM perfil WHERE puuid = 'puuid-icono'"))
+                .containsEntry("icono_id", 1000).containsEntry("nivel_invocador", 100);
+    }
 }

@@ -413,4 +413,43 @@ class ActualizacionIT {
             return estados;
         }
     }
+
+    // --- rango (KAN-39) -----------------------------------------------------
+
+    private void rango(String puuid, int lp) {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/" + puuid)).willReturn(okJson("""
+                [{"queueType":"RANKED_SOLO_5x5","tier":"GOLD","rank":"II","leaguePoints":%d,"wins":30,"losses":25}]"""
+                .formatted(lp))));
+    }
+
+    private List<Integer> lpRegistrados(long perfilId) {
+        return jdbc.queryForList("SELECT lp FROM rango_registro WHERE perfil_id = ? ORDER BY id", Integer.class, perfilId);
+    }
+
+    @Test
+    void laActualizacionRegistraElRangoSoloSiCambio() throws Exception {
+        rango("puuid-rango-act", 45);
+        long id = perfilImportado("RangoAct", "puuid-rango-act", 81, 2);
+
+        assertThat(actualizar("la2", "RangoAct-LAS").statusCode()).isEqualTo(200);
+        assertThat(lpRegistrados(id)).containsExactly(45);
+
+        vencerCooldown(id);
+        rango("puuid-rango-act", 62);
+        riot.resetRequests();
+        assertThat(actualizar("la2", "RangoAct-LAS").statusCode()).isEqualTo(200);
+
+        assertThat(lpRegistrados(id)).containsExactly(45, 62);
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/lol/league/v4/entries/by-puuid/puuid-rango-act")));
+    }
+
+    @Test
+    void unFalloDeLeagueNoRompeLaActualizacion() throws Exception {
+        rango("puuid-rango-falla", 10);
+        long id = perfilImportado("RangoFalla", "puuid-rango-falla", 82, 1);
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/puuid-rango-falla")).willReturn(aResponse().withStatus(500)));
+
+        assertThat(actualizar("la2", "RangoFalla-LAS").statusCode()).isEqualTo(200);
+        assertThat(lpRegistrados(id)).containsExactly(10);
+    }
 }
