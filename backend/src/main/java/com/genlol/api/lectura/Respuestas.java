@@ -41,8 +41,8 @@ final class Respuestas {
     }
 
     /**
-     * @param iconoId     ícono de su Partida más reciente; nulo si no hay dato
-     * @param nivel       nivel de invocador de su Partida más reciente; nulo si no hay dato
+     * @param iconoId     ícono de Summoner-v4 (KAN-56); nulo si no hay dato
+     * @param nivel       nivel de invocador de Summoner-v4 (KAN-56); nulo si no hay dato
      * @param rangos      rango actual por cola (último registro de la temporada en curso)
      * @param temporadas  rango final de cada temporada terminada con registros, de la más nueva a la más vieja
      */

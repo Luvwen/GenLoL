@@ -38,7 +38,8 @@ export function reiniciarCatalogo() {
 
 export const urlImagen = (version: string, id: string) => `${DATA_DRAGON}/cdn/${version}/img/champion/${id}.png`
 
-const ICONO_MAXIMO = 100_000
+/** Mismo tope que valida el backend al guardar el ícono (KAN-56). */
+const ICONO_MAXIMO = 99_999
 
 /**
  * URL del ícono de invocador (KAN-41). Se arma solo con un entero acotado y una versión validada:

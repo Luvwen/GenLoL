@@ -31,7 +31,7 @@ erDiagram
 | `rol` | Roles (teamPosition de Riot) | `codigo` |
 | `cola` | Colas de Riot; `evaluable` dice si llevan Nota, `jugadores` la cantidad fija | `id` (queueId) |
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
-| `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de su Partida más reciente (`icono_id`, `nivel_invocador`, KAN-39) | `puuid` |
+| `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de Summoner-v4 (`icono_id`, `nivel_invocador`) con la fecha de su última consulta (`invocador_consultado_en`, KAN-56) | `puuid` |
 | `partida` | Una Partida: cola, inicio, duración, versión, Remake | `riot_id` |
 | `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12) | `(partida_id, perfil_id)` |
 | `participante_item` | Ítems de un Participante, uno por slot ocupado (0-5 ítems, 6 baratija; KAN-45) | `(participante_id, slot)` |
@@ -242,7 +242,7 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
   - GenLoL registra rangos desde V11, así que el catálogo empieza en la temporada en curso: 2026-S3, desde el 29/07/2026. La fuente está en la migración.
   - Riot todavía no publicó el cierre de esa temporada, así que queda sin `fin`. Cuando lo anuncie, una migración nueva la cierra y agrega la siguiente.
 - **Retención**: igual que el resto de los datos del Perfil, sin plazo fijo (ver "Retención (KAN-26)"). Borrar un Perfil incluye sus filas de `rango_registro`, y siempre se hace con OK del usuario.
-- **Ícono y nivel**: salen del Participante de la Partida más reciente guardada, sin llamadas extra. Importar una Partida más vieja no los pisa.
+- **Ícono y nivel** (KAN-56, reemplaza la decisión de KAN-37 de tomarlos de Match-v5): se piden a Summoner-v4 por PUUID al buscar o actualizar, como máximo una vez cada 10 minutos por Perfil (`invocador_consultado_en`, V14, se marca antes de llamar). Un valor faltante o fuera de rango no pisa el guardado (`COALESCE`); si Riot falla, queda el anterior.
 
 ## Ítems, hechizos, runas y objetivos (KAN-45)
 

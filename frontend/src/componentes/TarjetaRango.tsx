@@ -5,7 +5,8 @@ import { useIdioma } from '../i18n/idioma'
 import { claseNivel, nivelDeWinrate } from '../niveles'
 import { partesRango } from './InsigniaRango'
 
-const NOMBRE_COLA: Record<ColaRango, Clave> = { 420: 'cola.soloDuo', 440: 'cola.flex' }
+/** Nombre de cada cola con rango; lo comparte la columna lateral. */
+export const NOMBRE_COLA: Record<ColaRango, Clave> = { 420: 'cola.soloDuo', 440: 'cola.flex' }
 
 const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null)
 

@@ -13,7 +13,6 @@ import {
   type ResumenCampeon,
 } from '../api/perfiles'
 import { formatoNota, formatoNumero, formatoPorcentaje } from '../formato'
-import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import type { CodigoRegion } from '../regiones'
 import type { RiotId } from '../riotId'
@@ -21,9 +20,8 @@ import { rutaPerfil, rutaPersonaje } from '../rutas'
 import { Campeon } from './Campeon'
 import { Cargando, ErrorEstado } from './Estados'
 import { GraficoLp } from './GraficoLp'
-import { TarjetaRango } from './TarjetaRango'
+import { NOMBRE_COLA, TarjetaRango } from './TarjetaRango'
 
-const NOMBRE_COLA: Record<ColaRango, Clave> = { 420: 'cola.soloDuo', 440: 'cola.flex' }
 /** Filas de campeones visibles en la columna: el resto queda para la pestaña de campeones. */
 const CAMPEONES_VISIBLES = 7
 

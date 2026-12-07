@@ -219,6 +219,8 @@ public class ImportacionService {
         InvocadorRiot invocador;
         try {
             invocador = riot.invocador(puuid, plataforma);
+        } catch (RiotException.NoEncontrado e) {
+            return;
         } catch (RiotException e) {
             log.warn("Invocador no disponible: Riot falló, queda el ícono guardado");
             return;

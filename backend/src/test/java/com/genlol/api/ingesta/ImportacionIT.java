@@ -420,7 +420,7 @@ class ImportacionIT {
     }
 
     @Test
-    void unIconoFueraDeRangoNoPisaElGuardado() {
+    void unIconoFueraDeRangoOAusenteNoPisaElGuardado() {
         cuenta("Rango", "EUW", "puuid-icono-raro");
         partidas("puuid-icono-raro", "76", 1);
         invocador("puuid-icono-raro", 7, 30);
@@ -431,6 +431,14 @@ class ImportacionIT {
         importacion.importarPrimeraVez(RiotId.parsear("Rango#EUW"), Plataforma.LA2);
 
         assertThat(iconoYNivel("puuid-icono-raro")).containsEntry("icono_id", 7).containsEntry("nivel_invocador", 31);
+
+        // Sin el campo profileIconId: tampoco pisa el ícono guardado.
+        vencerVentana("puuid-icono-raro");
+        riot.stubFor(get(urlEqualTo(INVOCADOR + "puuid-icono-raro")).willReturn(okJson("{\"summonerLevel\":32}")));
+
+        importacion.importarPrimeraVez(RiotId.parsear("Rango#EUW"), Plataforma.LA2);
+
+        assertThat(iconoYNivel("puuid-icono-raro")).containsEntry("icono_id", 7).containsEntry("nivel_invocador", 32);
     }
 
     // --- KAN-45: ítems, hechizos, runas, nivel y objetivos --------------------------------
