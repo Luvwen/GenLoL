@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filtrosDeUrl, nivelNota, parametrosDeFiltros, resumir, tramoWinrate, unir } from './historial'
+import { filtrosDeUrl, parametrosDeFiltros, resumir, unir } from './historial'
 import { partida } from './test-datos'
 
 describe('resumen de las Partidas cargadas', () => {
@@ -17,43 +17,6 @@ describe('resumen de las Partidas cargadas', () => {
   it('sin Partidas (o solo Remakes) no inventa ceros', () => {
     expect(resumir([])).toEqual({ victorias: 0, derrotas: 0, winrate: null, notaPromedio: null, puestoPromedio: null })
     expect(resumir([partida({ estado: 'REMAKE', nota: null, puesto: null })]).winrate).toBeNull()
-  })
-})
-
-describe('tramo de color por % de victorias', () => {
-  it.each([
-    [0, 'carmesi'],
-    [19, 'carmesi'],
-    [19.4, 'carmesi'],
-    [19.5, 'rojo-intenso'],
-    [20, 'rojo-intenso'],
-    [29, 'rojo-intenso'],
-    [30, 'rojo'],
-    [40, 'rojo-leve'],
-    [49, 'rojo-leve'],
-    [50, 'celeste'],
-    [59, 'celeste'],
-    [60, 'azul-dorado'],
-    [69, 'azul-dorado'],
-    [70, 'dorado'],
-    [100, 'dorado'],
-  ] as const)('%s %% → %s', (winrate, tramo) => {
-    expect(tramoWinrate(winrate)).toBe(tramo)
-  })
-})
-
-describe('color de la Nota', () => {
-  it.each([
-    [0, 'baja'],
-    [4.99, 'baja'],
-    [5, 'media'],
-    [6.99, 'media'],
-    [7, 'alta'],
-    [8.49, 'alta'],
-    [8.5, 'excelente'],
-    [10, 'excelente'],
-  ] as const)('%s → %s', (nota, nivel) => {
-    expect(nivelNota(nota)).toBe(nivel)
   })
 })
 

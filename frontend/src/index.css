@@ -67,6 +67,22 @@
   --rango-retador: #f0c75a;
   --rango-retador-celeste: #86d9ff;
 
+  /*
+   * Escala de 8 niveles (KAN-55) para % de victorias, KDA, Nota y Puesto, de peor a mejor. Base:
+   * #b51a00 #e32400 #ff4013 neutro #669c35 #1866e7 #0056d6 #ffd700. Los que no llegaban a 4.5:1
+   * sobre --superficie y --superficie-alta (la Nota también va sobre filas resaltadas) se aclararon
+   * sin cambiar el tono. El 1 queda más apagado que el 2 y el 6 más claro que el 7, como en la
+   * base, para que no se confundan. Lo comprueba niveles.test.ts.
+   */
+  --nivel-1: #d17262;
+  --nivel-2: #eb6045;
+  --nivel-3: #ff4b20;
+  --nivel-4: var(--texto-suave);
+  --nivel-5: #669c35;
+  --nivel-6: #6a9cf0;
+  --nivel-7: #3b8aff;
+  --nivel-8: #ffd700;
+
   font-family: var(--fuente);
   font-size: 100%;
   line-height: 1.5;
@@ -590,53 +606,79 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-/*
- * Color de V/D por tramo de % de victorias (decisión 2026-12-07). Tonos aclarados para el fondo
- * oscuro: todos superan 4.5:1 sobre --superficie. El % va siempre como texto al lado.
- */
-.tramo--neutro {
-  color: var(--texto);
+/* Clases de nivel (KAN-55): solo color de texto; el número va siempre visible. */
+.nivel-1 {
+  color: var(--nivel-1);
 }
 
-.tramo--carmesi {
-  color: #f25d7e;
+.nivel-2 {
+  color: var(--nivel-2);
 }
 
-.tramo--rojo-intenso {
-  color: #ff6b5e;
+.nivel-3 {
+  color: var(--nivel-3);
 }
 
-.tramo--rojo {
-  color: #f58a7f;
+.nivel-4 {
+  color: var(--nivel-4);
 }
 
-.tramo--rojo-leve {
-  color: #f4aea6;
+.nivel-5 {
+  color: var(--nivel-5);
 }
 
-.tramo--celeste {
-  color: #86d3f7;
+.nivel-6 {
+  color: var(--nivel-6);
 }
 
-/* Azul dorado: degradado de azul a oro sobre el texto, con color sólido de respaldo. */
-.tramo--azul-dorado {
-  color: #a9c4ff;
-  background: linear-gradient(90deg, #6ea8ff, #f0c44c);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+.nivel-7 {
+  color: var(--nivel-7);
 }
 
-.tramo--dorado {
-  color: #f3cd5f;
+.nivel-8 {
+  color: var(--nivel-8);
+}
+
+/* Estilos de excelencia (KAN-55), reutilizables. Glow dorado fijo, sin animación. */
+.glow-dorado {
   text-shadow:
-    0 0 6px rgb(243 205 95 / 0.55),
-    0 0 14px rgb(243 205 95 / 0.3);
+    0 0 6px rgb(255 215 0 / 0.5),
+    0 0 14px rgb(255 215 0 / 0.28);
+}
+
+/*
+ * Borde multicolor de excelencia: degradado cónico que gira despacio (8 s por vuelta, sin
+ * parpadeo). El fondo interior sale de --fondo-excelencia (por defecto --superficie).
+ */
+@property --angulo-excelencia {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.borde-excelencia {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--fondo-excelencia, var(--superficie)), var(--fondo-excelencia, var(--superficie))) padding-box,
+    conic-gradient(from var(--angulo-excelencia), var(--nivel-8), var(--nivel-3), var(--nivel-7), var(--nivel-5), var(--nivel-8)) border-box;
+  animation: girar-excelencia 8s linear infinite;
+}
+
+@keyframes girar-excelencia {
+  to {
+    --angulo-excelencia: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .borde-excelencia {
+    animation: none;
+  }
 }
 
 @media (forced-colors: active) {
-  .tramo--azul-dorado {
-    -webkit-text-fill-color: currentcolor;
+  .borde-excelencia {
+    border-color: CanvasText;
   }
 }
 
@@ -1238,23 +1280,6 @@ p {
   font-family: var(--fuente-numeros);
   font-size: var(--texto-lg);
   font-weight: 650;
-}
-
-/* Color de la Nota por valor (KAN-48); el número siempre está como texto. */
-.calificacion__nota--baja {
-  color: var(--peligro);
-}
-
-.calificacion__nota--media {
-  color: var(--texto);
-}
-
-.calificacion__nota--alta {
-  color: var(--acento-fuerte);
-}
-
-.calificacion__nota--excelente {
-  color: var(--rango-oro);
 }
 
 .calificacion__puesto {

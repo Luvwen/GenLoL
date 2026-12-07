@@ -3,7 +3,7 @@ import type { PartidaResumen, ParticipanteResumen } from '../api/perfiles'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { formatoDuracion, formatoFecha, formatoNota, formatoNumero, formatoPorcentaje } from '../formato'
-import { nivelNota } from '../historial'
+import { claseNivel, nivelDeNota } from '../niveles'
 import type { RiotId } from '../riotId'
 import { Campeon, RetratoCampeon } from './Campeon'
 import { IconoRecurso } from './Recursos'
@@ -162,7 +162,7 @@ function Calificacion({ partida }: { partida: PartidaResumen }) {
     case 'EVALUADA':
       return partida.nota !== null && partida.puesto !== null ? (
         <span className="calificacion">
-          <span className={`calificacion__nota calificacion__nota--${nivelNota(partida.nota)}`}>
+          <span className={`calificacion__nota ${claseNivel(nivelDeNota(partida.nota))}`}>
             <span className="solo-lector">{t('partida.nota')} </span>
             {formatoNota(partida.nota, idioma)}
           </span>

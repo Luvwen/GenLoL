@@ -69,9 +69,9 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(within(enlace).getByText('Clasificatoria Solo/Dúo')).toBeInTheDocument()
   })
 
-  it('la Nota lleva el color de su tramo y el Puesto se ve al lado', () => {
+  it('la Nota lleva el color de su nivel (8,7 → 7) y el Puesto se ve al lado', () => {
     fila(partida({ nota: 8.7, puesto: 1 }))
-    expect(screen.getByText('8,7').closest('.calificacion__nota')).toHaveClass('calificacion__nota--excelente')
+    expect(screen.getByText('8,7').closest('.calificacion__nota')).toHaveClass('nivel-7')
     expect(screen.getByText('Puesto 1')).toBeInTheDocument()
   })
 

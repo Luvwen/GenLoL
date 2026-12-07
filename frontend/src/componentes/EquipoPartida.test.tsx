@@ -56,7 +56,7 @@ describe('equipo del detalle v2 (KAN-49)', () => {
     expect(fila).toHaveTextContent('CS199')
     expect(fila).toHaveTextContent('Daño24.510')
     expect(fila).toHaveTextContent('Visión31')
-    expect(within(fila).getByText('8,9').closest('.calificacion__nota')).toHaveClass('calificacion__nota--excelente')
+    expect(within(fila).getByText('8,9').closest('.calificacion__nota')).toHaveClass('nivel-7')
     expect(within(fila).getByText('Puesto 1')).toBeInTheDocument()
   })
 

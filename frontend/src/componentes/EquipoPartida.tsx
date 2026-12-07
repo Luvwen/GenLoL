@@ -1,7 +1,7 @@
 import type { Equipo, Participante } from '../api/partidas'
 import { anchoDano } from '../detalle'
 import { formatoNota, formatoNumero } from '../formato'
-import { nivelNota } from '../historial'
+import { claseNivel, nivelDeNota } from '../niveles'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { RetratoCampeon } from './Campeon'
@@ -147,7 +147,7 @@ function NotaYPuesto({ participante: p }: { participante: Participante }) {
   if (p.estado === 'EVALUADA' && p.nota !== null)
     return (
       <span className="calificacion">
-        <span className={`calificacion__nota calificacion__nota--${nivelNota(p.nota)}`}>
+        <span className={`calificacion__nota ${claseNivel(nivelDeNota(p.nota))}`}>
           <span className="solo-lector">{t('partida.nota')} </span>
           {formatoNota(p.nota, idioma)}
         </span>
