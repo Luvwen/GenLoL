@@ -39,8 +39,12 @@ class MediasRepositorio {
     /**
      * Suma los valores de los Participantes de una Partida recién guardada a la tabla de medias. Corre
      * en la transacción de quien guarda la Partida. Solo cuentan colas evaluables, sin Remake ni
-     * Abandono, con Rol y con valor. Upsert atómico (suma + cantidad); el orden fijo de las filas
-     * reduce los deadlocks entre importaciones simultáneas. Las lecturas no se bloquean (MVCC).
+     * Abandono, con Rol y con valor. Upsert atómico (suma + cantidad). Las lecturas no se bloquean (MVCC).
+     *
+     * <p>Orden de locks: el {@code ORDER BY} hace que Postgres inserte (y bloquee) las filas siempre en
+     * el mismo orden de clave, así dos importaciones que tocan las mismas medias se esperan en vez de
+     * trabarse. El estándar SQL no lo garantiza, pero el ejecutor de Postgres inserta en el orden en que
+     * el SELECT entrega las filas; lo cubre {@code RasgosIT.acumularEnParaleloSobreLasMismasMediasNoSeTrabaYSumaTodo}.
      */
     int acumular(long partidaId) {
         return jdbc.sql("""
