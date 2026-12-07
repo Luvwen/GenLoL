@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 // Data Dragon se corta: el E2E no depende de la red externa.
 test.beforeEach(async ({ page }) => {
@@ -36,3 +38,35 @@ test('la página de inicio pasa axe (incluido el contraste)', async ({ page }) =
 
   expect(resultado.violations).toEqual([])
 })
+
+// La CSP real vive en render.yaml (cabecera de Render); vite preview no la manda, así que se la agrega acá.
+const CSP = (readFileSync(resolve('../render.yaml'), 'utf8').match(/Content-Security-Policy\s+value: "([^"]+)"/) ?? [])[1]
+
+for (const ancho of [360, 1440]) {
+  test(`el tema v2 respeta la CSP de producción a ${ancho}px`, async ({ page }) => {
+    expect(CSP).toContain("style-src 'self'")
+    await page.route('http://localhost:5173/**', async (ruta) => {
+      const respuesta = await ruta.fetch()
+      const esDocumento = ruta.request().resourceType() === 'document'
+      await ruta.fulfill({
+        response: respuesta,
+        headers: esDocumento ? { ...respuesta.headers(), 'content-security-policy': CSP! } : respuesta.headers(),
+      })
+    })
+    await page.addInitScript(() => {
+      const violaciones: string[] = []
+      ;(window as unknown as { violacionesCsp: string[] }).violacionesCsp = violaciones
+      document.addEventListener('securitypolicyviolation', (e) => violaciones.push(`${e.violatedDirective} ${e.blockedURI}`))
+    })
+    await page.setViewportSize({ width: ancho, height: 800 })
+
+    for (const ruta of ['/', '/privacidad']) {
+      await page.goto(ruta)
+      await expect(page.locator('h1').first()).toBeVisible()
+      const violaciones = await page.evaluate(() => (window as unknown as { violacionesCsp: string[] }).violacionesCsp)
+      // connect-src se ignora: en local la API está en localhost, no en el host de dev que permite la CSP.
+      expect(violaciones.filter((v) => !v.startsWith('connect-src'))).toEqual([])
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+    }
+  })
+}
