@@ -757,34 +757,66 @@ p {
   box-shadow: inset 0 0 0 1px var(--borde);
 }
 
-.rangos-cola {
+.tarjeta-rango {
   display: grid;
   gap: var(--espacio-3);
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.rangos-cola__fila {
+/* Tarjeta de rango (KAN-56): emblema · tier y LP · V/D y % de victorias. */
+.tarjeta-rango__fila {
   display: grid;
-  gap: var(--espacio-1);
-}
-
-.rangos-cola__cola {
-  color: var(--texto-suave);
-  font-size: var(--texto-xs);
-}
-
-.rangos-cola__datos {
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  gap: var(--espacio-3);
   align-items: center;
-  gap: var(--espacio-2);
-  margin: 0;
 }
 
-.rangos-cola__vd {
+.tarjeta-rango__emblema {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: contain;
+}
+
+.tarjeta-rango__emblema--sin-rango {
+  filter: grayscale(1) brightness(0.7);
+  opacity: 0.6;
+}
+
+.tarjeta-rango__rango,
+.tarjeta-rango__vd {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.tarjeta-rango__vd {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.tarjeta-rango__cola {
   color: var(--texto-suave);
   font-size: var(--texto-xs);
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.tarjeta-rango__tier {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tarjeta-rango__lp,
+.tarjeta-rango__vd {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.tarjeta-rango__wr {
+  font-weight: 650;
 }
 
 .grafico-lp {
@@ -2126,10 +2158,10 @@ p {
   white-space: nowrap;
 }
 
+/* Contexto (Solo/Duo, Flex) y LP: mismo tono y peso que el tier (KAN-56), solo más chicos. */
 .insignia-rango__contexto,
 .insignia-rango__lp {
   font-size: var(--texto-xs);
-  font-weight: 600;
 }
 
 .insignia-rango--sin-rango {

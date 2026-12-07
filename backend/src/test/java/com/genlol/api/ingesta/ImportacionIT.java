@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
@@ -20,9 +21,12 @@ import com.genlol.api.riot.RiotId;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -37,6 +41,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles("test")
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 class ImportacionIT {
 
     @RegisterExtension
@@ -301,7 +306,7 @@ class ImportacionIT {
         assertThat(partidasDe("puuid-seis")).isEqualTo(1);
     }
 
-    // --- rango, ícono y nivel (KAN-39) -------------------------------------
+    // --- rango (KAN-39) -------------------------------------
 
     private void rango(String puuid, String json) {
         riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/" + puuid)).willReturn(okJson(json)));
@@ -347,20 +352,93 @@ class ImportacionIT {
                 Boolean.class)).isTrue();
     }
 
+    // --- ícono y nivel desde Summoner-v4 (KAN-56) ---------------------------
+
+    private static final String INVOCADOR = "/lol/summoner/v4/summoners/by-puuid/";
+
+    private void invocador(String puuid, int icono, int nivel) {
+        riot.stubFor(get(urlEqualTo(INVOCADOR + puuid))
+                .willReturn(okJson("{\"puuid\":\"" + puuid + "\",\"profileIconId\":" + icono + ",\"summonerLevel\":" + nivel + "}")));
+    }
+
+    private Map<String, Object> iconoYNivel(String puuid) {
+        return jdbc.queryForMap("SELECT icono_id, nivel_invocador FROM perfil WHERE puuid = ?", puuid);
+    }
+
+    /** Simula que la última consulta fue hace más de 10 minutos. */
+    private void vencerVentana(String puuid) {
+        jdbc.update("UPDATE perfil SET invocador_consultado_en = now() - interval '11 minutes' WHERE puuid = ?", puuid);
+    }
+
     @Test
-    void elIconoYElNivelSonLosDeLaPartidaMasReciente() {
+    void laBusquedaPideIconoYNivelASummonerUnaVezYLosGuarda() {
         cuenta("Icono", "LAS", "puuid-icono");
-        List<String> ids = partidas("puuid-icono", "73", 2);
-        // La segunda (más vieja) trae otro ícono y nivel: no debe pisar los de la más nueva.
-        String vieja = PartidasDePrueba.json(ids.get(1), "puuid-icono", 420, 10)
-                .replace("1767225600000", "1767100000000")
-                .replace("\"profileIcon\":1000,\"summonerLevel\":100", "\"profileIcon\":9999,\"summonerLevel\":50");
-        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + ids.get(1))).willReturn(okJson(vieja)));
+        partidas("puuid-icono", "73", 2);
+        invocador("puuid-icono", 4568, 312);
 
         importacion.importarPrimeraVez(RiotId.parsear("Icono#LAS"), Plataforma.LA2);
 
-        assertThat(jdbc.queryForMap("SELECT icono_id, nivel_invocador FROM perfil WHERE puuid = 'puuid-icono'"))
-                .containsEntry("icono_id", 1000).containsEntry("nivel_invocador", 100);
+        riot.verify(1, getRequestedFor(urlEqualTo(INVOCADOR + "puuid-icono")));
+        assertThat(iconoYNivel("puuid-icono")).containsEntry("icono_id", 4568).containsEntry("nivel_invocador", 312);
+    }
+
+    @Test
+    void unPerfilViejoSinIconoQuedaRellenoAlBuscarloDeNuevoYNoSeVuelveAPedirDentroDeLaVentana() {
+        cuenta("Viejo", "LAS", "puuid-viejo");
+        partidas("puuid-viejo", "74", 1);
+        importacion.importarPrimeraVez(RiotId.parsear("Viejo#LAS"), Plataforma.LA2);
+        // Como un Perfil anterior a KAN-56: sin ícono y sin consulta registrada.
+        jdbc.update("UPDATE perfil SET icono_id = NULL, nivel_invocador = NULL, invocador_consultado_en = NULL WHERE puuid = 'puuid-viejo'");
+        invocador("puuid-viejo", 29, 87);
+        riot.resetRequests();
+
+        importacion.importarPrimeraVez(RiotId.parsear("Viejo#LAS"), Plataforma.LA2);
+        importacion.importarPrimeraVez(RiotId.parsear("Viejo#LAS"), Plataforma.LA2);
+
+        riot.verify(1, getRequestedFor(urlEqualTo(INVOCADOR + "puuid-viejo")));
+        assertThat(iconoYNivel("puuid-viejo")).containsEntry("icono_id", 29).containsEntry("nivel_invocador", 87);
+    }
+
+    @Test
+    void unFalloDeSummonerNoRompeLaBusquedaNiBorraElIconoNiLoguea(CapturedOutput salida) {
+        cuenta("Falla", "LAS", "puuid-falla-icono");
+        partidas("puuid-falla-icono", "75", 1);
+        invocador("puuid-falla-icono", 10, 20);
+        importacion.importarPrimeraVez(RiotId.parsear("Falla#LAS"), Plataforma.LA2);
+
+        for (int estado : new int[] {429, 500, 404}) {
+            vencerVentana("puuid-falla-icono");
+            riot.stubFor(get(urlEqualTo(INVOCADOR + "puuid-falla-icono"))
+                    .willReturn(aResponse().withStatus(estado).withHeader("Retry-After", "0")));
+
+            var resultado = importacion.importarPrimeraVez(RiotId.parsear("Falla#LAS"), Plataforma.LA2);
+
+            assertThat(resultado.perfilId()).isPositive();
+            assertThat(iconoYNivel("puuid-falla-icono")).containsEntry("icono_id", 10).containsEntry("nivel_invocador", 20);
+        }
+        assertThat(salida.getAll()).doesNotContain("puuid-falla-icono").doesNotContain("Falla#LAS");
+    }
+
+    @Test
+    void unIconoFueraDeRangoOAusenteNoPisaElGuardado() {
+        cuenta("Rango", "EUW", "puuid-icono-raro");
+        partidas("puuid-icono-raro", "76", 1);
+        invocador("puuid-icono-raro", 7, 30);
+        importacion.importarPrimeraVez(RiotId.parsear("Rango#EUW"), Plataforma.LA2);
+        vencerVentana("puuid-icono-raro");
+        invocador("puuid-icono-raro", -1, 31);
+
+        importacion.importarPrimeraVez(RiotId.parsear("Rango#EUW"), Plataforma.LA2);
+
+        assertThat(iconoYNivel("puuid-icono-raro")).containsEntry("icono_id", 7).containsEntry("nivel_invocador", 31);
+
+        // Sin el campo profileIconId: tampoco pisa el ícono guardado.
+        vencerVentana("puuid-icono-raro");
+        riot.stubFor(get(urlEqualTo(INVOCADOR + "puuid-icono-raro")).willReturn(okJson("{\"summonerLevel\":32}")));
+
+        importacion.importarPrimeraVez(RiotId.parsear("Rango#EUW"), Plataforma.LA2);
+
+        assertThat(iconoYNivel("puuid-icono-raro")).containsEntry("icono_id", 7).containsEntry("nivel_invocador", 32);
     }
 
     // --- KAN-45: ítems, hechizos, runas, nivel y objetivos --------------------------------

@@ -113,6 +113,7 @@ public class ActualizacionService {
         try {
             int nuevas = importacion.importarNuevas(perfil.puuid(), plataforma);
             importacion.registrarRango(perfil.id(), perfil.puuid(), plataforma);
+            importacion.registrarInvocador(perfil.id(), perfil.puuid(), plataforma);
             return new Resultado(nuevas, repositorio.marcarActualizado(perfil.id(), props.cooldown()));
         } catch (IngestaException.Reintentable e) {
             boolean saturado = e.motivo() == IngestaException.Reintentable.Motivo.OCUPADO;

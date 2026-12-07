@@ -4,10 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Resumen } from '../api/perfiles'
 import { perfil } from '../test-datos'
 import { renderizar } from '../test-utils'
-import { ColumnaLateral, JugasteCon, RangosPorCola, ResumenCampeones } from './ColumnaLateral'
+import { ColumnaLateral, JugasteCon, ResumenCampeones } from './ColumnaLateral'
 import { SelectorIdioma } from './SelectorIdioma'
 
-const SOLO = { id: 420, nombre: 'Ranked Solo/Duo', evaluable: true }
 const RIOT_ID = { nombre: 'Jugador Uno', etiqueta: 'LAS' }
 const BASE = '/perfiles/la2/Jugador%20Uno-LAS'
 
@@ -72,7 +71,8 @@ describe('columna lateral', () => {
 
     expect(screen.getByRole('button', { name: 'Flex' })).toHaveAttribute('aria-pressed', 'true')
     expect(await screen.findByText('1 partida')).toBeInTheDocument()
-    expect(screen.getByText(/Datos insuficientes/)).toBeInTheDocument()
+    // Flex tiene un solo registro de LP: desde KAN-56 se dibuja como un punto.
+    expect(screen.getByRole('figure')).toHaveTextContent('Pico: Plata I 60 LP')
     expect(screen.getByText(/Aparecen acá quienes estuvieron en tu equipo/)).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => (url as string).endsWith('/lp?cola=440&dias=30'))).toBe(true)
   })
@@ -96,21 +96,6 @@ describe('columna lateral', () => {
     columna()
     expect(await screen.findByText('Todavía no hay partidas en esta cola esta temporada.')).toBeInTheDocument()
     expect(screen.getByText(/Aparecen acá quienes estuvieron en tu equipo/)).toBeInTheDocument()
-  })
-})
-
-describe('rango por cola', () => {
-  it('muestra tier, LP, V-D y WR, y "Sin rango" en la cola que no tiene', () => {
-    renderizar(
-      <RangosPorCola
-        perfil={perfil({
-          rangos: [{ cola: SOLO, tier: 'EMERALD', division: 'III', lp: 7, victorias: 30, derrotas: 10, registradoEn: '' }],
-        })}
-      />,
-    )
-    const filas = document.querySelectorAll('.rangos-cola__fila')
-    expect(filas[0]).toHaveTextContent('Solo/DuoEsmeralda III 7 LP30 V · 10 D · 75 % de victorias')
-    expect(filas[1]).toHaveTextContent('FlexSin rango')
   })
 })
 

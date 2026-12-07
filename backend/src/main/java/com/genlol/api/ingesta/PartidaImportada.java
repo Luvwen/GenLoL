@@ -38,9 +38,6 @@ record PartidaImportada(
             short dragones,
             short barones,
             EstiloDeJuego estilo,
-            /** Ícono y nivel del Perfil en esta Partida; nulos si faltan o están fuera de rango. */
-            Integer iconoId,
-            Integer nivel,
             /** Ítems, hechizos, runas y nivel de campeón (KAN-45); nulos si faltan. */
             Equipamiento equipamiento) {
     }

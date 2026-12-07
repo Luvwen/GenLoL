@@ -230,6 +230,25 @@ class RiotClientIT {
                 .withHeader("X-Riot-Token", equalTo(CLAVE)));
     }
 
+    // Summoner-v4 (KAN-56): ícono y nivel, al host de la plataforma.
+
+    @Test
+    void traeIconoYNivelDelInvocadorIgnorandoCamposNuevos() {
+        riot.stubFor(get(urlEqualTo("/lol/summoner/v4/summoners/by-puuid/abc-123")).willReturn(okJson("""
+                {"puuid":"abc-123","profileIconId":4568,"revisionDate":1767225600000,"summonerLevel":312,"campoNuevo":1}""")));
+
+        assertThat(cliente().invocador("abc-123", Plataforma.LA2)).isEqualTo(new InvocadorRiot(4568L, 312L));
+        riot.verify(getRequestedFor(urlPathEqualTo("/lol/summoner/v4/summoners/by-puuid/abc-123"))
+                .withHeader("X-Riot-Token", equalTo(CLAVE)));
+    }
+
+    @Test
+    void unInvocadorSinIconoDevuelveElCampoNulo() {
+        riot.stubFor(get(urlEqualTo("/lol/summoner/v4/summoners/by-puuid/abc-123")).willReturn(okJson("{\"summonerLevel\":31}")));
+
+        assertThat(cliente().invocador("abc-123", Plataforma.LA2)).isEqualTo(new InvocadorRiot(null, 31L));
+    }
+
     @Test
     void sinColasClasificatoriasDevuelveUnaListaVacia() {
         riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(okJson("[]")));

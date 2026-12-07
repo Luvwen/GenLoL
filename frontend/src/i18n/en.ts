@@ -89,7 +89,7 @@ export const en: Diccionario = {
   'lateral.vd': '{v} W · {d} L',
   'lateral.wr': '{wr} win rate',
   'lp.titulo': '{cola} LP over {dias} days',
-  'lp.insuficientes': 'Not enough data for the chart: at least 2 rank records are needed.',
+  'lp.insuficientes': 'No rank records in this queue yet.',
   'lp.pico': 'Peak: {rango}',
   'lp.cambioUno': '1 division change',
   'lp.cambios': '{n} division changes',
@@ -222,5 +222,6 @@ export const en: Diccionario = {
   'rango.granMaestro': 'Grandmaster',
   'rango.retador': 'Challenger',
   'rango.sinRango': 'Unranked',
+  'rango.emblema': '{tier} emblem',
   'rango.lp': '{lp} LP',
 }

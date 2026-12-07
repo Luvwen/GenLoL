@@ -49,7 +49,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - Con `DATOS_INSUFICIENTES` la respuesta tiene siempre la misma forma: `rol` null, `partidasUsadas` 0 y listas vacías, para no revelar cuánto jugó.
   - `campeonId` es el id numérico de Riot (1 a 99999); otro valor da 400.
 - **Perfil: ícono, nivel y rango** (KAN-39):
-  - `iconoId` y `nivel` son los de la Partida más reciente guardada del Perfil. Valen null si no hay dato (Partidas anteriores a V11).
+  - `iconoId` y `nivel` son los de Summoner-v4, consultado al buscar o actualizar (como máximo cada 10 minutos, KAN-56). Valen null si Riot todavía no los devolvió.
   - `rangos`: el rango actual por cola. Cada elemento trae `cola`, `tier`, `division`, `lp`, `victorias`, `derrotas` y `registradoEn`.
     - Es el último registro dentro de la temporada en curso; sin registros en ella, la lista viene vacía.
     - `division` es null de Maestro para arriba.

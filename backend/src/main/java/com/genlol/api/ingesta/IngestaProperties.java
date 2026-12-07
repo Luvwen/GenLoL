@@ -17,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
  * @param cooldown              tiempo mínimo entre Actualizaciones exitosas de un Perfil
  * @param cooldownFallo         tiempo mínimo para reintentar tras una Actualización fallida
  * @param actualizacionesPorMinuto tope global de Actualizaciones por minuto (cuida la cuota de Riot)
+ * @param ventanaInvocador      tiempo mínimo entre consultas de ícono y nivel (Summoner-v4) de un Perfil
  */
 @Validated
 @ConfigurationProperties("genlol.ingesta")
@@ -27,5 +28,6 @@ public record IngestaProperties(
         @NotNull Duration ttlNoEncontrado,
         @NotNull Duration cooldown,
         @NotNull Duration cooldownFallo,
-        @Min(1) @Max(100) int actualizacionesPorMinuto) {
+        @Min(1) @Max(100) int actualizacionesPorMinuto,
+        @NotNull Duration ventanaInvocador) {
 }
