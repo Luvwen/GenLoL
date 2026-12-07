@@ -75,6 +75,16 @@ const NOMBRE: Record<Tier, Clave> = {
 const ALTOS: ReadonlySet<Tier> = new Set(['maestro', 'gran-maestro', 'retador'])
 const DIVISIONES: ReadonlySet<string> = new Set(['I', 'II', 'III', 'IV'])
 
+/** "Oro II 30 LP" como texto (para alternativas textuales); "Sin rango" si el tier no es válido. */
+export function textoRango(t: (clave: Clave) => string, tier: unknown, division?: unknown, lp?: unknown): string {
+  const clave = tierDe(tier)
+  if (!clave) return t('rango.sinRango')
+  const partes = [t(NOMBRE[clave])]
+  if (!ALTOS.has(clave) && typeof division === 'string' && DIVISIONES.has(division)) partes.push(division)
+  if (typeof lp === 'number' && Number.isInteger(lp) && lp >= 0) partes.push(t('rango.lp').replace('{lp}', String(lp)))
+  return partes.join(' ')
+}
+
 type Props = {
   /** Tier tal como lo devuelve la API (IRON … CHALLENGER). */
   tier?: string | null

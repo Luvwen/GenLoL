@@ -10,6 +10,7 @@ import {
   type ResultadoActualizacion,
 } from '../api/perfiles'
 import { Boton } from '../componentes/Boton'
+import { ColumnaLateral } from '../componentes/ColumnaLateral'
 import { EncabezadoPerfil } from '../componentes/EncabezadoPerfil'
 import { Cargando, ErrorEstado, Vacio } from '../componentes/Estados'
 import { FilaPartida } from '../componentes/FilaPartida'
@@ -138,49 +139,54 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
         {nuevas !== null && perfilAlDia ? textoNuevas(nuevas, t) : ''}
       </p>
 
-      <h2 className="perfil__subtitulo">{t('perfil.historial')}</h2>
-      {lista.tipo === 'cargando' && <Cargando />}
-      {lista.tipo === 'error' && <ErrorEstado onReintentar={() => setReintentosLista((n) => n + 1)} />}
-      {lista.tipo === 'listo' &&
-        (lista.datos.items.length === 0 ? (
-          <Vacio texto={pagina === 0 ? t('perfil.sinPartidas') : t('perfil.paginaVacia')} />
-        ) : (
-          <ol className="historial">
-            {lista.datos.items.map((partida) => (
-              <FilaPartida
-                key={partida.id}
-                partida={partida}
-                jugador={{ nombre: perfil.nombre, etiqueta: perfil.etiqueta }}
-                region={esRegion(perfil.region) ? perfil.region : region}
-              />
+      <div className="perfil__cuerpo">
+        <ColumnaLateral perfil={perfil} region={region} riotId={riotId} recarga={recarga} />
+        <section className="perfil__principal" aria-labelledby="perfil-historial">
+          <h2 id="perfil-historial" className="perfil__subtitulo">{t('perfil.historial')}</h2>
+          {lista.tipo === 'cargando' && <Cargando />}
+          {lista.tipo === 'error' && <ErrorEstado onReintentar={() => setReintentosLista((n) => n + 1)} />}
+          {lista.tipo === 'listo' &&
+            (lista.datos.items.length === 0 ? (
+              <Vacio texto={pagina === 0 ? t('perfil.sinPartidas') : t('perfil.paginaVacia')} />
+            ) : (
+              <ol className="historial">
+                {lista.datos.items.map((partida) => (
+                  <FilaPartida
+                    key={partida.id}
+                    partida={partida}
+                    jugador={{ nombre: perfil.nombre, etiqueta: perfil.etiqueta }}
+                    region={esRegion(perfil.region) ? perfil.region : region}
+                  />
+                ))}
+              </ol>
             ))}
-          </ol>
-        ))}
 
-      {hayMarcadas && (
-        <p className="perfil__leyenda">
-          <span className="marca" aria-hidden="true">
-            !
-          </span>
-          {t('partida.marcadaExplicacion')}
-        </p>
-      )}
+          {hayMarcadas && (
+            <p className="perfil__leyenda">
+              <span className="marca" aria-hidden="true">
+                !
+              </span>
+              {t('partida.marcadaExplicacion')}
+            </p>
+          )}
 
-      {(pagina > 0 || (lista.tipo === 'listo' && lista.datos.hayMas)) && (
-        <nav className="paginacion" aria-label={t('perfil.paginacion')}>
-          <Boton variante="secundario" disabled={pagina === 0} onClick={() => irAPagina(pagina - 1)}>
-            {t('perfil.anterior')}
-          </Boton>
-          <span className="paginacion__actual">{t('perfil.pagina').replace('{pagina}', String(pagina + 1))}</span>
-          <Boton
-            variante="secundario"
-            disabled={!(lista.tipo === 'listo' && lista.datos.hayMas)}
-            onClick={() => irAPagina(pagina + 1)}
-          >
-            {t('perfil.siguiente')}
-          </Boton>
-        </nav>
-      )}
+          {(pagina > 0 || (lista.tipo === 'listo' && lista.datos.hayMas)) && (
+            <nav className="paginacion" aria-label={t('perfil.paginacion')}>
+              <Boton variante="secundario" disabled={pagina === 0} onClick={() => irAPagina(pagina - 1)}>
+                {t('perfil.anterior')}
+              </Boton>
+              <span className="paginacion__actual">{t('perfil.pagina').replace('{pagina}', String(pagina + 1))}</span>
+              <Boton
+                variante="secundario"
+                disabled={!(lista.tipo === 'listo' && lista.datos.hayMas)}
+                onClick={() => irAPagina(pagina + 1)}
+              >
+                {t('perfil.siguiente')}
+              </Boton>
+            </nav>
+          )}
+        </section>
+      </div>
       <p className="perfil__origen">{t('perfil.origen')}</p>
     </div>
   )
