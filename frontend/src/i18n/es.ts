@@ -138,6 +138,18 @@ export const es = {
   'pie.legal': 'Información legal',
   'pie.privacidad': 'Privacidad',
   'pie.terminos': 'Términos',
+  'rango.hierro': 'Hierro',
+  'rango.bronce': 'Bronce',
+  'rango.plata': 'Plata',
+  'rango.oro': 'Oro',
+  'rango.platino': 'Platino',
+  'rango.esmeralda': 'Esmeralda',
+  'rango.diamante': 'Diamante',
+  'rango.maestro': 'Maestro',
+  'rango.granMaestro': 'Gran Maestro',
+  'rango.retador': 'Retador',
+  'rango.sinRango': 'Sin rango',
+  'rango.lp': '{lp} LP',
 } as const
 
 export type Clave = keyof typeof es
