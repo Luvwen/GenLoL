@@ -438,4 +438,44 @@ class ModeloDatosIT {
             assertThat(jdbc.queryForObject("SELECT current_schema()", String.class)).isEqualTo("public");
         }
     }
+
+    @Test
+    void laMigracionDeItemsSeAplicaSobreUnaBaseConDatosYLasPartidasViejasQuedanConNulos() throws Exception {
+        String esquema = "kan45_migracion";
+        java.sql.Connection fisica = dataSource.getConnection();
+        var conexion = new org.springframework.jdbc.datasource.SingleConnectionDataSource(fisica, true);
+        try {
+            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
+                    .schemas(esquema).defaultSchema(esquema).target("11").load().migrate();
+            JdbcTemplate datos = new JdbcTemplate(conexion);
+            datos.execute("SET search_path TO " + esquema);
+            datos.update("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) "
+                    + "SELECT 'mig-' || n, 'la2', 'Mig' || n, 'LAS' FROM generate_series(0, 9) n");
+            datos.update("""
+                    WITH p AS (
+                        INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, version_juego)
+                        VALUES ('LA2_MIG45', 'la2', 420, now(), 1800, '16.1') RETURNING id)
+                    INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, asesinatos, muertes,
+                        asistencias, cs, oro, dano_campeones, puntaje_vision, dano_objetivos, torres, dragones, barones)
+                    SELECT p.id, f.id, 100, 'TOP', 1, true, 3, 2, 1, 150, 9000, 12000, 20, 3000, 1, 0, 0
+                      FROM p CROSS JOIN perfil f""");
+
+            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
+                    .schemas(esquema).defaultSchema(esquema).target("12").load().migrate();
+
+            datos.execute("SET search_path TO " + esquema);
+            assertThat(datos.queryForObject("""
+                    SELECT count(*) FROM participante WHERE asesinatos = 3 AND cs = 150 AND hechizo1 IS NULL
+                       AND hechizo2 IS NULL AND runa_principal IS NULL AND estilo_secundario IS NULL
+                       AND nivel_campeon IS NULL""", Integer.class)).isEqualTo(10);
+            assertThat(datos.queryForObject("SELECT count(*) FROM participante_item", Integer.class)).isZero();
+            assertThat(datos.queryForObject("SELECT count(*) FROM equipo_partida", Integer.class)).isZero();
+        } finally {
+            new JdbcTemplate(conexion).execute("RESET search_path");
+            dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).evictConnection(fisica);
+        }
+        for (int i = 0; i < 12; i++) {
+            assertThat(jdbc.queryForObject("SELECT current_schema()", String.class)).isEqualTo("public");
+        }
+    }
 }

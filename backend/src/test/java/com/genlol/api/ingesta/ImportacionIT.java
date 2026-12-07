@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 import com.genlol.api.TestcontainersConfiguration;
@@ -27,6 +28,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Importación inicial de punta a punta: Riot falso (WireMock) + Postgres real (Testcontainers). */
@@ -358,5 +361,109 @@ class ImportacionIT {
 
         assertThat(jdbc.queryForMap("SELECT icono_id, nivel_invocador FROM perfil WHERE puuid = 'puuid-icono'"))
                 .containsEntry("icono_id", 1000).containsEntry("nivel_invocador", 100);
+    }
+
+    // --- KAN-45: ítems, hechizos, runas, nivel y objetivos --------------------------------
+
+    @Autowired
+    IngestaRepositorio repositorio;
+
+    @Autowired
+    PlatformTransactionManager transacciones;
+
+    /** Como la app: una transacción por Partida (el chequeo de Participantes corre al confirmar). */
+    private Optional<Long> guardar(PartidaImportada p) {
+        return new TransactionTemplate(transacciones)
+                .execute(estado -> repositorio.guardarPartida(p));
+    }
+
+    private void completas(List<String> ids, String puuid) {
+        for (String id : ids) {
+            riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + id))
+                    .willReturn(okJson(PartidasDePrueba.jsonCompleto(id, puuid, null, PartidasDePrueba.EQUIPOS))));
+        }
+    }
+
+    private int filas(String sql, Object... args) {
+        return jdbc.queryForObject(sql, Integer.class, args);
+    }
+
+    @Test
+    void unaPartidaNuevaGuardaSusItemsHechizosRunasNivelYObjetivos() {
+        cuenta("Items", "LAS", "puuid-items");
+        List<String> ids = partidas("puuid-items", "45", 1);
+        completas(ids, "puuid-items");
+
+        importacion.importarPrimeraVez(RiotId.parsear("Items#LAS"), Plataforma.LA2);
+
+        String partida = ids.getFirst();
+        assertThat(filas("""
+                SELECT count(*) FROM participante x JOIN partida p ON p.id = x.partida_id
+                 WHERE p.riot_id = ? AND x.hechizo1 = 4 AND x.hechizo2 = 14 AND x.runa_principal = 8005
+                   AND x.estilo_secundario = 8100 AND x.nivel_campeon = 16""", partida)).isEqualTo(10);
+        // 4 slots ocupados por jugador (0, 1, 3 y la baratija); los vacíos no tienen fila.
+        assertThat(jdbc.queryForList("""
+                SELECT i.slot || ':' || i.item_id FROM participante_item i JOIN participante x ON x.id = i.participante_id
+                  JOIN perfil f ON f.id = x.perfil_id WHERE f.puuid = 'puuid-items' ORDER BY i.slot""", String.class))
+                .containsExactly("0:3006", "1:3031", "3:6672", "6:3340");
+        assertThat(filas("""
+                SELECT count(*) FROM participante_item i JOIN participante x ON x.id = i.participante_id
+                  JOIN partida p ON p.id = x.partida_id WHERE p.riot_id = ?""", partida)).isEqualTo(40);
+        assertThat(jdbc.queryForList("""
+                SELECT e.equipo || ':' || e.torres || '/' || e.inhibidores || '/' || e.dragones || '/' || e.heraldos
+                       || '/' || e.barones
+                  FROM equipo_partida e JOIN partida p ON p.id = e.partida_id WHERE p.riot_id = ? ORDER BY e.equipo""",
+                String.class, partida)).containsExactly("100:8/1/3/1/1", "200:3/0/1/0/0");
+    }
+
+    @Test
+    void guardarDosVecesLaMismaPartidaNoDuplicaItemsNiEquipos() {
+        PartidaImportada p = MapeoPartida.mapear("LA2_46000", Plataforma.LA2, PartidasDePrueba.leer(
+                PartidasDePrueba.jsonCompleto("LA2_46000", "puuid-doble", null, PartidasDePrueba.EQUIPOS))).orElseThrow();
+
+        assertThat(guardar(p)).isPresent();
+        assertThat(guardar(p)).isEmpty();
+
+        assertThat(filas("""
+                SELECT count(*) FROM participante_item i JOIN participante x ON x.id = i.participante_id
+                  JOIN partida p ON p.id = x.partida_id WHERE p.riot_id = 'LA2_46000'""")).isEqualTo(40);
+        assertThat(filas("""
+                SELECT count(*) FROM equipo_partida e JOIN partida p ON p.id = e.partida_id
+                 WHERE p.riot_id = 'LA2_46000'""")).isEqualTo(2);
+    }
+
+    @Test
+    void unaPartidaSinLosDatosNuevosSeGuardaConNulosYSinFilasHijas() {
+        cuenta("Vieja", "LAS", "puuid-vieja");
+        List<String> ids = partidas("puuid-vieja", "47", 1);       // JSON sin ítems, runas ni teams
+
+        importacion.importarPrimeraVez(RiotId.parsear("Vieja#LAS"), Plataforma.LA2);
+
+        assertThat(filas("""
+                SELECT count(*) FROM participante x JOIN partida p ON p.id = x.partida_id
+                 WHERE p.riot_id = ? AND x.hechizo1 IS NULL AND x.hechizo2 IS NULL AND x.runa_principal IS NULL
+                   AND x.estilo_secundario IS NULL AND x.nivel_campeon IS NULL""", ids.getFirst())).isEqualTo(10);
+        assertThat(filas("""
+                SELECT (SELECT count(*) FROM participante_item i JOIN participante x ON x.id = i.participante_id
+                          WHERE x.partida_id = p.id)
+                     + (SELECT count(*) FROM equipo_partida e WHERE e.partida_id = p.id)
+                  FROM partida p WHERE p.riot_id = ?""", ids.getFirst())).isZero();
+    }
+
+    @Test
+    void borrarUnaPartidaBorraSusItemsYSusEquipos() {
+        PartidaImportada p = MapeoPartida.mapear("LA2_48000", Plataforma.LA2, PartidasDePrueba.leer(
+                PartidasDePrueba.jsonCompleto("LA2_48000", "puuid-borra", null, PartidasDePrueba.EQUIPOS))).orElseThrow();
+        long partidaId = guardar(p).orElseThrow();
+        assertThat(filas("SELECT count(*) FROM participante_item i JOIN participante x ON x.id = i.participante_id "
+                + "WHERE x.partida_id = ?", partidaId)).isEqualTo(40);
+
+        // Base de Testcontainers, descartable: la retención borra Partidas enteras.
+        jdbc.update("DELETE FROM partida WHERE id = ?", partidaId);
+
+        assertThat(filas("SELECT count(*) FROM participante WHERE partida_id = ?", partidaId)).isZero();
+        assertThat(filas("SELECT count(*) FROM equipo_partida WHERE partida_id = ?", partidaId)).isZero();
+        assertThat(filas("SELECT count(*) FROM participante_item i WHERE NOT EXISTS "
+                + "(SELECT 1 FROM participante x WHERE x.id = i.participante_id)")).isZero();
     }
 }

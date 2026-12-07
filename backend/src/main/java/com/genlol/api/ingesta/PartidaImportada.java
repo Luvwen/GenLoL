@@ -12,7 +12,9 @@ record PartidaImportada(
         int duracionSegundos,
         String versionJuego,
         boolean esRemake,
-        List<Jugador> jugadores) {
+        List<Jugador> jugadores,
+        /** Objetivos por equipo (KAN-45); vacía si Riot no los manda. */
+        List<ObjetivosEquipo> equipos) {
 
     record Jugador(
             String puuid,
@@ -38,6 +40,8 @@ record PartidaImportada(
             EstiloDeJuego estilo,
             /** Ícono y nivel del Perfil en esta Partida; nulos si faltan o están fuera de rango. */
             Integer iconoId,
-            Integer nivel) {
+            Integer nivel,
+            /** Ítems, hechizos, runas y nivel de campeón (KAN-45); nulos si faltan. */
+            Equipamiento equipamiento) {
     }
 }

@@ -163,15 +163,19 @@ class IngestaRepositorio {
 
         for (PartidaImportada.Jugador j : p.jugadores()) {
             long perfilId = perfiles.get(j.puuid());
-            jdbc.sql("""
+            Equipamiento eq = j.equipamiento();
+            long participanteId = jdbc.sql("""
                             INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, abandono,
                                 segundo_salida, asesinatos, muertes, asistencias, cs, oro, dano_campeones,
                                 puntaje_vision, dano_objetivos, torres, dragones, barones, rasgo_cs_10,
                                 rasgo_presion_temprana, rasgo_vision_colocada, rasgo_vision_negada,
-                                rasgo_participacion_kills, rasgo_kills_bajo_torre, rasgo_muertes)
+                                rasgo_participacion_kills, rasgo_kills_bajo_torre, rasgo_muertes,
+                                hechizo1, hechizo2, runa_principal, estilo_secundario, nivel_campeon)
                             VALUES (:partida, :perfil, :equipo, :rol, :campeon, :gano, :abandono, :salida, :k, :d, :a,
                                 :cs, :oro, :dano, :vision, :objetivos, :torres, :dragones, :barones, :cs10,
-                                :presion, :visionColocada, :visionNegada, :kp, :bajoTorre, :muertesMin)""")
+                                :presion, :visionColocada, :visionNegada, :kp, :bajoTorre, :muertesMin,
+                                :hechizo1, :hechizo2, :runa, :estilo, :nivelCampeon)
+                            RETURNING id""")
                     .param("partida", partidaId.get()).param("perfil", perfilId).param("equipo", j.equipo())
                     .param("rol", j.rol()).param("campeon", j.campeonId()).param("gano", j.gano())
                     .param("abandono", j.abandono()).param("salida", j.segundoSalida())
@@ -186,10 +190,47 @@ class IngestaRepositorio {
                     .param("kp", j.estilo().participacionKills(), Types.DOUBLE)
                     .param("bajoTorre", j.estilo().killsBajoTorre(), Types.DOUBLE)
                     .param("muertesMin", j.estilo().muertes(), Types.DOUBLE)
-                    .update();
+                    .param("hechizo1", eq.hechizo1(), Types.INTEGER).param("hechizo2", eq.hechizo2(), Types.INTEGER)
+                    .param("runa", eq.runaPrincipal(), Types.INTEGER).param("estilo", eq.estiloSecundario(), Types.INTEGER)
+                    .param("nivelCampeon", eq.nivelCampeon(), Types.SMALLINT)
+                    .query(Long.class).single();
+            guardarItems(participanteId, eq);
             actualizarIconoYNivel(perfilId, j, p.inicio());
         }
+        for (ObjetivosEquipo e : p.equipos()) {
+            jdbc.sql("""
+                            INSERT INTO equipo_partida (partida_id, equipo, torres, inhibidores, dragones, heraldos, barones)
+                            VALUES (:partida, :equipo, :torres, :inhibidores, :dragones, :heraldos, :barones)""")
+                    .param("partida", partidaId.get()).param("equipo", e.equipo())
+                    .param("torres", e.torres(), Types.SMALLINT).param("inhibidores", e.inhibidores(), Types.SMALLINT)
+                    .param("dragones", e.dragones(), Types.SMALLINT).param("heraldos", e.heraldos(), Types.SMALLINT)
+                    .param("barones", e.barones(), Types.SMALLINT)
+                    .update();
+        }
         return partidaId;
+    }
+
+    /**
+     * Una fila por slot ocupado (los vacíos, null, no se guardan), en un solo INSERT por
+     * Participante: menos idas y vueltas a la base. El SQL solo lleva nombres de parámetros fijos.
+     */
+    private void guardarItems(long participanteId, Equipamiento eq) {
+        StringBuilder valores = new StringBuilder();
+        Map<String, Object> parametros = new HashMap<>();
+        parametros.put("participante", participanteId);
+        for (int slot = 0; slot < eq.items().size(); slot++) {
+            Integer item = eq.items().get(slot);
+            if (item != null) {
+                valores.append(valores.isEmpty() ? "" : ", ").append("(:participante, :s").append(slot)
+                        .append(", :i").append(slot).append(')');
+                parametros.put("s" + slot, (short) slot);
+                parametros.put("i" + slot, item);
+            }
+        }
+        if (!valores.isEmpty()) {
+            jdbc.sql("INSERT INTO participante_item (participante_id, slot, item_id) VALUES " + valores)
+                    .params(parametros).update();
+        }
     }
 
     /**
