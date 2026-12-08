@@ -35,3 +35,22 @@ test('el pie enlaza a privacidad y términos, las páginas cargan en ES y EN y p
   await page.goto('/privacidad')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 })
+
+test('las páginas secundarias llegan en su propio chunk, desde el mismo origen (KAN-63)', async ({ page }) => {
+  await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
+  const scripts: string[] = []
+  page.on('request', (r) => {
+    if (r.resourceType() === 'script') scripts.push(r.url())
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'GenLoL' })).toBeVisible()
+  // El inicio no descarga el código de las páginas secundarias.
+  expect(scripts.some((u) => /\/assets\/DocumentoLegal-[\w-]+\.js$/.test(u))).toBe(false)
+
+  await page.getByRole('navigation', { name: 'Información legal' }).getByRole('link', { name: 'Privacidad' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Política de privacidad' })).toBeVisible()
+
+  const chunk = scripts.find((u) => /\/assets\/DocumentoLegal-[\w-]+\.js$/.test(u))
+  expect(chunk).toBeDefined()
+  expect(new URL(chunk!).origin).toBe(new URL(page.url()).origin)
+})
