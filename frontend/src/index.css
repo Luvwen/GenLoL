@@ -11,6 +11,7 @@
  */
 @layer tokens, reset, componentes;
 
+/* Fuera de capa: @property no participa de la cascada. Anima el giro de .borde-excelencia. */
 @property --angulo-excelencia {
   syntax: '<angle>';
   inherits: false;
