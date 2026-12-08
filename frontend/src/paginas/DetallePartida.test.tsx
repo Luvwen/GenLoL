@@ -1,12 +1,11 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
-import { ProveedorIdioma } from '../i18n/idioma'
 import { detalle, participante } from '../test-datos'
 import { renderizar } from '../test-utils'
-import { DetallePartida } from './DetallePartida'
+import { DetallePartida, rutaDatosPartida } from './DetallePartida'
 
 const URL_DETALLE = '/partida/LA2_1?jugador=Jugador%20Uno-LAS'
 
@@ -18,7 +17,7 @@ function responder(estado: number, cuerpo: unknown) {
 
 const rutas = (
   <Routes>
-    <Route path="/partida/:id" element={<DetallePartida />} />
+    <Route path="/partida/:id" element={<DetallePartida />} {...rutaDatosPartida} />
   </Routes>
 )
 
@@ -238,22 +237,18 @@ describe('detalle de Partida', () => {
     expect(await screen.findByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument()
   })
 
-  it('un id con formato inválido no llama a la API', () => {
+  it('un id con formato inválido no llama a la API', async () => {
     const fetchMock = responder(200, detalle())
     renderizar(rutas, { ruta: '/partida/..%2Fadmin' })
 
-    expect(screen.getByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('en inglés todos los textos salen del diccionario EN', async () => {
     localStorage.setItem('genlol.idioma', 'en')
     responder(200, detalle())
-    render(
-      <ProveedorIdioma>
-        <MemoryRouter initialEntries={[URL_DETALLE]}>{rutas}</MemoryRouter>
-      </ProveedorIdioma>,
-    )
+    renderizar(rutas, { ruta: URL_DETALLE })
 
     expect(await screen.findByText(en['desglose.titulo'])).toBeInTheDocument()
     expect(screen.getByText('Rank 1 of 10')).toBeInTheDocument()

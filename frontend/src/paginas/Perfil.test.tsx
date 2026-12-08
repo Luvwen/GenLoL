@@ -6,7 +6,7 @@ import { BotonActualizar } from '../componentes/BotonActualizar'
 import { FilaPartida } from '../componentes/FilaPartida'
 import { partida, perfil } from '../test-datos'
 import { renderizar } from '../test-utils'
-import { Perfil } from './Perfil'
+import { Perfil, rutaDatosPerfil } from './Perfil'
 
 type Respuesta = { estado?: number; cuerpo: unknown; headers?: Record<string, string> }
 
@@ -36,6 +36,7 @@ function renderizarPerfil(url = '/perfil/la2/Jugador%20Uno-LAS', irA?: string) {
     <Routes>
       <Route
         path="/perfil/:region/:riotId"
+        {...rutaDatosPerfil}
         element={
           <>
             {irA && <IrA url={irA} />}

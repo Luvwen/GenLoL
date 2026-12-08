@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router'
+import { useLoaderData, useRevalidator, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { ApiError } from '../api/cliente'
 import {
   obtenerPerfil,
@@ -22,47 +22,66 @@ import { filtrosDeUrl, parametrosDeFiltros, sinFiltros } from '../historial'
 import { useIdioma } from '../i18n/idioma'
 import { esRegion, type CodigoRegion } from '../regiones'
 import { riotIdDeRuta, type RiotId } from '../riotId'
+import { soloSiCambiaLaRuta } from './cargas'
 import { NoEncontrada } from './NoEncontrada'
+import { useGeneracion } from './useGeneracion'
 import { useHistorial } from './useHistorial'
 
-/** Pantalla de Perfil e historial (KAN-23). La URL valida región y Riot ID antes de pedir nada. */
-export function Perfil() {
-  const { region, riotId } = useParams()
-  const id = riotId ? riotIdDeRuta(riotId) : null
-  if (!id || !esRegion(region)) return <NoEncontrada />
-  // key: otra persona u otra región es otra pantalla, sin estado heredado.
-  return <PantallaPerfil key={`${region}/${riotId}`} region={region} riotId={id} />
+/** Resultado del GET del Perfil: cada desenlace es un estado de la pantalla, el loader nunca lanza. */
+type CargaPerfil = { tipo: 'listo'; perfil: DatosPerfil } | { tipo: 'noEncontrado' } | { tipo: 'error' }
+
+type DatosRuta = { tipo: 'invalida' } | { tipo: 'valida'; region: CodigoRegion; riotId: RiotId; carga: CargaPerfil }
+
+/**
+ * Loader del Perfil (KAN-62). La URL se valida antes de pedir nada: región fuera de la lista o Riot ID
+ * mal formado es "no encontrada" sin llamar a la API. Mientras espera, el layout muestra la carga;
+ * salir antes de que llegue cancela el GET con la señal del loader.
+ */
+export async function cargarPerfil({ params, request }: LoaderFunctionArgs): Promise<DatosRuta> {
+  const riotId = params.riotId ? riotIdDeRuta(params.riotId) : null
+  const { region } = params
+  if (!riotId || !esRegion(region)) return { tipo: 'invalida' }
+  const carga = await obtenerPerfil(region, riotId, request.signal).then(
+    (perfil): CargaPerfil => ({ tipo: 'listo', perfil }),
+    (e: unknown): CargaPerfil =>
+      e instanceof ApiError && e.codigo === 'PERFIL_NO_ENCONTRADO' ? { tipo: 'noEncontrado' } : { tipo: 'error' },
+  )
+  return { tipo: 'valida', region, riotId, carga }
 }
 
-/** El Perfil se pide una vez por montaje y por cada recarga (Actualizar, reintento). */
-type CargaPerfil =
-  | { tipo: 'cargando' }
-  | { tipo: 'listo'; perfil: DatosPerfil; recarga: number }
-  | { tipo: 'noEncontrado' }
-  | { tipo: 'error' }
+/** Datos de la ruta del Perfil, para el router de la app y los tests. */
+export const rutaDatosPerfil = {
+  loader: cargarPerfil,
+  shouldRevalidate: soloSiCambiaLaRuta,
+  // Primera carga de la app directo en un Perfil: el layout se ve y, en su lugar, la carga.
+  hydrateFallbackElement: <Cargando />,
+}
 
-function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: RiotId }) {
+/** Pantalla de Perfil e historial (KAN-23). */
+export function Perfil() {
+  const datos = useLoaderData<typeof cargarPerfil>()
+  if (datos.tipo === 'invalida') return <NoEncontrada />
+  const { region, riotId } = datos
+  // key: otra persona u otra región es otra pantalla, sin estado heredado.
+  return <PantallaPerfil key={`${region}/${riotId.nombre}#${riotId.etiqueta}`} datos={datos} />
+}
+
+function PantallaPerfil({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' }> }) {
+  const { region, riotId, carga: cargaPerfil } = datos
   const { t } = useIdioma()
   const [parametros, setParametros] = useSearchParams()
+  const revalidador = useRevalidator()
   // Los filtros viven en la URL (validados contra listas cerradas): atrás/adelante los recupera.
   const filtros = filtrosDeUrl(parametros)
-  const [recarga, setRecarga] = useState(0)
-  const [cargaPerfil, setCargaPerfil] = useState<CargaPerfil>({ tipo: 'cargando' })
+  // Cada revalidación trae otros datos de la ruta: la generación numera las cargas del Perfil.
+  const recarga = useGeneracion(datos)
+  // Los datos de los que se espera reemplazo (Reintentar, Actualizar): mientras sigan siendo los
+  // vigentes, la pantalla muestra que carga; el router los cambia cuando el loader termina.
+  const [reintentando, setReintentando] = useState<DatosRuta | null>(null)
+  const [actualizando, setActualizando] = useState<DatosRuta | null>(null)
   const [nuevas, setNuevas] = useState<number | null>(null)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    obtenerPerfil(region, riotId, controller.signal).then(
-      (perfil) => setCargaPerfil({ tipo: 'listo', perfil, recarga }),
-      (e: unknown) => {
-        if (controller.signal.aborted) return
-        setCargaPerfil(e instanceof ApiError && e.codigo === 'PERFIL_NO_ENCONTRADO' ? { tipo: 'noEncontrado' } : { tipo: 'error' })
-      },
-    )
-    return () => controller.abort()
-  }, [region, riotId, recarga])
-
-  const perfilAlDia = cargaPerfil.tipo === 'listo' && cargaPerfil.recarga === recarga
+  const perfilAlDia = cargaPerfil.tipo === 'listo' && actualizando !== datos
   // Las páginas con filtros se piden cuando el Perfil ya existe: si el GET lo está importando,
   // /partidas todavía daría 404. Hasta entonces, los filtros esperan con la lista en carga.
   const historial = useHistorial({
@@ -80,20 +99,25 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
     [setParametros],
   )
 
-  const alActualizar = useCallback(({ partidasNuevas }: ResultadoActualizacion) => {
-    setNuevas(partidasNuevas)
-    // Las nuevas aparecen arriba: la lista se reinicia con el Perfil recargado.
-    setRecarga((n) => n + 1)
-  }, [])
+  const { revalidate } = revalidador
+  const alActualizar = useCallback(
+    ({ partidasNuevas }: ResultadoActualizacion) => {
+      setNuevas(partidasNuevas)
+      // Las nuevas aparecen arriba: la lista se reinicia con el Perfil recargado.
+      setActualizando(datos)
+      void revalidate()
+    },
+    [datos, revalidate],
+  )
 
-  if (cargaPerfil.tipo === 'cargando') return <Cargando />
+  if (reintentando === datos) return <Cargando />
   if (cargaPerfil.tipo === 'noEncontrado') return <NoEncontrada />
   if (cargaPerfil.tipo === 'error')
     return (
       <ErrorEstado
         onReintentar={() => {
-          setCargaPerfil({ tipo: 'cargando' })
-          setRecarga((n) => n + 1)
+          setReintentando(datos)
+          void revalidate()
         }}
       />
     )

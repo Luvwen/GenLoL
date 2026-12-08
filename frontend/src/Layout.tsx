@@ -1,5 +1,6 @@
-import { Link, Outlet, ScrollRestoration } from 'react-router'
+import { Link, ScrollRestoration } from 'react-router'
 import { EstadoApi } from './componentes/EstadoApi'
+import { SalidaConCarga } from './componentes/SalidaConCarga'
 import { SelectorIdioma } from './componentes/SelectorIdioma'
 import { useIdioma } from './i18n/idioma'
 
@@ -16,7 +17,7 @@ export function Layout({ retryDelaysMs }: { retryDelaysMs?: readonly number[] })
         </div>
       </header>
       <main className="contenedor contenido">
-        <Outlet />
+        <SalidaConCarga />
       </main>
       {/* Al volver del detalle, el historial queda en la misma posición. */}
       <ScrollRestoration />

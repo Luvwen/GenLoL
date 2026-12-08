@@ -7,7 +7,7 @@ import type { RasgosPersonaje } from '../api/perfiles'
 import { FilaPartida } from '../componentes/FilaPartida'
 import { partida } from '../test-datos'
 import { renderizar } from '../test-utils'
-import { PerfilPersonaje } from './PerfilPersonaje'
+import { PerfilPersonaje, rutaDatosPersonaje } from './PerfilPersonaje'
 
 const URL = '/perfil/la2/Jugador%20Uno-LAS/personaje/103'
 const API = '/perfiles/la2/Jugador%20Uno-LAS/personajes/103/rasgos'
@@ -45,7 +45,7 @@ function responder(...respuestas: { estado: number; cuerpo: unknown; cabeceras?:
 const pantalla = (ruta = URL) =>
   renderizar(
     <Routes>
-      <Route path="/perfil/:region/:riotId/personaje/:campeonId" element={<PerfilPersonaje />} />
+      <Route path="/perfil/:region/:riotId/personaje/:campeonId" element={<PerfilPersonaje />} {...rutaDatosPersonaje} />
     </Routes>,
     { ruta },
   )
@@ -130,10 +130,10 @@ describe('perfil por personaje', () => {
     ['personaje enorme', '/perfil/la2/Jugador%20Uno-LAS/personaje/123456'],
     ['región desconocida', '/perfil/xx9/Jugador%20Uno-LAS/personaje/103'],
     ['Riot ID inválido', '/perfil/la2/%3Cscript%3E/personaje/103'],
-  ])('con %s muestra "no encontrada" sin pedir nada', (_caso, ruta) => {
+  ])('con %s muestra "no encontrada" sin pedir nada', async (_caso, ruta) => {
     const fetchMock = responder({ estado: 200, cuerpo: datos() })
     pantalla(ruta)
-    expect(screen.getByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

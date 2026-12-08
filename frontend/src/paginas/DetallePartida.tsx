@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { Link, useLoaderData, useRevalidator, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { ApiError } from '../api/cliente'
 import { ID_PARTIDA, obtenerPartida, type Participante, type Partida, type Rasgos } from '../api/partidas'
 import { RetratoCampeon } from '../componentes/Campeon'
@@ -15,46 +15,59 @@ import { useIdioma } from '../i18n/idioma'
 import { equiposDe } from '../detalle'
 import { formatoDuracion, formatoFecha, formatoNota } from '../formato'
 import { riotIdDeRuta, riotIdEnRuta } from '../riotId'
+import { soloSiCambiaLaRuta } from './cargas'
 import { NoEncontrada } from './NoEncontrada'
 
 /**
  * Detalle de una Partida (KAN-24, v2 en KAN-49): pestaña de equipos lado a lado con totales y
  * objetivos, y pestaña de Nota y rasgos para cualquier Participante.
  */
-export function DetallePartida() {
-  const { id } = useParams()
-  if (!id || !ID_PARTIDA.test(id)) return <NoEncontrada />
-  return <PantallaPartida key={id} id={id} />
+/** Resultado del GET de la Partida: cada desenlace es un estado de la pantalla, el loader nunca lanza. */
+type Carga = { tipo: 'listo'; partida: Partida } | { tipo: 'noEncontrada' } | { tipo: 'error' }
+
+type DatosRuta = { tipo: 'invalida' } | { tipo: 'valida'; id: string; carga: Carga }
+
+/** Loader del detalle (KAN-62): un id fuera de formato es "no encontrada" sin llamar a la API. */
+export async function cargarPartida({ params, request }: LoaderFunctionArgs): Promise<DatosRuta> {
+  const { id } = params
+  if (!id || !ID_PARTIDA.test(id)) return { tipo: 'invalida' }
+  const carga = await obtenerPartida(id, request.signal).then(
+    (partida): Carga => ({ tipo: 'listo', partida }),
+    (e: unknown): Carga => (e instanceof ApiError && e.codigo === 'PARTIDA_NO_ENCONTRADA' ? { tipo: 'noEncontrada' } : { tipo: 'error' }),
+  )
+  return { tipo: 'valida', id, carga }
 }
 
-type Carga = { tipo: 'cargando' } | { tipo: 'listo'; partida: Partida } | { tipo: 'noEncontrada' } | { tipo: 'error' }
+/** Datos de la ruta del detalle, para el router de la app y los tests. */
+export const rutaDatosPartida = {
+  loader: cargarPartida,
+  // Cambiar de pestaña o de jugador solo toca la query: no vuelve a pedir la Partida.
+  shouldRevalidate: soloSiCambiaLaRuta,
+  hydrateFallbackElement: <Cargando />,
+}
 
-function PantallaPartida({ id }: { id: string }) {
+export function DetallePartida() {
+  const datos = useLoaderData<typeof cargarPartida>()
+  if (datos.tipo === 'invalida') return <NoEncontrada />
+  return <PantallaPartida key={datos.id} datos={datos} />
+}
+
+function PantallaPartida({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' }> }) {
+  const { carga } = datos
   const { t, idioma } = useIdioma()
   const [parametros, setParametros] = useSearchParams()
-  const [carga, setCarga] = useState<Carga>({ tipo: 'cargando' })
-  const [reintentos, setReintentos] = useState(0)
+  const { revalidate } = useRevalidator()
+  // Los datos de los que se espera reemplazo tras Reintentar: mientras sigan vigentes, se ve la carga.
+  const [reintentando, setReintentando] = useState<DatosRuta | null>(null)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    obtenerPartida(id, controller.signal).then(
-      (partida) => setCarga({ tipo: 'listo', partida }),
-      (e: unknown) => {
-        if (controller.signal.aborted) return
-        setCarga(e instanceof ApiError && e.codigo === 'PARTIDA_NO_ENCONTRADA' ? { tipo: 'noEncontrada' } : { tipo: 'error' })
-      },
-    )
-    return () => controller.abort()
-  }, [id, reintentos])
-
-  if (carga.tipo === 'cargando') return <Cargando />
+  if (reintentando === datos) return <Cargando />
   if (carga.tipo === 'noEncontrada') return <NoEncontrada />
   if (carga.tipo === 'error')
     return (
       <ErrorEstado
         onReintentar={() => {
-          setCarga({ tipo: 'cargando' })
-          setReintentos((n) => n + 1)
+          setReintentando(datos)
+          void revalidate()
         }}
       />
     )

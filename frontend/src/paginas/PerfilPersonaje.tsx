@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useState } from 'react'
+import { Link, useLoaderData, useRevalidator, type LoaderFunctionArgs } from 'react-router'
 import { ApiError } from '../api/cliente'
 import { ID_CAMPEON, obtenerRasgosPersonaje, type RasgosPersonaje } from '../api/perfiles'
 import { Campeon } from '../componentes/Campeon'
@@ -11,49 +11,63 @@ import { esRegion, type CodigoRegion } from '../regiones'
 import { ROLES } from '../roles'
 import { riotIdDeRuta, type RiotId } from '../riotId'
 import { rutaPerfil } from '../rutas'
+import { soloSiCambiaLaRuta } from './cargas'
 import { NoEncontrada } from './NoEncontrada'
 
 /** Tope para mostrar la espera: un Retry-After enorme no aporta. */
 const ESPERA_MAXIMA_S = 3600
 
+/** Resultado del GET de rasgos: cada desenlace es un estado de la pantalla, el loader nunca lanza. */
+type Carga = { tipo: 'listo'; rasgos: RasgosPersonaje } | { tipo: 'perfilNoEncontrado' } | { tipo: 'error'; esperaSegundos?: number }
+
+type DatosRuta =
+  | { tipo: 'invalida' }
+  | { tipo: 'valida'; region: CodigoRegion; riotId: RiotId; campeonId: number; carga: Carga }
+
 /**
- * Rasgos del jugador con un personaje (KAN-34): sus últimas Partidas con él en el Rol que más jugó.
- * La URL se valida antes de pedir nada; un parámetro inválido es "no encontrada".
+ * Loader de los rasgos con un personaje (KAN-62). La URL se valida antes de pedir nada; un
+ * parámetro inválido es "no encontrada" sin llamar a la API.
  */
-export function PerfilPersonaje() {
-  const { region, riotId, campeonId } = useParams()
-  const id = riotId ? riotIdDeRuta(riotId) : null
-  if (!id || !esRegion(region) || !campeonId || !ID_CAMPEON.test(campeonId)) return <NoEncontrada />
-  return (
-    <PantallaPersonaje key={`${region}/${riotId}/${campeonId}`} region={region} riotId={id} campeonId={Number(campeonId)} />
+export async function cargarPersonaje({ params, request }: LoaderFunctionArgs): Promise<DatosRuta> {
+  const riotId = params.riotId ? riotIdDeRuta(params.riotId) : null
+  const { region, campeonId } = params
+  if (!riotId || !esRegion(region) || !campeonId || !ID_CAMPEON.test(campeonId)) return { tipo: 'invalida' }
+  const id = Number(campeonId)
+  const carga = await obtenerRasgosPersonaje(region, riotId, id, request.signal).then(
+    (rasgos): Carga => ({ tipo: 'listo', rasgos }),
+    (e: unknown): Carga => {
+      if (e instanceof ApiError && e.codigo === 'PERFIL_NO_ENCONTRADO') return { tipo: 'perfilNoEncontrado' }
+      if (e instanceof ApiError && e.estado === 429)
+        return { tipo: 'error', esperaSegundos: Math.min(e.reintentarEnSegundos ?? 60, ESPERA_MAXIMA_S) }
+      return { tipo: 'error' }
+    },
   )
+  return { tipo: 'valida', region, riotId, campeonId: id, carga }
 }
 
-type Carga =
-  | { tipo: 'cargando' }
-  | { tipo: 'listo'; rasgos: RasgosPersonaje }
-  | { tipo: 'perfilNoEncontrado' }
-  | { tipo: 'error'; esperaSegundos?: number }
+/** Datos de la ruta del perfil por personaje, para el router de la app y los tests. */
+export const rutaDatosPersonaje = {
+  loader: cargarPersonaje,
+  shouldRevalidate: soloSiCambiaLaRuta,
+  hydrateFallbackElement: <Cargando />,
+}
 
-function PantallaPersonaje({ region, riotId, campeonId }: { region: CodigoRegion; riotId: RiotId; campeonId: number }) {
+/**
+ * Rasgos del jugador con un personaje (KAN-34): sus últimas Partidas con él en el Rol que más jugó.
+ */
+export function PerfilPersonaje() {
+  const datos = useLoaderData<typeof cargarPersonaje>()
+  if (datos.tipo === 'invalida') return <NoEncontrada />
+  const { region, riotId, campeonId } = datos
+  return <PantallaPersonaje key={`${region}/${riotId.nombre}#${riotId.etiqueta}/${campeonId}`} datos={datos} />
+}
+
+function PantallaPersonaje({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' }> }) {
+  const { region, riotId, campeonId, carga } = datos
   const { t } = useIdioma()
-  const [carga, setCarga] = useState<Carga>({ tipo: 'cargando' })
-  const [reintentos, setReintentos] = useState(0)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    obtenerRasgosPersonaje(region, riotId, campeonId, controller.signal).then(
-      (rasgos) => setCarga({ tipo: 'listo', rasgos }),
-      (e: unknown) => {
-        if (controller.signal.aborted) return
-        if (e instanceof ApiError && e.codigo === 'PERFIL_NO_ENCONTRADO') setCarga({ tipo: 'perfilNoEncontrado' })
-        else if (e instanceof ApiError && e.estado === 429)
-          setCarga({ tipo: 'error', esperaSegundos: Math.min(e.reintentarEnSegundos ?? 60, ESPERA_MAXIMA_S) })
-        else setCarga({ tipo: 'error' })
-      },
-    )
-    return () => controller.abort()
-  }, [region, riotId, campeonId, reintentos])
+  const { revalidate } = useRevalidator()
+  // Los datos de los que se espera reemplazo tras Reintentar: mientras sigan vigentes, se ve la carga.
+  const [reintentando, setReintentando] = useState<DatosRuta | null>(null)
 
   const volver = (
     <Link to={rutaPerfil(region, riotId)} className="personaje__volver">
@@ -74,13 +88,17 @@ function PantallaPersonaje({ region, riotId, campeonId }: { region: CodigoRegion
           <span className="personaje__etiqueta">#{riotId.etiqueta}</span>
         </p>
       </header>
-      <Contenido
-        carga={carga}
-        onReintentar={() => {
-          setCarga({ tipo: 'cargando' })
-          setReintentos((n) => n + 1)
-        }}
-      />
+      {reintentando === datos ? (
+        <Cargando />
+      ) : (
+        <Contenido
+          carga={carga}
+          onReintentar={() => {
+            setReintentando(datos)
+            void revalidate()
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -88,8 +106,6 @@ function PantallaPersonaje({ region, riotId, campeonId }: { region: CodigoRegion
 function Contenido({ carga, onReintentar }: { carga: Carga; onReintentar: () => void }) {
   const { t } = useIdioma()
   switch (carga.tipo) {
-    case 'cargando':
-      return <Cargando />
     case 'perfilNoEncontrado':
       return <Vacio texto={t('personaje.perfilNoEncontrado')} />
     case 'error':
