@@ -497,14 +497,17 @@ class LecturaIT {
     @Test
     void elResumenTraeCsYKdaPromedioPorPartidaYCsPorMinutoSinDividirPorCero() throws Exception {
         enRiot("Farmero", "puuid-farmero", partida("LA2_89600", 420, -1, false), partida("LA2_89601", 420, -1, false),
-                partida("LA2_89602", 420, -1, true), partida("LA2_89603", 420, -1, false));
+                partida("LA2_89602", 420, -1, true), partida("LA2_89603", 420, -1, false),
+                partida("LA2_89604", 440, -1, false));
         ok("/perfiles/la2/Farmero-LAS");
-        enLaTemporadaEnCurso("LA2_89600", "LA2_89601", "LA2_89602", "LA2_89603");
+        enLaTemporadaEnCurso("LA2_89600", "LA2_89601", "LA2_89602", "LA2_89603", "LA2_89604");
         // Campeón 1: 150 y 160 CS en 20 y 30 minutos; el Remake (LA2_89602) no cuenta. Campeón 2: duración 0.
         fijar("LA2_89600", 1, 150, 1200, 6, 3, 9);
         fijar("LA2_89601", 1, 160, 1800, 8, 5, 6);
         fijar("LA2_89602", 1, 999, 300, 30, 0, 30);
         fijar("LA2_89603", 2, 0, 0, 1, 1, 1);
+        // Flex, mismo campeón: no entra en el promedio de Solo/Duo.
+        fijar("LA2_89604", 1, 400, 600, 20, 0, 20);
 
         JsonNode campeones = ok("/perfiles/la2/Farmero-LAS/resumen?cola=420").get("campeones");
 

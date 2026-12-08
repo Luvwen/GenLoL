@@ -903,7 +903,10 @@ p {
   gap: var(--espacio-4);
   align-items: center;
   margin-block: var(--espacio-1);
-  /* Mismo borde (transparente) que la fila de excelencia: no cambia la alineación. */
+}
+
+/* Mismo ancho de borde que la fila de excelencia (transparente): no cambia la alineación. */
+.fila-campeon:not(.borde-excelencia) {
   border: 2px solid transparent;
 }
 
