@@ -9,6 +9,16 @@ describe('equipos del detalle', () => {
     expect(equiposDe(detalle({ equipos: [rojo, azul] }))).toEqual([azul, rojo])
   })
 
+  it('ordenar los equipos no muta la respuesta de la API (KAN-65)', () => {
+    const rojo = { equipo: 200, gano: false, asesinatos: 12, torres: 3, inhibidores: 0, dragones: 1, heraldos: 0, barones: 0 }
+    const azul = { equipo: 100, gano: true, asesinatos: 30, torres: 9, inhibidores: 2, dragones: 3, heraldos: 1, barones: 1 }
+    const equipos = Object.freeze([rojo, azul])
+    const partida = detalle({ equipos: equipos as typeof rojo[] })
+
+    expect(equiposDe(partida)).toEqual([azul, rojo])
+    expect(partida.equipos).toEqual([rojo, azul])
+  })
+
   it('una respuesta vieja, sin equipos: resultado y kills salen de los Participantes y los objetivos quedan en null', () => {
     const e = equiposDe(detalle())
     expect(e.map((x) => [x.equipo, x.gano, x.asesinatos])).toEqual([

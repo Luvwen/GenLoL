@@ -61,7 +61,10 @@ export function useHistorial({
     if (usaInicial) return
     const controller = new AbortController()
     obtenerHistorial(region, riotId, 0, { cola, campeon, rol }, controller.signal).then(
-      (datos) => setAcumulado({ clave, items: datos.items, siguiente: 1, hayMas: datos.hayMas, mas: null }),
+      (datos) => {
+        // La respuesta de un filtro anterior no pisa la del vigente aunque llegue después (KAN-65).
+        if (!controller.signal.aborted) setAcumulado({ clave, items: datos.items, siguiente: 1, hayMas: datos.hayMas, mas: null })
+      },
       () => {
         if (!controller.signal.aborted) setFallo(clave)
       },

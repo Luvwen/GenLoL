@@ -7,8 +7,8 @@ import type { Equipo, Partida } from './api/partidas'
 
 /** Los dos equipos en orden (100, 200). Sin `equipos` en la respuesta, resultado y kills salen de los Participantes. */
 export function equiposDe(partida: Partida): Equipo[] {
-  if (partida.equipos && partida.equipos.length > 0) return [...partida.equipos].sort((a, b) => a.equipo - b.equipo)
-  const ids = [...new Set(partida.participantes.map((p) => p.equipo))].sort((a, b) => a - b)
+  if (partida.equipos && partida.equipos.length > 0) return partida.equipos.toSorted((a, b) => a.equipo - b.equipo)
+  const ids = [...new Set(partida.participantes.map((p) => p.equipo))].toSorted((a, b) => a - b)
   return ids.map((equipo) => {
     const suyos = partida.participantes.filter((p) => p.equipo === equipo)
     return {

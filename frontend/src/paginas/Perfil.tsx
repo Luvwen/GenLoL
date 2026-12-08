@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useLoaderData, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { ApiError } from '../api/cliente'
 import {
@@ -92,8 +92,10 @@ function PantallaPerfil({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' 
   const listaVigente = perfilAlDia && historial
   const masJugados = useMasJugados(region, riotId, filtros.cola, perfilAlDia ? recarga : -1)
 
+  // Cambiar un filtro no es urgente: la lista nueva puede esperar sin bloquear los controles (KAN-65).
+  const [cambiandoFiltros, iniciarCambio] = useTransition()
   const cambiarFiltros = useCallback(
-    (nuevos: Filtros) => setParametros(parametrosDeFiltros(nuevos), { replace: false }),
+    (nuevos: Filtros) => iniciarCambio(() => setParametros(parametrosDeFiltros(nuevos), { replace: false })),
     [setParametros],
   )
 
@@ -144,7 +146,13 @@ function PantallaPerfil({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' 
 
           {/* Fuera de la rama "listo": cambiar un filtro no vuelve a cargar ni hace parpadear los íconos. */}
           <ProveedorRecursos>
-            <div id={ID_PANEL} role="tabpanel" aria-labelledby={idPestana(filtros.cola)} className="historial-panel">
+            <div
+              id={ID_PANEL}
+              role="tabpanel"
+              aria-labelledby={idPestana(filtros.cola)}
+              aria-busy={cambiandoFiltros || undefined}
+              className="historial-panel"
+            >
               {estado === 'cargando' && <Cargando />}
               {estado === 'error' && <ErrorEstado onReintentar={historial.reintentar} />}
               {estado === 'listo' &&
