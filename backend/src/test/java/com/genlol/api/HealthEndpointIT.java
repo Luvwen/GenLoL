@@ -44,6 +44,18 @@ class HealthEndpointIT {
     }
 
     @Test
+    void ningunaRutaHttpLanzaElBackfillDeItems() throws Exception {
+        // KAN-60: el backfill es un comando manual (perfil "backfill"), sin endpoint.
+        for (String ruta : new String[] {"/backfill", "/backfill-items", "/admin/backfill", "/actuator/backfill"}) {
+            var get = get(ruta, null);
+            var post = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + ruta))
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(get.statusCode()).as("GET " + ruta).isEqualTo(404);
+            assertThat(post.statusCode()).as("POST " + ruta).isIn(404, 405);
+        }
+    }
+
+    @Test
     void corsAceptaElOrigenDelFrontend() throws Exception {
         var response = get("/health", "http://localhost:5173");
 

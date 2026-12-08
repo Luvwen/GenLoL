@@ -1,0 +1,10 @@
+# Perfil del backfill de ítems, runas y hechizos (KAN-60). Comando manual de una sola vez: sin
+# servidor web (ninguna ruta HTTP lo lanza) y sin el recálculo de Notas al arrancar.
+# Uso: docs/backfill-items.md.
+spring:
+  main:
+    web-application-type: none
+genlol:
+  evaluacion:
+    recalculo:
+      al-iniciar: false

@@ -25,8 +25,11 @@ import org.springframework.stereotype.Component;
 class Alertas {
 
     enum Tipo {
-        ERRORES_5XX, ACTUALIZACIONES_FALLIDAS
+        ERRORES_5XX, ACTUALIZACIONES_FALLIDAS, PARTIDAS_SIN_ITEMS
     }
+
+    /** Gauge de KAN-60: Partidas que se ven sin ítems. Es un nivel, no un contador: avisa si pasa de 0. */
+    static final String PARTIDAS_SIN_ITEMS = "genlol.partidas.sin_items";
 
     private static final Logger log = LoggerFactory.getLogger(Alertas.class);
 
@@ -73,20 +76,39 @@ class Alertas {
         revisar(Tipo.ERRORES_5XX, errores5xx(), props.errores5xx(), "errores 5xx", lapso);
         revisar(Tipo.ACTUALIZACIONES_FALLIDAS, actualizacionesFallidas(), props.actualizacionesFallidas(),
                 "Actualizaciones fallidas", lapso);
+        double sinItems = partidasSinItems();
+        if (sinItems > 0 && fueraDelSilencio(Tipo.PARTIDAS_SIN_ITEMS)) {
+            registro.counter("genlol.alertas", "tipo", Tipo.PARTIDAS_SIN_ITEMS.name()).increment();
+            log.error("ALERTA {}: {} Partidas sin ítems (debería ser 0: revisar la ingesta o correr el backfill)",
+                    Tipo.PARTIDAS_SIN_ITEMS, (long) sinItems);
+        }
+    }
+
+    /** true (y registra la hora) si no hubo otra alerta de ese tipo dentro del silencio. */
+    private boolean fueraDelSilencio(Tipo tipo) {
+        Instant ahora = reloj.instant();
+        Instant ultima = ultimaAlerta.get(tipo);
+        if (ultima != null && ahora.isBefore(ultima.plus(props.silencio()))) {
+            return false;
+        }
+        ultimaAlerta.put(tipo, ahora);
+        return true;
+    }
+
+    /** Suma de los gauges con ese nombre; sin dato (NaN, sin base) no avisa. */
+    private double partidasSinItems() {
+        return registro.find(PARTIDAS_SIN_ITEMS).gauges().stream()
+                .mapToDouble(g -> g.value())
+                .filter(v -> !Double.isNaN(v))
+                .sum();
     }
 
     private void revisar(Tipo tipo, double total, int umbral, String que, long lapso) {
         double nuevos = total - anterior.getOrDefault(tipo, 0d);
         anterior.put(tipo, total);
-        if (nuevos < umbral) {
+        if (nuevos < umbral || !fueraDelSilencio(tipo)) {
             return;
         }
-        Instant ahora = reloj.instant();
-        Instant ultima = ultimaAlerta.get(tipo);
-        if (ultima != null && ahora.isBefore(ultima.plus(props.silencio()))) {
-            return;
-        }
-        ultimaAlerta.put(tipo, ahora);
         registro.counter("genlol.alertas", "tipo", tipo.name()).increment();
         log.error("ALERTA {}: {} {} en los últimos {} s (umbral {})", tipo, (long) nuevos, que,
                 lapso, umbral);

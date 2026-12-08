@@ -32,7 +32,7 @@ erDiagram
 | `cola` | Colas de Riot; `evaluable` dice si llevan Nota, `jugadores` la cantidad fija | `id` (queueId) |
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
 | `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de Summoner-v4 (`icono_id`, `nivel_invocador`) con la fecha de su última consulta (`invocador_consultado_en`, KAN-56) | `puuid` |
-| `partida` | Una Partida: cola, inicio, duración, versión, Remake | `riot_id` |
+| `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) | `riot_id` |
 | `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12) | `(partida_id, perfil_id)` |
 | `participante_item` | Ítems de un Participante, uno por slot ocupado (0-5 ítems, 6 baratija; KAN-45) | `(participante_id, slot)` |
 | `equipo_partida` | Objetivos de cada equipo en una Partida: torres, inhibidores, dragones, heraldos y barones (KAN-45) | `(partida_id, equipo)` |
@@ -246,7 +246,7 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 
 ## Ítems, hechizos, runas y objetivos (KAN-45)
 
-- **Solo Partidas nuevas**: V12 agrega columnas nulables y tablas hijas, sin backfill. Las Partidas guardadas antes quedan con nulos y sin filas en `participante_item` ni `equipo_partida`.
+- **Backfill (KAN-60)**: V12 llegó sin backfill y las Partidas guardadas antes quedaron con nulos y sin filas en `participante_item` ni `equipo_partida`. KAN-60 reemplaza esa decisión con un comando manual (`docs/backfill-items.md`) que completa ítems, runas, hechizos y nivel de campeón desde Match-V5. Solo agrega: `INSERT … ON CONFLICT DO NOTHING` en los ítems y `COALESCE` en las columnas. `partida.items_revisados_en` (V15) marca las ya revisadas: completadas o que Riot ya no tiene. `equipo_partida` no se completa.
 - **Slot vacío**: Riot manda `0` en un slot sin ítem. Ese slot no tiene fila en `participante_item`. El slot 6 es la baratija.
 - **Runas**: se guardan la runa clave del estilo principal (`runa_principal`, primera selección del primer estilo) y el estilo secundario (`estilo_secundario`). Una Partida sin `perks` (Remake) queda sin runas.
 - **Resultado y kills del equipo derivados (3FN)**: `equipo_partida` guarda solo los objetivos. Quién ganó y las kills del equipo salen de sus Participantes, que ya los tienen.

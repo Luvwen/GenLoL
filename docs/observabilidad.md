@@ -49,6 +49,7 @@ incorrecto, responde el mismo 404 problem+json que una ruta inexistente.
 | `genlol.limites.rechazos` | Rechazos por límite, por nivel |
 | `genlol.alertas` | Alertas disparadas, por tipo |
 | `genlol.limites.ip_fallback` | Peticiones sin la entrada del proxy en X-Forwarded-For |
+| `genlol.partidas.sin_items` | Partidas que se ven sin ítems en el Historial, sin contar Remakes ni las que Riot ya no tiene (KAN-60). Tiene que dar 0. Es un gauge que consulta la base, cacheado 5 minutos |
 
 Ejemplo: `curl -H "Authorization: Bearer $METRICS_TOKEN" https://genlol-api-dev.onrender.com/metrics/genlol.riot.solicitudes`.
 
@@ -56,7 +57,9 @@ Ejemplo: `curl -H "Authorization: Bearer $METRICS_TOKEN" https://genlol-api-dev.
 
 Cada 5 minutos (a demanda, con el tráfico: no hay jobs programados) se comparan los contadores con la
 lectura anterior. Con 10 o más errores 5xx, o 5 o más Actualizaciones fallidas, se escribe una línea
-`ALERTA <TIPO>` en nivel ERROR y suma `genlol.alertas`. Entre dos alertas del mismo tipo pasan al menos
+`ALERTA <TIPO>` en nivel ERROR y suma `genlol.alertas`. `PARTIDAS_SIN_ITEMS` avisa cuando
+`genlol.partidas.sin_items` es mayor que 0: la ingesta dejó de guardar el equipamiento o falta correr el
+backfill (`docs/backfill-items.md`). Entre dos alertas del mismo tipo pasan al menos
 30 minutos.
 
 **Canal de aviso: pendiente de definir.** Hoy la alerta queda en los logs de Render y en la métrica.
