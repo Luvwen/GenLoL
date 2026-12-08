@@ -367,8 +367,8 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'UTILITY')
 
     expect(await screen.findByText('No hay Partidas con estos filtros.')).toBeInTheDocument()
-    soltarFlex()
-    await new Promise((r) => setTimeout(r, 50))
+    // Se espera a que la respuesta tardía se procese antes de afirmar.
+    await act(async () => soltarFlex())
     expect(screen.getByText('No hay Partidas con estos filtros.')).toBeInTheDocument()
     expect(filas()).toHaveLength(0)
     expect(screen.getByRole('tab', { name: 'Flex' })).toHaveAttribute('aria-selected', 'true')

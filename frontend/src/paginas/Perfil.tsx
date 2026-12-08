@@ -92,8 +92,9 @@ function PantallaPerfil({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' 
   const listaVigente = perfilAlDia && historial
   const masJugados = useMasJugados(region, riotId, filtros.cola, perfilAlDia ? recarga : -1)
 
-  // Cambiar un filtro no es urgente: la lista nueva puede esperar sin bloquear los controles (KAN-65).
-  const [cambiandoFiltros, iniciarCambio] = useTransition()
+  // Cambiar un filtro no es urgente (KAN-65). El router ya hace sus actualizaciones en una transición;
+  // esto deja explícita la intención. La espera de la lista nueva la muestra el propio historial.
+  const [, iniciarCambio] = useTransition()
   const cambiarFiltros = useCallback(
     (nuevos: Filtros) => iniciarCambio(() => setParametros(parametrosDeFiltros(nuevos), { replace: false })),
     [setParametros],
@@ -146,13 +147,7 @@ function PantallaPerfil({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' 
 
           {/* Fuera de la rama "listo": cambiar un filtro no vuelve a cargar ni hace parpadear los íconos. */}
           <ProveedorRecursos>
-            <div
-              id={ID_PANEL}
-              role="tabpanel"
-              aria-labelledby={idPestana(filtros.cola)}
-              aria-busy={cambiandoFiltros || undefined}
-              className="historial-panel"
-            >
+            <div id={ID_PANEL} role="tabpanel" aria-labelledby={idPestana(filtros.cola)} className="historial-panel">
               {estado === 'cargando' && <Cargando />}
               {estado === 'error' && <ErrorEstado onReintentar={historial.reintentar} />}
               {estado === 'listo' &&
