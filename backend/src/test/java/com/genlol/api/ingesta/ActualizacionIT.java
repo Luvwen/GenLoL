@@ -413,4 +413,64 @@ class ActualizacionIT {
             return estados;
         }
     }
+
+    // --- rango (KAN-39) -----------------------------------------------------
+
+    private void rango(String puuid, int lp) {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/" + puuid)).willReturn(okJson("""
+                [{"queueType":"RANKED_SOLO_5x5","tier":"GOLD","rank":"II","leaguePoints":%d,"wins":30,"losses":25}]"""
+                .formatted(lp))));
+    }
+
+    private List<Integer> lpRegistrados(long perfilId) {
+        return jdbc.queryForList("SELECT lp FROM rango_registro WHERE perfil_id = ? ORDER BY id", Integer.class, perfilId);
+    }
+
+    @Test
+    void laActualizacionRegistraElRangoSoloSiCambio() throws Exception {
+        rango("puuid-rango-act", 45);
+        long id = perfilImportado("RangoAct", "puuid-rango-act", 81, 2);
+
+        assertThat(actualizar("la2", "RangoAct-LAS").statusCode()).isEqualTo(200);
+        assertThat(lpRegistrados(id)).containsExactly(45);
+
+        vencerCooldown(id);
+        rango("puuid-rango-act", 62);
+        riot.resetRequests();
+        assertThat(actualizar("la2", "RangoAct-LAS").statusCode()).isEqualTo(200);
+
+        assertThat(lpRegistrados(id)).containsExactly(45, 62);
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/lol/league/v4/entries/by-puuid/puuid-rango-act")));
+    }
+
+    @Test
+    void unFalloDeLeagueNoRompeLaActualizacion() throws Exception {
+        rango("puuid-rango-falla", 10);
+        long id = perfilImportado("RangoFalla", "puuid-rango-falla", 82, 1);
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/puuid-rango-falla")).willReturn(aResponse().withStatus(500)));
+
+        assertThat(actualizar("la2", "RangoFalla-LAS").statusCode()).isEqualTo(200);
+        assertThat(lpRegistrados(id)).containsExactly(10);
+    }
+
+    // --- ícono y nivel desde Summoner-v4 (KAN-56) ---------------------------
+
+    @Test
+    void actualizarPideIconoYNivelYLaSegundaDentroDeLaVentanaNoLlama() throws Exception {
+        String ruta = "/lol/summoner/v4/summoners/by-puuid/puuid-invocador";
+        riot.stubFor(get(urlEqualTo(ruta)).willReturn(okJson("{\"profileIconId\":4568,\"summonerLevel\":312}")));
+        long id = perfilImportado("Invocador", "puuid-invocador", 83, 1);
+        // La búsqueda inicial ya consultó: se vence la ventana para que Actualizar consulte.
+        jdbc.update("UPDATE perfil SET invocador_consultado_en = now() - interval '11 minutes' WHERE id = ?", id);
+        riot.stubFor(get(urlEqualTo(ruta)).willReturn(okJson("{\"profileIconId\":5000,\"summonerLevel\":313}")));
+        riot.resetRequests();
+
+        assertThat(actualizar("la2", "Invocador-LAS").statusCode()).isEqualTo(200);
+        vencerCooldown(id);
+        assertThat(actualizar("la2", "Invocador-LAS").statusCode()).isEqualTo(200);
+
+        riot.verify(1, getRequestedFor(urlEqualTo(ruta)));
+        assertThat(jdbc.queryForMap("SELECT icono_id, nivel_invocador FROM perfil WHERE id = ?", id))
+                .containsEntry("icono_id", 5000).containsEntry("nivel_invocador", 313);
+    }
 }

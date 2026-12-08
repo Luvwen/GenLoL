@@ -3,6 +3,9 @@ genlol:
     api-key: test-key
   cors:
     allowed-origins: http://localhost:5173
+  limites:
+    # Los tests de otras áreas hacen muchas peticiones desde la misma IP: se prueban en LimitesIT.
+    habilitado: false
   evaluacion:
     recalculo:
       # En tests se lanza a mano: al arrancar podría evaluar datos sembrados por otros tests.

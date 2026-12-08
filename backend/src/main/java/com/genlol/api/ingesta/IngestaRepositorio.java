@@ -3,6 +3,7 @@ package com.genlol.api.ingesta;
 import java.time.Duration;
 import java.time.Instant;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,7 +19,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 class IngestaRepositorio {
 
-    record PerfilGuardado(long id, Instant ultimaActualizacion) {
+    record PerfilGuardado(long id, String region, Instant ultimaActualizacion) {
     }
 
     record PerfilParaActualizar(long id, String puuid) {
@@ -31,9 +32,9 @@ class IngestaRepositorio {
     }
 
     Optional<PerfilGuardado> perfilPorPuuid(String puuid) {
-        return jdbc.sql("SELECT id, ultima_actualizacion FROM perfil WHERE puuid = :puuid")
+        return jdbc.sql("SELECT id, region_codigo, ultima_actualizacion FROM perfil WHERE puuid = :puuid")
                 .param("puuid", puuid)
-                .query((rs, n) -> new PerfilGuardado(rs.getLong("id"),
+                .query((rs, n) -> new PerfilGuardado(rs.getLong("id"), rs.getString("region_codigo"),
                         rs.getTimestamp("ultima_actualizacion") == null ? null
                                 : rs.getTimestamp("ultima_actualizacion").toInstant()))
                 .optional();
@@ -106,6 +107,32 @@ class IngestaRepositorio {
                 .param("reserva", reserva.toSeconds()).param("id", perfilId).update() == 1;
     }
 
+    /**
+     * Reserva la consulta de ícono y nivel a Summoner-v4 (KAN-56): gana si nunca se consultó o si ya
+     * pasó la ventana. Se marca antes de llamar, así un fallo de Riot tampoco se repite enseguida.
+     *
+     * @return true si esta petición puede consultar
+     */
+    boolean reservarConsultaInvocador(long perfilId, Duration ventana) {
+        return jdbc.sql("""
+                        UPDATE perfil SET invocador_consultado_en = now()
+                         WHERE id = :id
+                           AND (invocador_consultado_en IS NULL
+                                OR invocador_consultado_en <= now() - make_interval(secs => :ventana))""")
+                .param("ventana", ventana.toSeconds()).param("id", perfilId).update() == 1;
+    }
+
+    /** Guarda ícono y nivel; un valor nulo (faltante o fuera de rango) no pisa el guardado. */
+    void guardarInvocador(long perfilId, Integer iconoId, Integer nivel) {
+        jdbc.sql("""
+                        UPDATE perfil
+                           SET icono_id = COALESCE(:icono, icono_id),
+                               nivel_invocador = COALESCE(:nivel, nivel_invocador)
+                         WHERE id = :id""")
+                .param("icono", iconoId, Types.INTEGER).param("nivel", nivel, Types.INTEGER).param("id", perfilId)
+                .update();
+    }
+
     /** Segundos que faltan para poder actualizar (al menos 1). */
     long segundosParaActualizar(long perfilId) {
         return jdbc.sql("""
@@ -162,12 +189,19 @@ class IngestaRepositorio {
 
         for (PartidaImportada.Jugador j : p.jugadores()) {
             long perfilId = perfiles.get(j.puuid());
-            jdbc.sql("""
+            Equipamiento eq = j.equipamiento();
+            long participanteId = jdbc.sql("""
                             INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, abandono,
                                 segundo_salida, asesinatos, muertes, asistencias, cs, oro, dano_campeones,
-                                puntaje_vision, dano_objetivos, torres, dragones, barones)
+                                puntaje_vision, dano_objetivos, torres, dragones, barones, rasgo_cs_10,
+                                rasgo_presion_temprana, rasgo_vision_colocada, rasgo_vision_negada,
+                                rasgo_participacion_kills, rasgo_kills_bajo_torre, rasgo_muertes,
+                                hechizo1, hechizo2, runa_principal, estilo_secundario, nivel_campeon)
                             VALUES (:partida, :perfil, :equipo, :rol, :campeon, :gano, :abandono, :salida, :k, :d, :a,
-                                :cs, :oro, :dano, :vision, :objetivos, :torres, :dragones, :barones)""")
+                                :cs, :oro, :dano, :vision, :objetivos, :torres, :dragones, :barones, :cs10,
+                                :presion, :visionColocada, :visionNegada, :kp, :bajoTorre, :muertesMin,
+                                :hechizo1, :hechizo2, :runa, :estilo, :nivelCampeon)
+                            RETURNING id""")
                     .param("partida", partidaId.get()).param("perfil", perfilId).param("equipo", j.equipo())
                     .param("rol", j.rol()).param("campeon", j.campeonId()).param("gano", j.gano())
                     .param("abandono", j.abandono()).param("salida", j.segundoSalida())
@@ -175,9 +209,79 @@ class IngestaRepositorio {
                     .param("cs", j.cs()).param("oro", j.oro()).param("dano", j.danoCampeones())
                     .param("vision", j.puntajeVision()).param("objetivos", j.danoObjetivos())
                     .param("torres", j.torres()).param("dragones", j.dragones()).param("barones", j.barones())
+                    .param("cs10", j.estilo().cs10(), Types.DOUBLE)
+                    .param("presion", j.estilo().presionTemprana(), Types.DOUBLE)
+                    .param("visionColocada", j.estilo().visionColocada(), Types.DOUBLE)
+                    .param("visionNegada", j.estilo().visionNegada(), Types.DOUBLE)
+                    .param("kp", j.estilo().participacionKills(), Types.DOUBLE)
+                    .param("bajoTorre", j.estilo().killsBajoTorre(), Types.DOUBLE)
+                    .param("muertesMin", j.estilo().muertes(), Types.DOUBLE)
+                    .param("hechizo1", eq.hechizo1(), Types.INTEGER).param("hechizo2", eq.hechizo2(), Types.INTEGER)
+                    .param("runa", eq.runaPrincipal(), Types.INTEGER).param("estilo", eq.estiloSecundario(), Types.INTEGER)
+                    .param("nivelCampeon", eq.nivelCampeon(), Types.SMALLINT)
+                    .query(Long.class).single();
+            guardarItems(participanteId, eq);
+        }
+        for (ObjetivosEquipo e : p.equipos()) {
+            jdbc.sql("""
+                            INSERT INTO equipo_partida (partida_id, equipo, torres, inhibidores, dragones, heraldos, barones)
+                            VALUES (:partida, :equipo, :torres, :inhibidores, :dragones, :heraldos, :barones)""")
+                    .param("partida", partidaId.get()).param("equipo", e.equipo())
+                    .param("torres", e.torres(), Types.SMALLINT).param("inhibidores", e.inhibidores(), Types.SMALLINT)
+                    .param("dragones", e.dragones(), Types.SMALLINT).param("heraldos", e.heraldos(), Types.SMALLINT)
+                    .param("barones", e.barones(), Types.SMALLINT)
                     .update();
         }
         return partidaId;
+    }
+
+    /**
+     * Una fila por slot ocupado (los vacíos, null, no se guardan), en un solo INSERT por
+     * Participante: menos idas y vueltas a la base. El SQL solo lleva nombres de parámetros fijos.
+     * Un slot que ya tiene ítem no se pisa (lo usa también el backfill de KAN-60).
+     */
+    void guardarItems(long participanteId, Equipamiento eq) {
+        StringBuilder valores = new StringBuilder();
+        Map<String, Object> parametros = new HashMap<>();
+        parametros.put("participante", participanteId);
+        for (int slot = 0; slot < eq.items().size(); slot++) {
+            Integer item = eq.items().get(slot);
+            if (item != null) {
+                valores.append(valores.isEmpty() ? "" : ", ").append("(:participante, :s").append(slot)
+                        .append(", :i").append(slot).append(')');
+                parametros.put("s" + slot, (short) slot);
+                parametros.put("i" + slot, item);
+            }
+        }
+        if (!valores.isEmpty()) {
+            jdbc.sql("INSERT INTO participante_item (participante_id, slot, item_id) VALUES " + valores
+                    + " ON CONFLICT (participante_id, slot) DO NOTHING")
+                    .params(parametros).update();
+        }
+    }
+
+    /**
+     * Registra el rango de un Perfil en una cola, solo si cambió algo (tier, división, LP, victorias
+     * o derrotas) respecto de su último registro en esa cola. Las búsquedas y Actualizaciones del
+     * mismo Perfil no corren en paralelo (cooldown y deduplicación por PUUID).
+     *
+     * @return true si insertó un registro nuevo
+     */
+    boolean registrarRango(long perfilId, RangoImportado r) {
+        return jdbc.sql("""
+                        INSERT INTO rango_registro (perfil_id, cola_id, tier_codigo, division, lp, victorias, derrotas)
+                        SELECT :perfil, :cola, :tier, :division, :lp, :victorias, :derrotas
+                         WHERE NOT EXISTS (
+                               SELECT 1 FROM (SELECT tier_codigo, division, lp, victorias, derrotas FROM rango_registro
+                                               WHERE perfil_id = :perfil AND cola_id = :cola
+                                               ORDER BY registrado_en DESC, id DESC LIMIT 1) ultimo
+                                WHERE ultimo.tier_codigo = :tier AND ultimo.division IS NOT DISTINCT FROM :division
+                                  AND ultimo.lp = :lp AND ultimo.victorias = :victorias
+                                  AND ultimo.derrotas = :derrotas)""")
+                .param("perfil", perfilId).param("cola", r.colaId()).param("tier", r.tier())
+                .param("division", r.division(), Types.VARCHAR).param("lp", r.lp())
+                .param("victorias", r.victorias()).param("derrotas", r.derrotas())
+                .update() == 1;
     }
 
     /**

@@ -14,6 +14,10 @@ _Avoid_: cuenta, usuario, invocador
 La posición que el jugador realmente ocupó en una Partida, aunque difiera de la asignada en la selección.
 _Avoid_: línea, posición asignada
 
+**Duo probable**:
+Dos jugadores del mismo equipo en una Partida que ya jugaron juntos, en el mismo equipo, 2 o más Partidas guardadas. Es una inferencia: no confirma que hayan entrado juntos a la cola.
+_Avoid_: dúo, premade, grupo
+
 ### Partidas
 
 **Partida**:
@@ -38,6 +42,20 @@ Una Partida evaluable con al menos un Abandono.
 La importación de las Partidas nuevas de un Perfil, disparada a demanda por quien lo consulta.
 _Avoid_: sync, refresh, sincronización
 
+### Ranked
+
+**Temporada**:
+El período de ranked de Riot con fecha de inicio y de fin. El Rango de un Perfil vuelve a empezar en cada una.
+_Avoid_: season, split, act
+
+**Tier**:
+El escalón de Riot en ranked, de Hierro a Retador. De Hierro a Diamante se divide en divisiones (IV a I); de Maestro para arriba no.
+_Avoid_: liga, elo
+
+**Rango**:
+El Tier, la división y los LP de un Perfil buscado en una cola de ranked en un momento dado. El rango final de una Temporada es el último que se registró antes de que termine.
+_Avoid_: elo, rank, MMR
+
 ### Evaluación
 
 **Nota**:
@@ -53,6 +71,9 @@ La explicación de una Nota, métrica por métrica, frente a los otros jugadores
 
 **Versión de lectura**:
 La versión de la Fórmula con la que se muestran las Notas: la última que ya recalculó todas las Partidas. Mientras se recalcula una Fórmula nueva, se sigue mostrando la anterior.
+
+**Rasgo de estilo**:
+Una forma de jugar medible en una Partida (farmear, colocar o negar visión, participar en kills, divear, morir poco...), comparada con la media de ese personaje y Rol en nuestra base. Describe cómo juega el invocador, no cuánto rinde.
 
 **Fortaleza**:
 Un rasgo de estilo de juego en el que el jugador queda claramente por encima de la media de ese personaje y Rol. Describe cómo juega, no cuánto rinde: no forma parte del Desglose ni de la Nota.
