@@ -1,7 +1,10 @@
+/// <reference types="node" />
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Resumen } from '../api/perfiles'
+import type { Resumen, ResumenCampeon } from '../api/perfiles'
 import { perfil } from '../test-datos'
 import { renderizar } from '../test-utils'
 import { ColumnaLateral, JugasteCon, ResumenCampeones } from './ColumnaLateral'
@@ -10,12 +13,33 @@ import { SelectorIdioma } from './SelectorIdioma'
 const RIOT_ID = { nombre: 'Jugador Uno', etiqueta: 'LAS' }
 const BASE = '/perfiles/la2/Jugador%20Uno-LAS'
 
+/** Campeón del resumen con los promedios de KAN-57: 152 CS (6,8/min) y 7,1/4,2/8,0. */
+function campeon(cambios: Partial<ResumenCampeon>): ResumenCampeon {
+  return {
+    campeonId: 103,
+    partidas: 24,
+    victorias: 14,
+    winrate: 58.3,
+    kda: 3.6,
+    notaPromedio: 6.9,
+    asesinatosPromedio: 7.1,
+    muertesPromedio: 4.2,
+    asistenciasPromedio: 8,
+    csPromedio: 152,
+    csPorMinuto: 6.8,
+    ...cambios,
+  }
+}
+
 const RESUMEN: Record<number, Resumen> = {
   420: {
-    campeones: [{ campeonId: 103, partidas: 12, victorias: 7, winrate: 58.3, kda: 3.456, notaPromedio: 6.9 }],
+    campeones: [campeon({ campeonId: 103, partidas: 12, victorias: 7, winrate: 58.3, kda: 3.456, notaPromedio: 6.9 })],
     jugasteCon: [{ nombre: 'Compa ñero', etiqueta: 'A/B?', partidas: 3, victorias: 2, winrate: 66.7 }],
   },
-  440: { campeones: [{ campeonId: 62, partidas: 1, victorias: 0, winrate: 0, kda: 1, notaPromedio: null }], jugasteCon: [] },
+  440: {
+    campeones: [campeon({ campeonId: 62, partidas: 1, victorias: 0, winrate: 0, kda: 1, notaPromedio: null })],
+    jugasteCon: [],
+  },
 }
 const SERIES: Record<number, unknown> = {
   420: [
@@ -100,12 +124,59 @@ describe('columna lateral', () => {
 })
 
 describe('resúmenes', () => {
-  it('cada campeón muestra partidas, WR, KDA y Nota, y lleva a "tu estilo con…"', () => {
-    renderizar(<ResumenCampeones campeones={RESUMEN[420].campeones} region="la2" riotId={RIOT_ID} />)
+  it('cada campeón muestra Nota, CS (CS/min), KDA con K/D/A y WR con partidas, y lleva a "tu estilo con…"', () => {
+    renderizar(<ResumenCampeones campeones={[campeon({})]} region="la2" riotId={RIOT_ID} />)
 
     const enlace = screen.getByRole('link')
     expect(enlace).toHaveAttribute('href', '/perfil/la2/Jugador%20Uno-LAS/personaje/103')
-    expect(enlace).toHaveTextContent('12 partidas58 % de victoriasKDA 3,46Nota 6,9')
+    expect(enlace).toHaveTextContent(
+      'Campeón 103Nota 6,9152 CS (6,8/min)KDA 3,60Promedio de asesinatos, muertes y asistencias: 7,1/4,2/8,058 % de victorias24 partidas',
+    )
+  })
+
+  it('KDA, WR y Nota usan la escala de KAN-55, incluido el límite inferior', () => {
+    // KDA 3,5 → nivel 6; 52 % → nivel 5; Nota 7 → nivel 6.
+    renderizar(<ResumenCampeones campeones={[campeon({ kda: 3.5, winrate: 52, notaPromedio: 7 })]} region="la2" riotId={RIOT_ID} />)
+    expect(screen.getByText('KDA 3,50')).toHaveClass('nivel-6')
+    expect(screen.getByText('52 %', { exact: false }).closest('span')).toHaveClass('nivel-5')
+    expect(screen.getByText('7,0').closest('.fila-campeon__nota')).toHaveClass('nivel-6')
+  })
+
+  it('borde de excelencia con Nota promedio 9,0 y no con 8,99 ni sin Nota', () => {
+    renderizar(
+      <ResumenCampeones
+        campeones={[
+          campeon({ campeonId: 1, notaPromedio: 9 }),
+          campeon({ campeonId: 2, notaPromedio: 8.99 }),
+          campeon({ campeonId: 3, notaPromedio: null }),
+        ]}
+        region="la2"
+        riotId={RIOT_ID}
+      />,
+    )
+    const [primero, segundo, tercero] = screen.getAllByRole('link')
+    expect(primero).toHaveClass('borde-excelencia')
+    // El número sigue visible: el borde no es la única señal.
+    expect(primero).toHaveTextContent('Nota 9,0')
+    expect(segundo).not.toHaveClass('borde-excelencia')
+    expect(tercero).not.toHaveClass('borde-excelencia')
+  })
+
+  it('con 1 partida y sin duración: promedios, "1 partida" y "–" en el CS/min', () => {
+    renderizar(<ResumenCampeones campeones={[campeon({ partidas: 1, csPromedio: 0, csPorMinuto: null })]} region="la2" riotId={RIOT_ID} />)
+    expect(screen.getByRole('link')).toHaveTextContent('0 CS (–/min)')
+    expect(screen.getByRole('link')).toHaveTextContent('1 partida')
+  })
+
+  it('muestra hasta 7 campeones, con separador entre filas y no después de la última', () => {
+    renderizar(
+      <ResumenCampeones campeones={Array.from({ length: 9 }, (_, i) => campeon({ campeonId: i + 1 }))} region="la2" riotId={RIOT_ID} />,
+    )
+    expect(screen.getAllByRole('link')).toHaveLength(7)
+    const css = readFileSync(resolve('src/index.css'), 'utf8')
+    // "li + li": el borde va arriba de cada fila salvo la primera, así que nunca queda uno tras la última.
+    expect(css).toMatch(/\.lista-lateral--campeones > li \+ li \{\s*border-top: 1px solid var\(--borde\);/)
+    expect(document.querySelector('.lista-lateral--campeones')).not.toBeNull()
   })
 
   it('sin campeones muestra un texto', () => {
@@ -137,6 +208,6 @@ describe('resúmenes', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(screen.getByText(/Players who were on your team/)).toBeInTheDocument()
-    expect(screen.getByRole('link')).toHaveTextContent('1 game0% win rate')
+    expect(screen.getByRole('link')).toHaveTextContent('0% win rate1 game')
   })
 })

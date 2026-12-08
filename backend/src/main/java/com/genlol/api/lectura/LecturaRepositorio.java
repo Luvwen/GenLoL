@@ -370,13 +370,21 @@ class LecturaRepositorio {
                 .single();
     }
 
-    /** Campeones más jugados en la temporada en curso (sin Remakes), con el filtro de cola si viene. */
+    /**
+     * Campeones más jugados en la temporada en curso (sin Remakes), con el filtro de cola si viene.
+     * K/D/A y CS son promedios por Partida; el CS/min sale del total sobre la duración total, nulo si
+     * la duración suma 0 (KAN-57).
+     */
     List<Respuestas.ResumenCampeon> campeones(long perfilId, Integer cola) {
         var consulta = jdbc.sql("""
                         SELECT x.campeon_id, count(*) AS partidas, count(*) FILTER (WHERE x.gano) AS victorias,
                                round(100.0 * count(*) FILTER (WHERE x.gano) / count(*), 1) AS winrate,
                                round((sum(x.asesinatos) + sum(x.asistencias))::numeric / GREATEST(sum(x.muertes), 1), 2) AS kda,
-                               round(avg(e.nota), 2) AS nota
+                               round(avg(e.nota), 2) AS nota,
+                               round(avg(x.asesinatos), 1) AS asesinatos, round(avg(x.muertes), 1) AS muertes,
+                               round(avg(x.asistencias), 1) AS asistencias,
+                               round(avg(x.cs), 1) AS cs,
+                               round(sum(x.cs) * 60.0 / NULLIF(sum(p.duracion_segundos), 0), 1) AS cs_por_min
                           FROM participante x
                           JOIN partida p ON p.id = x.partida_id
                         """ + TEMPORADA_EN_CURSO + """
@@ -393,7 +401,9 @@ class LecturaRepositorio {
             consulta = consulta.param("cola", cola);
         }
         return consulta.query((rs, n) -> new Respuestas.ResumenCampeon(rs.getInt("campeon_id"), rs.getInt("partidas"),
-                rs.getInt("victorias"), rs.getBigDecimal("winrate"), rs.getBigDecimal("kda"), rs.getBigDecimal("nota")))
+                rs.getInt("victorias"), rs.getBigDecimal("winrate"), rs.getBigDecimal("kda"), rs.getBigDecimal("nota"),
+                rs.getBigDecimal("asesinatos"), rs.getBigDecimal("muertes"), rs.getBigDecimal("asistencias"),
+                rs.getBigDecimal("cs"), rs.getBigDecimal("cs_por_min")))
                 .list();
     }
 

@@ -60,7 +60,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 - **Resumen** (KAN-40):
   - Usa solo las Partidas de la temporada en curso, sin Remakes. Sin temporada vigente, las listas vienen vacías.
   - `cola` es una lista cerrada: 400, 420, 440, 450 o 490. Cualquier otro valor da 400.
-  - `campeones`: hasta 20, ordenados por partidas. Cada uno trae `campeonId`, `partidas`, `victorias`, `winrate`, `kda` ((K + A) / max(M, 1)) y `notaPromedio` (null si ninguna tiene Nota, como en ARAM).
+  - `campeones`: hasta 20, ordenados por partidas. Cada uno trae `campeonId`, `partidas`, `victorias`, `winrate`, `kda` ((K + A) / max(M, 1)), `notaPromedio` (null si ninguna tiene Nota, como en ARAM) y, desde KAN-57, los promedios por Partida `asesinatosPromedio`, `muertesPromedio`, `asistenciasPromedio` y `csPromedio` (un decimal), y `csPorMinuto` (CS total sobre la duración total, un decimal; null si la duración suma 0).
   - `jugasteCon`: quienes jugaron en el mismo equipo al menos 2 Partidas, hasta 10. Solo `nombre` y `etiqueta`, más `partidas`, `victorias` y `winrate`.
 - **Serie de LP** (KAN-40): cada punto trae `fecha`, `tier`, `division` y `lp`, tal como se registraron (ver Perfil). `cola` solo acepta 420 o 440, y `dias` va de 1 a 90; fuera de rango da 400, sin ajuste silencioso. Sin registros, `[]`.
 - **Límite por IP**: `/resumen`, `/lp` y `/partidas` cuentan como los rasgos por personaje (límite general y control de enumeración de Perfiles).

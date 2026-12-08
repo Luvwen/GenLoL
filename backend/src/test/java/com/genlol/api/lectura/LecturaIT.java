@@ -495,6 +495,51 @@ class LecturaIT {
     }
 
     @Test
+    void elResumenTraeCsYKdaPromedioPorPartidaYCsPorMinutoSinDividirPorCero() throws Exception {
+        enRiot("Farmero", "puuid-farmero", partida("LA2_89600", 420, -1, false), partida("LA2_89601", 420, -1, false),
+                partida("LA2_89602", 420, -1, true), partida("LA2_89603", 420, -1, false),
+                partida("LA2_89604", 440, -1, false));
+        ok("/perfiles/la2/Farmero-LAS");
+        enLaTemporadaEnCurso("LA2_89600", "LA2_89601", "LA2_89602", "LA2_89603", "LA2_89604");
+        // Campeón 1: 150 y 160 CS en 20 y 30 minutos; el Remake (LA2_89602) no cuenta. Campeón 2: duración 0.
+        fijar("LA2_89600", 1, 150, 1200, 6, 3, 9);
+        fijar("LA2_89601", 1, 160, 1800, 8, 5, 6);
+        fijar("LA2_89602", 1, 999, 300, 30, 0, 30);
+        fijar("LA2_89603", 2, 0, 0, 1, 1, 1);
+        // Flex, mismo campeón: no entra en el promedio de Solo/Duo.
+        fijar("LA2_89604", 1, 400, 600, 20, 0, 20);
+
+        JsonNode campeones = ok("/perfiles/la2/Farmero-LAS/resumen?cola=420").get("campeones");
+
+        assertThat(campeones).hasSize(2);
+        JsonNode uno = campeones.get(0);
+        assertThat(uno.get("campeonId").asInt()).isEqualTo(1);
+        assertThat(uno.get("partidas").asInt()).isEqualTo(2);
+        assertThat(uno.get("csPromedio").decimalValue()).isEqualByComparingTo("155");
+        assertThat(uno.get("csPorMinuto").decimalValue()).isEqualByComparingTo("6.2");
+        assertThat(uno.get("asesinatosPromedio").decimalValue()).isEqualByComparingTo("7");
+        assertThat(uno.get("muertesPromedio").decimalValue()).isEqualByComparingTo("4");
+        assertThat(uno.get("asistenciasPromedio").decimalValue()).isEqualByComparingTo("7.5");
+        // Los campos de antes siguen.
+        assertThat(uno.get("kda").decimalValue()).isEqualByComparingTo("3.63");
+        assertThat(uno.has("winrate")).isTrue();
+        assertThat(uno.has("notaPromedio")).isTrue();
+        assertThat(campeones.get(1).get("csPorMinuto").isNull()).isTrue();
+        assertThat(campeones.get(1).get("csPromedio").decimalValue()).isEqualByComparingTo("0");
+        assertThat(campeones.toString()).doesNotContain("puuid").doesNotContain("perfilId").doesNotContain("Farmero");
+    }
+
+    /** Campeón, CS, duración y K/D/A del Perfil "Farmero" en una Partida. */
+    private void fijar(String partida, int campeon, int cs, int duracion, int asesinatos, int muertes, int asistencias) {
+        jdbc.update("UPDATE partida SET duracion_segundos = ? WHERE riot_id = ?", duracion, partida);
+        jdbc.update("""
+                UPDATE participante SET campeon_id = ?, cs = ?, asesinatos = ?, muertes = ?, asistencias = ?
+                 WHERE partida_id = (SELECT id FROM partida WHERE riot_id = ?)
+                   AND perfil_id = (SELECT id FROM perfil WHERE puuid = 'puuid-farmero')""",
+                campeon, cs, asesinatos, muertes, asistencias, partida);
+    }
+
+    @Test
     void laFormaRecienteUsaLasUltimasEvaluablesConNota() throws Exception {
         enRiot("Formado", "puuid-formado", partida("LA2_89300", 420, -1, false), partida("LA2_89301", 440, -1, false),
                 partida("LA2_89302", 450, -1, false), partida("LA2_89303", 420, -1, true),
