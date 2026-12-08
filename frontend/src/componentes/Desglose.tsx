@@ -22,7 +22,7 @@ function formatoMetrica(metrica: string, valor: number, idioma: Idioma): string 
 export function Desglose({ metricas }: { metricas: MetricaDesglose[] }) {
   const { t, idioma } = useIdioma()
   // Orden fijo de la Fórmula; una métrica desconocida (Fórmula nueva) va al final con su código.
-  const ordenadas = [...metricas].sort((a, b) => indice(a.metrica) - indice(b.metrica))
+  const ordenadas = metricas.toSorted((a, b) => indice(a.metrica) - indice(b.metrica))
   return (
     <dl className="desglose">
       {ordenadas.map(({ metrica, valor, referencia }) => {

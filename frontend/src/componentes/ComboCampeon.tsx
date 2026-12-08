@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { useDeferredValue, useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { LARGO_BUSQUEDA, ordenarOpciones, type OpcionCampeon } from '../busquedaCampeon'
 import { useIdioma } from '../i18n/idioma'
 
@@ -29,9 +29,12 @@ export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
   const [texto, setTexto] = useState('')
   const [activa, setActiva] = useState(0)
 
-  const { masJugados: arriba, resto } = ordenarOpciones(opciones, masJugados, texto, idioma)
+  // El campo muestra cada tecla al instante; filtrar ~170 campeones puede ir un render detrás (KAN-65).
+  // Lista, teclado y anuncio usan el mismo texto diferido, así nunca se desfasan entre sí.
+  const busqueda = useDeferredValue(texto)
+  const { masJugados: arriba, resto } = ordenarOpciones(opciones, masJugados, busqueda, idioma)
   // Lista plana para el teclado: "Todos" (solo sin búsqueda), más jugados y resto.
-  const planas: (OpcionCampeon | null)[] = [...(texto === '' ? [null] : []), ...arriba, ...resto]
+  const planas: (OpcionCampeon | null)[] = [...(busqueda === '' ? [null] : []), ...arriba, ...resto]
   const idOpcion = (o: OpcionCampeon | null) => `${id}-${o === null ? 'todos' : o.id}`
   const seleccionado = opciones.find((o) => o.id === valor)
   const activaVisible = abierto && planas.length > 0 ? planas[Math.min(activa, planas.length - 1)] : undefined
@@ -141,7 +144,7 @@ export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
           // Un clic en la lista (barra de scroll, títulos) no le quita el foco al campo ni la cierra.
           onMouseDown={(e) => e.preventDefault()}
         >
-          {texto === '' && opcion(null)}
+          {busqueda === '' && opcion(null)}
           {arriba.length > 0 && (
             <li role="presentation">
               <ul role="group" aria-labelledby={`${id}-g1`} className="combo__grupo">
@@ -173,7 +176,7 @@ export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
       )}
       {/* Siempre montado: anuncia cuántos resultados hay mientras se escribe. */}
       <p className="solo-lector" role="status">
-        {abierto && texto !== '' ? textoResultados(cantidad, t) : ''}
+        {abierto && busqueda !== '' ? textoResultados(cantidad, t) : ''}
       </p>
     </div>
   )

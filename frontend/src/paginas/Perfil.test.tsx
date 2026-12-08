@@ -341,6 +341,39 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     expect(screen.queryByRole('heading', { name: /Resumen/ })).not.toBeInTheDocument()
   })
 
+  it('dos filtros seguidos: gana el último aunque la respuesta del primero llegue después (KAN-65)', async () => {
+    let soltarFlex: () => void = () => {}
+    const json = (cuerpo: unknown) => new Response(JSON.stringify(cuerpo))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = new URL(url)
+        const clave = `${init?.method ?? 'GET'} ${u.pathname}${u.search}`
+        if (clave === `GET ${RUTA}`) return json(perfil())
+        if (clave === `GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440`) {
+          // La primera página de Flex llega tarde, cuando ya se eligió también un rol (el doble no
+          // atiende el abort: así se prueba que la respuesta de una clave vieja se descarta).
+          await new Promise<void>((resolver) => (soltarFlex = resolver))
+          return json(pagina([partida({ id: 'LA2_900', cola: { id: 440, nombre: 'Flex', evaluable: true } })], 0, false))
+        }
+        if (clave === `GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440&rol=UTILITY`) return json(pagina([], 0, false))
+        throw new Error(`sin simular: ${clave}`)
+      }),
+    )
+    renderizarPerfil()
+    await screen.findByRole('heading', { name: 'Resumen de la Partida' })
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Flex' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'UTILITY')
+
+    expect(await screen.findByText('No hay Partidas con estos filtros.')).toBeInTheDocument()
+    // Se espera a que la respuesta tardía se procese antes de afirmar.
+    await act(async () => soltarFlex())
+    expect(screen.getByText('No hay Partidas con estos filtros.')).toBeInTheDocument()
+    expect(filas()).toHaveLength(0)
+    expect(screen.getByRole('tab', { name: 'Flex' })).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('cambiar de pestaña mientras Actualizar recarga el Perfil no deja la lista cargando para siempre (KAN-62)', async () => {
     let getsPerfil = 0
     const json = (cuerpo: unknown) => Promise.resolve(new Response(JSON.stringify(cuerpo)))

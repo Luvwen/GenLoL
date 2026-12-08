@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useLoaderData, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { ApiError } from '../api/cliente'
 import {
@@ -92,8 +92,11 @@ function PantallaPerfil({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' 
   const listaVigente = perfilAlDia && historial
   const masJugados = useMasJugados(region, riotId, filtros.cola, perfilAlDia ? recarga : -1)
 
+  // Cambiar un filtro no es urgente (KAN-65). El router ya hace sus actualizaciones en una transición;
+  // esto deja explícita la intención. La espera de la lista nueva la muestra el propio historial.
+  const [, iniciarCambio] = useTransition()
   const cambiarFiltros = useCallback(
-    (nuevos: Filtros) => setParametros(parametrosDeFiltros(nuevos), { replace: false }),
+    (nuevos: Filtros) => iniciarCambio(() => setParametros(parametrosDeFiltros(nuevos), { replace: false })),
     [setParametros],
   )
 
