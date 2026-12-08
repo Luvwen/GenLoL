@@ -3,7 +3,7 @@ import type { PartidaResumen, ParticipanteResumen } from '../api/perfiles'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { formatoDuracion, formatoFecha, formatoNota, formatoNumero, formatoPorcentaje } from '../formato'
-import { claseNivel, nivelDeNota } from '../niveles'
+import { claseNivel, decoracionPartida, nivelDeNota, type Decoracion } from '../niveles'
 import type { RiotId } from '../riotId'
 import { Campeon, RetratoCampeon } from './Campeon'
 import { IconoRecurso } from './Recursos'
@@ -13,10 +13,19 @@ import { rutaPartida, rutaPersonaje } from '../rutas'
 
 const SLOTS = 7
 
+/** Clases de la decoración por Nota (KAN-59): listas cerradas, sin estilos inline (CSP). */
+const CLASE_DECORACION: Record<NonNullable<Decoracion> | 'ninguna', string> = {
+  glow: ' historial__item--glow',
+  excelencia: ' borde-excelencia',
+  ninguna: '',
+}
+
 /**
  * Fila del historial v2 (KAN-48): resultado y cola; campeón, nivel, hechizos, runas e ítems; KDA,
  * CS/min, KP y daño; Nota y Puesto destacados; y los 10 jugadores con los duos marcados. Nunca el
  * Desglose (eso está en el detalle). En Partidas viejas, lo que falta queda como espacio vacío.
+ * Compacta (KAN-59): fondo teñido por resultado, glow dorado con Nota > 8 y borde de excelencia con
+ * 9,5 o más; los 10 jugadores se ven solo en escritorio.
  */
 export function FilaPartida({
   partida,
@@ -32,8 +41,9 @@ export function FilaPartida({
   const resultado = partida.estado === 'REMAKE' ? 'remake' : partida.gano ? 'victoria' : 'derrota'
   const items = Array.from({ length: SLOTS }, (_, i) => partida.items?.[i] ?? null)
   const rol = partida.rol && ROLES.has(partida.rol) ? t(`rol.${partida.rol}` as Clave) : null
+  const decoracion = decoracionPartida(partida.nota, partida.estado === 'ABANDONO')
   return (
-    <li className={`historial__item historial__item--${resultado}`}>
+    <li className={`historial__item historial__item--${resultado}${CLASE_DECORACION[decoracion ?? 'ninguna']}`}>
       <Link to={rutaPartida(partida.id, jugador)} className="fila-partida">
         <div className="fila-partida__juego">
           <span className="fila-partida__resultado">{t(`partida.${resultado}`)}</span>
@@ -121,7 +131,10 @@ function Metrica({ etiqueta, valor }: { etiqueta: string; valor: string | null }
   )
 }
 
-/** Los dos equipos en miniatura; los duos probables llevan anillo y una marca "D", no solo color. */
+/**
+ * Los dos equipos como retratos (KAN-59, solo en escritorio): el nombre va en el texto alternativo y
+ * el tooltip. El duo probable lleva anillo punteado y "(duo probable)" en el texto: no solo color.
+ */
 function Equipos({ participantes, jugador }: { participantes: ParticipanteResumen[]; jugador?: RiotId }) {
   const { t } = useIdioma()
   if (participantes.length === 0) return <div className="equipos-mini equipos-mini--vacio" aria-hidden="true" />
@@ -139,14 +152,6 @@ function Equipos({ participantes, jugador }: { participantes: ParticipanteResume
               return (
                 <li key={i} className={`mini${p.duo ? ' mini--duo' : ''}${esJugador ? ' mini--jugador' : ''}`}>
                   <RetratoCampeon id={p.campeonId} tamano={18} detalle={detalle} />
-                  <span className="mini__nombre" aria-hidden="true">
-                    {p.nombre}
-                  </span>
-                  {p.duo && (
-                    <span className="mini__duo" aria-hidden="true">
-                      D
-                    </span>
-                  )}
                 </li>
               )
             })}

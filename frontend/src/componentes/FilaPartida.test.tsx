@@ -86,7 +86,7 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(document.querySelectorAll('.fila-partida__items .icono--vacio')).toHaveLength(4)
   })
 
-  it('los 10 jugadores en miniatura; los duos con anillo, marca D y texto, no solo color', async () => {
+  it('los 10 jugadores como retratos; los duos con anillo y texto, no solo color (KAN-59)', async () => {
     fila()
     const equipos = screen.getByRole('group', { name: 'Jugadores de la Partida' })
     expect(within(equipos).getByRole('list', { name: 'Equipo azul' }).children).toHaveLength(5)
@@ -95,8 +95,7 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(within(equipos).getByRole('img', { name: 'Lee Sin, J1#LAS (duo probable)' })).toBeInTheDocument()
     expect(within(equipos).getByRole('img', { name: 'Campeón 207, J7#LAS' })).toBeInTheDocument()
     expect(equipos.querySelectorAll('.mini--duo')).toHaveLength(2)
-    expect(equipos.querySelectorAll('.mini__duo')).toHaveLength(2)
-    expect(equipos.querySelector('.mini--jugador')).toHaveTextContent('Jugador Uno')
+    expect(equipos.querySelector('.mini--jugador')).toContainElement(await within(equipos).findByRole('img', { name: /Jugador Uno#LAS/ }))
     // Los equipos van fuera del enlace de la fila.
     expect(screen.getAllByRole('link')[0]).not.toContainElement(equipos)
   })

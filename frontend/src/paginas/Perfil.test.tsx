@@ -59,6 +59,35 @@ const fila = (p = partida()) =>
 describe('fila del historial', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('la fila lleva la clase de su resultado y de su decoración por Nota (KAN-59)', () => {
+    const casos = [
+      [partida({ gano: true, nota: 7 }), 'historial__item--victoria', null],
+      [partida({ gano: false, nota: 8 }), 'historial__item--derrota', null],
+      [partida({ estado: 'REMAKE', gano: false, nota: null, puesto: null }), 'historial__item--remake', null],
+      [partida({ nota: 8.01 }), 'historial__item--victoria', 'historial__item--glow'],
+      [partida({ nota: 9.5 }), 'historial__item--victoria', 'borde-excelencia'],
+      [partida({ estado: 'ABANDONO', nota: 9.9, puesto: 10 }), 'historial__item--victoria', null],
+    ] as const
+    for (const [p, resultado, decoracion] of casos) {
+      const { container, unmount } = fila(p)
+      const li = container.querySelector('li')!
+      expect(li).toHaveClass('historial__item', resultado)
+      for (const clase of ['historial__item--glow', 'borde-excelencia']) {
+        if (clase === decoracion) expect(li).toHaveClass(clase)
+        else expect(li).not.toHaveClass(clase)
+      }
+      unmount()
+    }
+  })
+
+  it('la Nota de la fila usa la escala de KAN-55 en el límite (9 → nivel 8, 8,99 → nivel 7)', () => {
+    const { unmount } = fila(partida({ nota: 9 }))
+    expect(screen.getByText('9,0').closest('.calificacion__nota')).toHaveClass('nivel-8')
+    unmount()
+    fila(partida({ nota: 8.99 }))
+    expect(screen.getByText('9,0').closest('.calificacion__nota')).toHaveClass('nivel-7')
+  })
+
   it('una Partida evaluable muestra Nota y Puesto, y nada del Desglose', () => {
     fila()
     const enlace = screen.getByRole('link')
@@ -471,5 +500,28 @@ describe('filtro de campeón buscable (KAN-58)', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Flex' }))
     await vi.waitFor(async () => expect(await masJugados()).toEqual(['Campeón 103']))
+  })
+})
+
+describe('historial compacto (KAN-59)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('una lista mixta pone a cada fila su clase: victoria, derrota, Abandono con Nota alta sin glow y 9,5 con excelencia', async () => {
+    const items = [
+      partida({ id: 'LA2_1', gano: true, nota: 7.1 }),
+      partida({ id: 'LA2_2', gano: false, nota: 8.4 }),
+      partida({ id: 'LA2_3', gano: false, estado: 'ABANDONO', nota: 9.7, puesto: 10 }),
+      partida({ id: 'LA2_4', gano: true, nota: 9.5, puesto: 1 }),
+    ]
+    api({ [`GET ${RUTA}`]: { cuerpo: perfil({ historial: { items, pagina: 0, tamano: 20, hayMas: false } }) } })
+    renderizarPerfil()
+    await screen.findByRole('heading', { name: 'Resumen de las 4 Partidas' })
+    const filas = [...document.querySelectorAll('.historial > li')]
+    expect(filas.map((li) => li.className)).toEqual([
+      'historial__item historial__item--victoria',
+      'historial__item historial__item--derrota historial__item--glow',
+      'historial__item historial__item--derrota',
+      'historial__item historial__item--victoria borde-excelencia',
+    ])
   })
 })
