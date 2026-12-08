@@ -13,11 +13,12 @@ describe('App', () => {
     vi.unstubAllGlobals()
   })
 
-  it('muestra la API como conectada cuando /health responde UP', async () => {
+  it('muestra la marca y la API conectada cuando /health responde UP', async () => {
     mockFetch(async () => new Response(JSON.stringify({ status: 'UP' }), { status: 200 }))
 
     render(<App retryDelaysMs={NO_RETRIES} />)
 
+    expect(screen.getByRole('heading', { name: 'GenLoL' })).toBeInTheDocument()
     expect(await screen.findByText('Conectada')).toBeInTheDocument()
   })
 

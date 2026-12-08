@@ -1,0 +1,113 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SelectorIdioma } from '../componentes/SelectorIdioma'
+import { ProveedorIdioma } from '../i18n/idioma'
+import { Layout } from '../Layout'
+import { renderizar } from '../test-utils'
+import { DocumentoLegal } from './DocumentoLegal'
+import { DOCUMENTOS, EMAIL_CONTACTO, type Documento } from './textos'
+
+const AVISO_ES =
+  'GenLoL no está respaldado por Riot Games y no refleja las opiniones de Riot Games ni de nadie involucrado oficialmente en la producción o gestión de las propiedades de Riot Games. Riot Games y todas las propiedades asociadas son marcas comerciales o marcas registradas de Riot Games, Inc.'
+// Texto exacto de las Developer Policies de Riot.
+const AVISO_EN =
+  "GenLoL isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc."
+
+/** Con data router: el Layout usa ScrollRestoration. */
+const app = (ruta = '/') =>
+  render(
+    <ProveedorIdioma>
+      <RouterProvider
+        router={createMemoryRouter(
+          [
+            {
+              element: <Layout retryDelaysMs={[]} />,
+              children: [
+                { index: true, element: <p>inicio</p> },
+                { path: 'privacidad', element: <DocumentoLegal documento="privacidad" /> },
+                { path: 'terminos', element: <DocumentoLegal documento="terminos" /> },
+              ],
+            },
+          ],
+          { initialEntries: [ruta] },
+        )}
+      />
+    </ProveedorIdioma>,
+  )
+
+const sinContraste = { rules: { 'color-contrast': { enabled: false } } }
+
+describe('aviso legal, privacidad y términos', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'UP' }))))
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('el pie muestra el aviso de Riot en ES y EN con el texto exigido', async () => {
+    app()
+    expect(screen.getByText(AVISO_ES)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
+    expect(screen.getByText(AVISO_EN)).toBeInTheDocument()
+  })
+
+  it('el pie enlaza a privacidad y términos y las páginas cargan', async () => {
+    app()
+    const pie = screen.getByRole('navigation', { name: 'Información legal' })
+
+    await userEvent.click(within(pie).getByRole('link', { name: 'Privacidad' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Política de privacidad' })).toBeInTheDocument()
+
+    await userEvent.click(within(pie).getByRole('link', { name: 'Términos' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Términos de uso' })).toBeInTheDocument()
+  })
+
+  it('la privacidad dice qué datos se tratan, para qué, cuánto tiempo y cómo pedir la baja, con el correo enlazado', () => {
+    const { container } = app('/privacidad')
+
+    for (const titulo of ['Qué datos tratamos', 'Para qué los usamos', 'Cuánto tiempo los guardamos', 'Tus derechos y cómo eliminar un Perfil']) {
+      expect(screen.getByRole('heading', { level: 2, name: titulo })).toBeInTheDocument()
+    }
+    expect(screen.getByText(/No hay un plazo fijo/)).toBeInTheDocument()
+    const correos = screen.getAllByRole('link', { name: EMAIL_CONTACTO })
+    expect(correos.length).toBeGreaterThan(0)
+    for (const correo of correos) expect(correo).toHaveAttribute('href', `mailto:${EMAIL_CONTACTO}`)
+    expect(container.textContent).not.toContain('{email}')
+  })
+
+  it('cambia de idioma en caliente', async () => {
+    renderizar(
+      <>
+        <SelectorIdioma />
+        <DocumentoLegal documento="terminos" />
+      </>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeInTheDocument()
+  })
+
+  it('ES y EN tienen la misma estructura y ningún texto vacío', () => {
+    const forma = (d: Documento) => d.secciones.map((s) => [s.parrafos.length, s.lista?.length ?? 0])
+    for (const clave of ['privacidad', 'terminos'] as const) {
+      const es = DOCUMENTOS.es[clave]
+      const en = DOCUMENTOS.en[clave]
+      expect(forma(en)).toEqual(forma(es))
+      const textos = (d: Documento) => [d.titulo, d.actualizado, ...d.secciones.flatMap((s) => [s.titulo, ...s.parrafos, ...(s.lista ?? [])])]
+      for (const texto of [...textos(es), ...textos(en)]) expect(texto.trim()).not.toBe('')
+      // El correo de contacto aparece en las dos versiones.
+      expect(textos(es).some((t) => t.includes('{email}'))).toBe(true)
+      expect(textos(en).some((t) => t.includes('{email}'))).toBe(true)
+    }
+  })
+
+  it('las páginas legales pasan axe', async () => {
+    const { container } = app('/privacidad')
+    expect((await axe.run(container, sinContraste)).violations).toEqual([])
+  })
+})

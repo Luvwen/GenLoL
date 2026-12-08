@@ -35,6 +35,12 @@
 		</dependency>
 
 		<dependency>
+			<!-- Contrato OpenAPI en /v3/api-docs (sin Swagger UI); apagado salvo OPENAPI_ENABLED. -->
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+			<version>3.2.1</version>
+		</dependency>
+		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-flyway</artifactId>
 		</dependency>
@@ -75,7 +81,7 @@
 		<dependency>
 			<groupId>org.wiremock</groupId>
 			<artifactId>wiremock-standalone</artifactId>
-			<version>3.13.1</version>
+			<version>3.13.2</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
