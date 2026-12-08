@@ -6,9 +6,9 @@ import { Layout } from './Layout'
 import { DocumentoLegal } from './legal/DocumentoLegal'
 import { Inicio } from './paginas/Inicio'
 import { NoEncontrada } from './paginas/NoEncontrada'
-import { DetallePartida } from './paginas/DetallePartida'
-import { Perfil } from './paginas/Perfil'
-import { PerfilPersonaje } from './paginas/PerfilPersonaje'
+import { DetallePartida, rutaDatosPartida } from './paginas/DetallePartida'
+import { Perfil, rutaDatosPerfil } from './paginas/Perfil'
+import { PerfilPersonaje, rutaDatosPersonaje } from './paginas/PerfilPersonaje'
 
 export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
   return [
@@ -16,9 +16,9 @@ export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
       element: <Layout retryDelaysMs={retryDelaysMs} />,
       children: [
         { index: true, element: <Inicio /> },
-        { path: 'perfil/:region/:riotId', element: <Perfil /> },
-        { path: 'perfil/:region/:riotId/personaje/:campeonId', element: <PerfilPersonaje /> },
-        { path: 'partida/:id', element: <DetallePartida /> },
+        { path: 'perfil/:region/:riotId', element: <Perfil />, ...rutaDatosPerfil },
+        { path: 'perfil/:region/:riotId/personaje/:campeonId', element: <PerfilPersonaje />, ...rutaDatosPersonaje },
+        { path: 'partida/:id', element: <DetallePartida />, ...rutaDatosPartida },
         { path: 'privacidad', element: <DocumentoLegal documento="privacidad" /> },
         { path: 'terminos', element: <DocumentoLegal documento="terminos" /> },
         { path: '*', element: <NoEncontrada /> },
