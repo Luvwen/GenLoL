@@ -63,9 +63,14 @@ final class Respuestas {
     record Resumen(List<ResumenCampeon> campeones, List<CompaneroFrecuente> jugasteCon) {
     }
 
-    /** {@code winrate} en porcentaje (0 a 100); {@code notaPromedio} nula si ninguna Partida tiene Nota. */
+    /**
+     * {@code winrate} en porcentaje (0 a 100); {@code notaPromedio} nula si ninguna Partida tiene Nota.
+     * Asesinatos, muertes, asistencias y CS son promedios por Partida; {@code csPorMinuto} es nulo si la
+     * duración suma 0 (KAN-57).
+     */
     record ResumenCampeon(int campeonId, int partidas, int victorias, BigDecimal winrate, BigDecimal kda,
-            BigDecimal notaPromedio) {
+            BigDecimal notaPromedio, BigDecimal asesinatosPromedio, BigDecimal muertesPromedio,
+            BigDecimal asistenciasPromedio, BigDecimal csPromedio, BigDecimal csPorMinuto) {
     }
 
     /** Alguien que jugó en el mismo equipo al menos 2 Partidas; solo su Riot ID. */

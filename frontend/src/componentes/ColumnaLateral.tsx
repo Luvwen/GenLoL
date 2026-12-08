@@ -14,6 +14,7 @@ import {
 } from '../api/perfiles'
 import { formatoNota, formatoNumero, formatoPorcentaje } from '../formato'
 import { useIdioma } from '../i18n/idioma'
+import { claseNivel, nivelDeKda, nivelDeNota, nivelDeWinrate } from '../niveles'
 import type { CodigoRegion } from '../regiones'
 import type { RiotId } from '../riotId'
 import { rutaPerfil, rutaPersonaje } from '../rutas'
@@ -123,7 +124,14 @@ function Estado<T>({ consulta, children }: { consulta: Consulta<T>; children: (d
 
 const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-/** Campeones más jugados de la temporada; cada uno lleva a "tu estilo con…" (KAN-34). */
+/** Nota promedio desde la que la fila lleva el borde de excelencia (KAN-57). */
+const NOTA_EXCELENTE = 9
+
+/**
+ * Campeones más jugados de la temporada (KAN-57); cada uno lleva a "tu estilo con…" (KAN-34).
+ * Fila: [ícono] Nombre y Nota / CS (CS/min) · KDA / K/D/A · % de victorias / partidas, todo por
+ * Partida. KDA, % y Nota con la escala de KAN-55; con Nota promedio ≥ 9, borde de excelencia.
+ */
 export function ResumenCampeones({
   campeones,
   region,
@@ -139,21 +147,51 @@ export function ResumenCampeones({
   )
   if (validos.length === 0) return <p className="lateral__vacio">{t('campeones.vacio')}</p>
 
+  const decimal = (v: number | null) => (v === null ? '–' : formatoNumero(v, idioma, 1))
   return (
-    <ol className="lista-lateral">
+    <ol className="lista-lateral lista-lateral--campeones">
       {validos.slice(0, CAMPEONES_VISIBLES).map((c) => {
         const winrate = numero(c.winrate)
         const kda = numero(c.kda)
         const nota = numero(c.notaPromedio)
+        const cs = numero(c.csPromedio)
+        const csPorMinuto = numero(c.csPorMinuto)
+        const excelente = nota !== null && nota >= NOTA_EXCELENTE
         return (
           <li key={c.campeonId}>
-            <Link className="lista-lateral__fila" to={rutaPersonaje(region, riotId, c.campeonId)}>
-              <Campeon id={c.campeonId} />
-              <span className="lista-lateral__datos">
-                <span>{c.partidas === 1 ? t('campeones.partidaUna') : t('campeones.partidas').replace('{n}', String(c.partidas))}</span>
-                {winrate !== null && <span>{t('lateral.wr').replace('{wr}', formatoPorcentaje(winrate / 100, idioma))}</span>}
-                {kda !== null && <span>{t('campeones.kda').replace('{kda}', formatoNumero(kda, idioma, 2))}</span>}
-                {nota !== null && <span>{t('campeones.nota').replace('{nota}', formatoNota(nota, idioma))}</span>}
+            <Link
+              className={`lista-lateral__fila fila-campeon${excelente ? ' borde-excelencia' : ''}`}
+              to={rutaPersonaje(region, riotId, c.campeonId)}
+            >
+              <span className="fila-campeon__celda">
+                <span className="fila-campeon__nombre">
+                  <Campeon id={c.campeonId} />
+                  {nota !== null && (
+                    <span className={`fila-campeon__nota ${claseNivel(nivelDeNota(nota))}`}>
+                      <span className="solo-lector">{t('partida.nota')} </span>
+                      {formatoNota(nota, idioma)}
+                    </span>
+                  )}
+                </span>
+                <span className="fila-campeon__detalle">
+                  {cs === null ? '–' : t('campeones.cs').replace('{cs}', formatoNumero(cs, idioma)).replace('{porMin}', decimal(csPorMinuto))}
+                </span>
+              </span>
+              <span className="fila-campeon__celda fila-campeon__celda--numero">
+                <span className={claseNivel(nivelDeKda(kda))}>{kda === null ? '–' : t('campeones.kda').replace('{kda}', formatoNumero(kda, idioma, 2))}</span>
+                <span className="fila-campeon__detalle">
+                  <span className="solo-lector">{t('campeones.kdaLector')} </span>
+                  {[c.asesinatosPromedio, c.muertesPromedio, c.asistenciasPromedio].map((v) => decimal(numero(v))).join('/')}
+                </span>
+              </span>
+              <span className="fila-campeon__celda fila-campeon__celda--numero">
+                <span className={claseNivel(nivelDeWinrate(winrate))}>
+                  {winrate === null ? '–' : formatoPorcentaje(winrate / 100, idioma)}
+                  <span className="solo-lector"> {t('campeones.victoriasLector')}</span>
+                </span>
+                <span className="fila-campeon__detalle">
+                  {c.partidas === 1 ? t('campeones.partidaUna') : t('campeones.partidas').replace('{n}', String(c.partidas))}
+                </span>
               </span>
             </Link>
           </li>

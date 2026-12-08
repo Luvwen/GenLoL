@@ -131,6 +131,13 @@ export type ResumenCampeon = {
   winrate: number
   kda: number
   notaPromedio: number | null
+  /** Promedios por Partida (KAN-57). */
+  asesinatosPromedio: number
+  muertesPromedio: number
+  asistenciasPromedio: number
+  csPromedio: number
+  /** Null si la duración suma 0. */
+  csPorMinuto: number | null
 }
 
 export type CompaneroFrecuente = { nombre: string; etiqueta: string; partidas: number; victorias: number; winrate: number }

@@ -886,7 +886,73 @@ p {
 }
 
 .lista-lateral__fila:hover {
-  background: var(--superficie-alta);
+  background-color: var(--superficie-alta);
+}
+
+/* Campeones más jugados (KAN-57): nombre y CS · KDA y K/D/A · % y partidas, con separador entre filas. */
+.lista-lateral--campeones {
+  gap: 0;
+}
+
+.lista-lateral--campeones > li + li {
+  border-top: 1px solid var(--borde);
+}
+
+.fila-campeon {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--espacio-4);
+  align-items: center;
+  margin-block: var(--espacio-1);
+  /* Mismo borde (transparente) que la fila de excelencia: no cambia la alineación. */
+  border: 2px solid transparent;
+}
+
+/* Al pasar el mouse por una fila de excelencia cambia solo el relleno, no el borde multicolor. */
+.fila-campeon.borde-excelencia:hover {
+  --fondo-excelencia: var(--superficie-alta);
+}
+
+.fila-campeon__celda {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  font-size: var(--texto-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.fila-campeon__celda--numero {
+  justify-items: end;
+  font-weight: 600;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.fila-campeon__nombre {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-width: 0;
+  font-weight: 600;
+}
+
+.fila-campeon__nombre .campeon {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fila-campeon__nota {
+  flex: none;
+  font-size: var(--texto-xs);
+  font-weight: 650;
+}
+
+.fila-campeon__detalle {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .lista-lateral__nombre {

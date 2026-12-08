@@ -145,7 +145,34 @@ test('Perfil v2 completo: columna lateral con cambio de cola y link de campeón,
       json: flex
         ? { campeones: [], jugasteCon: [] }
         : {
-            campeones: [{ campeonId: 103, partidas: 2, victorias: 1, winrate: 50, kda: 3.2, notaPromedio: 6.5 }],
+            campeones: [
+              {
+                campeonId: 103,
+                partidas: 2,
+                victorias: 1,
+                winrate: 50,
+                kda: 3.2,
+                notaPromedio: 6.5,
+                asesinatosPromedio: 7.1,
+                muertesPromedio: 4.2,
+                asistenciasPromedio: 8,
+                csPromedio: 152,
+                csPorMinuto: 6.8,
+              },
+              {
+                campeonId: 62,
+                partidas: 1,
+                victorias: 1,
+                winrate: 100,
+                kda: 6,
+                notaPromedio: 9.2,
+                asesinatosPromedio: 10,
+                muertesPromedio: 2,
+                asistenciasPromedio: 2,
+                csPromedio: 210,
+                csPorMinuto: 7.5,
+              },
+            ],
             jugasteCon: [{ nombre: 'Compa', etiqueta: 'LAS', partidas: 2, victorias: 1, winrate: 50 }],
           },
     })
@@ -168,6 +195,14 @@ test('Perfil v2 completo: columna lateral con cambio de cola y link de campeón,
     await expect(emblema).toBeVisible()
     expect(await emblema.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
     await expect(lateral.getByText('Compa#LAS')).toBeVisible()
+    // Campeones (KAN-57): CS y K/D/A por Partida, separador entre filas y borde de excelencia con Nota ≥ 9.
+    const filasCampeon = lateral.locator('.fila-campeon')
+    await expect(filasCampeon.nth(0)).toContainText('152 CS (6,8/min)')
+    await expect(filasCampeon.nth(0)).toContainText('7,1/4,2/8,0')
+    await expect(filasCampeon.nth(0)).not.toHaveClass(/borde-excelencia/)
+    await expect(filasCampeon.nth(1)).toHaveClass(/borde-excelencia/)
+    const separador = await lateral.locator('.lista-lateral--campeones > li').nth(1).evaluate((e) => getComputedStyle(e).borderTopWidth)
+    expect(separador).toBe('1px')
     await expect(page.locator('.historial > li')).toHaveCount(2)
 
     const columnas = await page.locator('.perfil__cuerpo').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)
