@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Link, useLoaderData, useRevalidator, type LoaderFunctionArgs } from 'react-router'
+import { Link, useLoaderData, type LoaderFunctionArgs } from 'react-router'
 import { ApiError } from '../api/cliente'
 import { ID_CAMPEON, obtenerRasgosPersonaje, type RasgosPersonaje } from '../api/perfiles'
 import { Campeon } from '../componentes/Campeon'
@@ -13,6 +12,7 @@ import { riotIdDeRuta, type RiotId } from '../riotId'
 import { rutaPerfil } from '../rutas'
 import { soloSiCambiaLaRuta } from './cargas'
 import { NoEncontrada } from './NoEncontrada'
+import { useRecarga } from './useRecarga'
 
 /** Tope para mostrar la espera: un Retry-After enorme no aporta. */
 const ESPERA_MAXIMA_S = 3600
@@ -65,9 +65,8 @@ export function PerfilPersonaje() {
 function PantallaPersonaje({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' }> }) {
   const { region, riotId, campeonId, carga } = datos
   const { t } = useIdioma()
-  const { revalidate } = useRevalidator()
-  // Los datos de los que se espera reemplazo tras Reintentar: mientras sigan vigentes, se ve la carga.
-  const [reintentando, setReintentando] = useState<DatosRuta | null>(null)
+  // Tras Reintentar se ve la carga hasta que llega la respuesta nueva.
+  const [reintentando, recargar] = useRecarga<'reintento'>(datos)
 
   const volver = (
     <Link to={rutaPerfil(region, riotId)} className="personaje__volver">
@@ -88,15 +87,12 @@ function PantallaPersonaje({ datos }: { datos: Extract<DatosRuta, { tipo: 'valid
           <span className="personaje__etiqueta">#{riotId.etiqueta}</span>
         </p>
       </header>
-      {reintentando === datos ? (
+      {reintentando ? (
         <Cargando />
       ) : (
         <Contenido
           carga={carga}
-          onReintentar={() => {
-            setReintentando(datos)
-            void revalidate()
-          }}
+          onReintentar={() => recargar('reintento')}
         />
       )}
     </div>

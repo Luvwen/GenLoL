@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Link, useLoaderData, useRevalidator, useSearchParams, type LoaderFunctionArgs } from 'react-router'
+import { Link, useLoaderData, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { ApiError } from '../api/cliente'
 import { ID_PARTIDA, obtenerPartida, type Participante, type Partida, type Rasgos } from '../api/partidas'
 import { RetratoCampeon } from '../componentes/Campeon'
@@ -17,6 +16,7 @@ import { formatoDuracion, formatoFecha, formatoNota } from '../formato'
 import { riotIdDeRuta, riotIdEnRuta } from '../riotId'
 import { soloSiCambiaLaRuta } from './cargas'
 import { NoEncontrada } from './NoEncontrada'
+import { useRecarga } from './useRecarga'
 
 /**
  * Detalle de una Partida (KAN-24, v2 en KAN-49): pestaña de equipos lado a lado con totales y
@@ -56,19 +56,15 @@ function PantallaPartida({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida'
   const { carga } = datos
   const { t, idioma } = useIdioma()
   const [parametros, setParametros] = useSearchParams()
-  const { revalidate } = useRevalidator()
-  // Los datos de los que se espera reemplazo tras Reintentar: mientras sigan vigentes, se ve la carga.
-  const [reintentando, setReintentando] = useState<DatosRuta | null>(null)
+  // Tras Reintentar se ve la carga hasta que llega la respuesta nueva.
+  const [reintentando, recargar] = useRecarga<'reintento'>(datos)
 
-  if (reintentando === datos) return <Cargando />
+  if (reintentando) return <Cargando />
   if (carga.tipo === 'noEncontrada') return <NoEncontrada />
   if (carga.tipo === 'error')
     return (
       <ErrorEstado
-        onReintentar={() => {
-          setReintentando(datos)
-          void revalidate()
-        }}
+        onReintentar={() => recargar('reintento')}
       />
     )
 

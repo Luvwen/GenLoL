@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useLoaderData, useRevalidator, useSearchParams, type LoaderFunctionArgs } from 'react-router'
+import { useLoaderData, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { ApiError } from '../api/cliente'
 import {
   obtenerPerfil,
@@ -26,6 +26,7 @@ import { soloSiCambiaLaRuta } from './cargas'
 import { NoEncontrada } from './NoEncontrada'
 import { useGeneracion } from './useGeneracion'
 import { useHistorial } from './useHistorial'
+import { useRecarga } from './useRecarga'
 
 /** Resultado del GET del Perfil: cada desenlace es un estado de la pantalla, el loader nunca lanza. */
 type CargaPerfil = { tipo: 'listo'; perfil: DatosPerfil } | { tipo: 'noEncontrado' } | { tipo: 'error' }
@@ -70,18 +71,15 @@ function PantallaPerfil({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' 
   const { region, riotId, carga: cargaPerfil } = datos
   const { t } = useIdioma()
   const [parametros, setParametros] = useSearchParams()
-  const revalidador = useRevalidator()
   // Los filtros viven en la URL (validados contra listas cerradas): atrás/adelante los recupera.
   const filtros = filtrosDeUrl(parametros)
   // Cada revalidación trae otros datos de la ruta: la generación numera las cargas del Perfil.
   const recarga = useGeneracion(datos)
-  // Los datos de los que se espera reemplazo (Reintentar, Actualizar): mientras sigan siendo los
-  // vigentes, la pantalla muestra que carga; el router los cambia cuando el loader termina.
-  const [reintentando, setReintentando] = useState<DatosRuta | null>(null)
-  const [actualizando, setActualizando] = useState<DatosRuta | null>(null)
+  // Reintentar muestra la carga en lugar del error; Actualizar deja la cabecera y recarga la lista.
+  const [recargando, recargar] = useRecarga<'reintento' | 'actualizacion'>(datos)
   const [nuevas, setNuevas] = useState<number | null>(null)
 
-  const perfilAlDia = cargaPerfil.tipo === 'listo' && actualizando !== datos
+  const perfilAlDia = cargaPerfil.tipo === 'listo' && recargando !== 'actualizacion'
   // Las páginas con filtros se piden cuando el Perfil ya existe: si el GET lo está importando,
   // /partidas todavía daría 404. Hasta entonces, los filtros esperan con la lista en carga.
   const historial = useHistorial({
@@ -99,26 +97,21 @@ function PantallaPerfil({ datos }: { datos: Extract<DatosRuta, { tipo: 'valida' 
     [setParametros],
   )
 
-  const { revalidate } = revalidador
   const alActualizar = useCallback(
     ({ partidasNuevas }: ResultadoActualizacion) => {
       setNuevas(partidasNuevas)
       // Las nuevas aparecen arriba: la lista se reinicia con el Perfil recargado.
-      setActualizando(datos)
-      void revalidate()
+      recargar('actualizacion')
     },
-    [datos, revalidate],
+    [recargar],
   )
 
-  if (reintentando === datos) return <Cargando />
+  if (recargando === 'reintento') return <Cargando />
   if (cargaPerfil.tipo === 'noEncontrado') return <NoEncontrada />
   if (cargaPerfil.tipo === 'error')
     return (
       <ErrorEstado
-        onReintentar={() => {
-          setReintentando(datos)
-          void revalidate()
-        }}
+        onReintentar={() => recargar('reintento')}
       />
     )
 

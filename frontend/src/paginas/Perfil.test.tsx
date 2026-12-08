@@ -341,6 +341,43 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     expect(screen.queryByRole('heading', { name: /Resumen/ })).not.toBeInTheDocument()
   })
 
+  it('cambiar de pestaña mientras Actualizar recarga el Perfil no deja la lista cargando para siempre (KAN-62)', async () => {
+    let getsPerfil = 0
+    const json = (cuerpo: unknown) => Promise.resolve(new Response(JSON.stringify(cuerpo)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const u = new URL(url)
+        const clave = `${init?.method ?? 'GET'} ${u.pathname}${u.search}`
+        if (clave === `GET ${RUTA}`) {
+          getsPerfil++
+          // La recarga de Actualizar queda en vuelo: la navegación de solo query la aborta.
+          if (getsPerfil === 2)
+            return new Promise<Response>((_resolver, rechazar) =>
+              init!.signal!.addEventListener('abort', () => rechazar(new DOMException('abortado', 'AbortError'))),
+            )
+          return json(perfil())
+        }
+        if (clave === `POST ${RUTA}/actualizar`)
+          return json({ partidasNuevas: 0, proximaActualizacion: new Date(Date.now() + 300_000).toISOString() })
+        if (clave === `GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440`)
+          return json(pagina([partida({ id: 'LA2_900', cola: { id: 440, nombre: 'Flex', evaluable: true } })], 0, false))
+        return Promise.reject(new Error(`sin simular: ${clave}`))
+      }),
+    )
+    renderizarPerfil()
+    await userEvent.click(await screen.findByRole('button', { name: 'Actualizar' }))
+    await vi.waitFor(() => expect(getsPerfil).toBe(2))
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Flex' }))
+
+    // La revalidación interrumpida se vuelve a pedir y la lista de Flex termina de cargar.
+    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida' })).toBeInTheDocument()
+    expect(getsPerfil).toBe(3)
+    expect(filas()).toHaveLength(1)
+    expect(enHistorial().queryByText('Cargando…')).not.toBeInTheDocument()
+  })
+
   it('elegir un campeón pide con campeon= y reinicia la lista; uno fuera del catálogo conserva su opción', async () => {
     vi.stubGlobal('IntersectionObserver', ObservadorFalso)
     const pedidos = api({
