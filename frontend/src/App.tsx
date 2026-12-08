@@ -29,24 +29,24 @@ export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
               path: 'perfil/:region/:riotId',
               ...perezosa,
               lazy: async () => {
-                const { Perfil, cargarPerfil, rutaDatosPerfil } = await import('./paginas/Perfil')
-                return { Component: Perfil, loader: cargarPerfil, shouldRevalidate: rutaDatosPerfil.shouldRevalidate }
+                const { Perfil, rutaDatosPerfil } = await import('./paginas/Perfil')
+                return { Component: Perfil, loader: rutaDatosPerfil.loader, shouldRevalidate: rutaDatosPerfil.shouldRevalidate }
               },
             },
             {
               path: 'perfil/:region/:riotId/personaje/:campeonId',
               ...perezosa,
               lazy: async () => {
-                const { PerfilPersonaje, cargarPersonaje, rutaDatosPersonaje } = await import('./paginas/PerfilPersonaje')
-                return { Component: PerfilPersonaje, loader: cargarPersonaje, shouldRevalidate: rutaDatosPersonaje.shouldRevalidate }
+                const { PerfilPersonaje, rutaDatosPersonaje } = await import('./paginas/PerfilPersonaje')
+                return { Component: PerfilPersonaje, loader: rutaDatosPersonaje.loader, shouldRevalidate: rutaDatosPersonaje.shouldRevalidate }
               },
             },
             {
               path: 'partida/:id',
               ...perezosa,
               lazy: async () => {
-                const { DetallePartida, cargarPartida, rutaDatosPartida } = await import('./paginas/DetallePartida')
-                return { Component: DetallePartida, loader: cargarPartida, shouldRevalidate: rutaDatosPartida.shouldRevalidate }
+                const { DetallePartida, rutaDatosPartida } = await import('./paginas/DetallePartida')
+                return { Component: DetallePartida, loader: rutaDatosPartida.loader, shouldRevalidate: rutaDatosPartida.shouldRevalidate }
               },
             },
             {

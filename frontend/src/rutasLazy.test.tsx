@@ -26,4 +26,5 @@ describe('fallo al cargar una ruta perezosa (KAN-63)', () => {
     // El layout (cabecera con la marca) sigue en pantalla.
     expect(screen.getByRole('link', { name: 'GenLoL' })).toBeInTheDocument()
   })
+
 })
