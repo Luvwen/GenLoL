@@ -54,10 +54,13 @@ export type Decoracion = 'glow' | 'excelencia' | null
 
 /**
  * Decoración de una fila del historial según su Nota (KAN-59): más de 8 → glow dorado; 9,5 o más →
- * borde de excelencia. Un Abandono nunca se decora, aunque traiga una Nota; sin Nota, tampoco.
+ * borde de excelencia. Se compara la Nota redondeada a 1 decimal, la que se ve: un 8,04 se muestra
+ * "8,0" y no lleva glow; un 9,46 se muestra "9,5" y lleva el borde. Un Abandono nunca se decora,
+ * aunque traiga una Nota; sin Nota, tampoco.
  */
 export function decoracionPartida(nota: number | null | undefined, abandono: boolean): Decoracion {
   if (abandono || nota == null || Number.isNaN(nota)) return null
-  if (nota >= NOTA_EXCELENCIA) return 'excelencia'
-  return nota > NOTA_GLOW ? 'glow' : null
+  const visible = Math.round(nota * 10) / 10
+  if (visible >= NOTA_EXCELENCIA) return 'excelencia'
+  return visible > NOTA_GLOW ? 'glow' : null
 }

@@ -41,7 +41,12 @@ export function Campeon({ id }: { id: number }) {
   const campeon = useContext(ContextoCatalogo)?.get(id)
   const [imagenRota, setImagenRota] = useState<string | null>(null)
 
-  if (!campeon) return <span className="campeon">{t('partida.campeon').replace('{id}', String(id))}</span>
+  if (!campeon)
+    return (
+      <span className="campeon">
+        <span className="campeon__nombre">{t('partida.campeon').replace('{id}', String(id))}</span>
+      </span>
+    )
   return (
     <span className="campeon">
       {imagenRota === campeon.imagen ? (
@@ -60,7 +65,8 @@ export function Campeon({ id }: { id: number }) {
           onError={() => setImagenRota(campeon.imagen)}
         />
       )}
-      {campeon.nombre}
+      {/* En su propio span: donde no entra, se corta con "…" (KAN-59). */}
+      <span className="campeon__nombre">{campeon.nombre}</span>
     </span>
   )
 }

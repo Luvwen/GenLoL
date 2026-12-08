@@ -186,8 +186,12 @@ describe('accesibilidad de la escala', () => {
 describe('decoracionPartida (KAN-59)', () => {
   it.each([
     [8, false, null],
-    [8.01, false, 'glow'],
-    [9.49, false, 'glow'],
+    // Se compara lo que se ve (1 decimal): 8,04 → "8,0"; 8,06 → "8,1"; 9,44 → "9,4"; 9,46 → "9,5".
+    [8.04, false, null],
+    [8.06, false, 'glow'],
+    [8.1, false, 'glow'],
+    [9.44, false, 'glow'],
+    [9.46, false, 'excelencia'],
     [9.5, false, 'excelencia'],
     [10, false, 'excelencia'],
     [9.8, true, null],

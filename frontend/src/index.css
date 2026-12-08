@@ -1477,11 +1477,11 @@ p {
     grid-area: cola;
   }
 
-  .fila-partida__juego > :nth-child(3) {
+  .fila-partida__fecha {
     grid-area: fecha;
   }
 
-  .fila-partida__juego > :nth-child(4) {
+  .fila-partida__duracion {
     grid-area: duracion;
   }
 
@@ -2315,6 +2315,17 @@ p {
 .historial__personaje .campeon__imagen {
   width: 16px;
   height: 16px;
+}
+
+/* Un nombre largo se corta con "…": el nombre accesible del enlace sigue completo. */
+.historial__personaje .campeon {
+  min-width: 0;
+}
+
+.historial__personaje .campeon__nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .historial__personaje:hover {

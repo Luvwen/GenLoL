@@ -64,7 +64,7 @@ describe('fila del historial', () => {
       [partida({ gano: true, nota: 7 }), 'historial__item--victoria', null],
       [partida({ gano: false, nota: 8 }), 'historial__item--derrota', null],
       [partida({ estado: 'REMAKE', gano: false, nota: null, puesto: null }), 'historial__item--remake', null],
-      [partida({ nota: 8.01 }), 'historial__item--victoria', 'historial__item--glow'],
+      [partida({ nota: 8.1 }), 'historial__item--victoria', 'historial__item--glow'],
       [partida({ nota: 9.5 }), 'historial__item--victoria', 'borde-excelencia'],
       [partida({ estado: 'ABANDONO', nota: 9.9, puesto: 10 }), 'historial__item--victoria', null],
     ] as const

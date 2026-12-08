@@ -48,10 +48,10 @@ export function FilaPartida({
         <div className="fila-partida__juego">
           <span className="fila-partida__resultado">{t(`partida.${resultado}`)}</span>
           <span className="fila-partida__cola">{partida.cola.nombre}</span>
-          <span className="fila-partida__meta">
+          <span className="fila-partida__meta fila-partida__fecha">
             <time dateTime={partida.inicio}>{formatoFecha(partida.inicio, idioma)}</time>
           </span>
-          <span className="fila-partida__meta">
+          <span className="fila-partida__meta fila-partida__duracion">
             {formatoDuracion(partida.duracionSegundos)}
             {rol && <> · {rol}</>}
           </span>
