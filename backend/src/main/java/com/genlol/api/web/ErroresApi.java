@@ -61,6 +61,10 @@ class ErroresApi extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
             HttpStatusCode statusCode, WebRequest request) {
         ResponseEntity<Object> respuesta = super.handleExceptionInternal(ex, body, headers, statusCode, request);
+        if (respuesta != null && respuesta.getBody() instanceof ProblemDetail problema && statusCode.value() == 400) {
+            // Spring repite el valor recibido ("Failed to convert 'pagina' with value: '...'"): sin eco.
+            problema.setDetail("Parámetro inválido");
+        }
         if (respuesta != null && respuesta.getBody() instanceof ProblemDetail problema
                 && (problema.getProperties() == null || !problema.getProperties().containsKey("codigo"))) {
             problema.setProperty("codigo", switch (statusCode.value()) {

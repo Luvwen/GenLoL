@@ -11,13 +11,15 @@ export function Cargando({ texto }: { texto?: string }) {
   )
 }
 
-export function ErrorEstado({ texto, onReintentar }: { texto?: string; onReintentar?: () => void }) {
+type ErrorProps = { texto?: string; onReintentar?: () => void; reintentarDeshabilitado?: boolean }
+
+export function ErrorEstado({ texto, onReintentar, reintentarDeshabilitado }: ErrorProps) {
   const { t } = useIdioma()
   return (
     <div className="estado estado--error" role="alert">
       <p>{texto ?? t('estado.error')}</p>
       {onReintentar && (
-        <Boton variante="secundario" onClick={onReintentar}>
+        <Boton variante="secundario" onClick={onReintentar} disabled={reintentarDeshabilitado}>
           {t('estado.reintentar')}
         </Boton>
       )}

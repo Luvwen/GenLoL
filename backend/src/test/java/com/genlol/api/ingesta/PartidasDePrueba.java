@@ -54,7 +54,8 @@ final class PartidasDePrueba {
                     .append(",\"gameEndedInEarlySurrender\":false,\"timePlayed\":1800,\"kills\":1,\"deaths\":1,")
                     .append("\"assists\":1,\"totalMinionsKilled\":100,\"neutralMinionsKilled\":10,\"goldEarned\":9000,")
                     .append("\"totalDamageDealtToChampions\":12000,\"visionScore\":20,\"damageDealtToObjectives\":3000,")
-                    .append("\"turretKills\":1,\"dragonKills\":0,\"baronKills\":0}");
+                    .append("\"turretKills\":1,\"dragonKills\":0,\"baronKills\":0,")
+                    .append("\"profileIcon\":").append(1000 + i).append(",\"summonerLevel\":").append(100 + i).append('}');
         }
         return sb.append("]}}").toString();
     }
@@ -88,5 +89,49 @@ final class PartidasDePrueba {
                     .append(",\"turretKills\":0,\"dragonKills\":0,\"baronKills\":0}");
         }
         return sb.append("]}}").toString();
+    }
+
+    /** Ítems, hechizos, runas y nivel de un jugador como en Match-v5 (slots 2, 4 y 5 vacíos). */
+    static final String EQUIPAMIENTO = "\"item0\":3006,\"item1\":3031,\"item2\":0,\"item3\":6672,\"item4\":0,"
+            + "\"item5\":0,\"item6\":3340,\"summoner1Id\":4,\"summoner2Id\":14,\"champLevel\":16,"
+            + "\"perks\":{\"statPerks\":{\"defense\":5001},\"styles\":["
+            + "{\"description\":\"primaryStyle\",\"style\":8000,\"selections\":[{\"perk\":8005,\"var1\":1},{\"perk\":9111}]},"
+            + "{\"description\":\"subStyle\",\"style\":8100,\"selections\":[{\"perk\":8139}]}]}";
+
+    /** info.teams como en Match-v5: el 100 gana con 8 torres, 3 dragones y 1 barón. */
+    static final String EQUIPOS = "[{\"teamId\":100,\"win\":true,\"bans\":[],\"objectives\":{"
+            + "\"baron\":{\"first\":true,\"kills\":1},\"champion\":{\"first\":true,\"kills\":30},"
+            + "\"dragon\":{\"first\":true,\"kills\":3},\"inhibitor\":{\"first\":true,\"kills\":1},"
+            + "\"riftHerald\":{\"first\":true,\"kills\":1},\"tower\":{\"first\":true,\"kills\":8}}},"
+            + "{\"teamId\":200,\"win\":false,\"bans\":[],\"objectives\":{"
+            + "\"baron\":{\"first\":false,\"kills\":0},\"champion\":{\"first\":false,\"kills\":12},"
+            + "\"dragon\":{\"first\":false,\"kills\":1},\"inhibitor\":{\"first\":false,\"kills\":0},"
+            + "\"riftHerald\":{\"first\":false,\"kills\":0},\"tower\":{\"first\":false,\"kills\":3}}}]";
+
+    /**
+     * Partida de diez con los datos de KAN-45 en todos los jugadores y en info.teams. Con
+     * {@code equipamientoPrimero} se reemplazan los campos de equipamiento del primer jugador
+     * (fragmento JSON sin llaves; "" = sin esos campos) y con {@code equipos} el valor de info.teams
+     * (null = sin el campo).
+     */
+    static String jsonCompleto(String id, String puuidBuscado, String equipamientoPrimero, String equipos) {
+        String base = json(id, puuidBuscado, 420, 10);
+        StringBuilder sb = new StringBuilder();
+        int desde = 0;
+        // Cada jugador del JSON base termina en su nivel de invocador: los campos van antes de su "}".
+        for (int jugador = 0, nivel; (nivel = base.indexOf("\"summonerLevel\":", desde)) >= 0; jugador++) {
+            int fin = base.indexOf('}', nivel);
+            String extra = jugador == 0 && equipamientoPrimero != null ? equipamientoPrimero : EQUIPAMIENTO;
+            sb.append(base, desde, fin).append(extra.isEmpty() ? "" : "," + extra);
+            desde = fin;
+        }
+        sb.append(base.substring(desde));
+        String completo = sb.toString();
+        return equipos == null ? completo
+                : completo.substring(0, completo.length() - 2) + ",\"teams\":" + equipos + "}}";
+    }
+
+    static PartidaRiot leer(String json) {
+        return tools.jackson.databind.json.JsonMapper.builder().build().readValue(json, PartidaRiot.class);
     }
 }

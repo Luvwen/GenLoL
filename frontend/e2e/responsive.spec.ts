@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+// Data Dragon se corta: el E2E no depende de la red externa.
+test.beforeEach(async ({ page }) => {
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+})
 
 for (const ancho of [360, 768, 1440]) {
   test(`sin scroll horizontal a ${ancho}px`, async ({ page }) => {
@@ -31,3 +38,57 @@ test('la página de inicio pasa axe (incluido el contraste)', async ({ page }) =
 
   expect(resultado.violations).toEqual([])
 })
+
+for (const ancho of [360, 1440]) {
+  test(`el inicio con búsquedas recientes y "Qué es la Nota" pasa axe a ${ancho}px`, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'genlol.recientes',
+        JSON.stringify([
+          { region: 'la2', nombre: 'Jugador Uno', tag: 'LAS' },
+          { region: 'na1', nombre: 'Jugador Largo 16', tag: 'NA1' },
+        ]),
+      )
+    })
+    await page.setViewportSize({ width: ancho, height: 800 })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Búsquedas recientes' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Qué es la Nota' })).toBeVisible()
+
+    const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(desborde).toBeLessThanOrEqual(0)
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  })
+}
+
+// La CSP real vive en render.yaml (cabecera de Render); vite preview no la manda, así que se la agrega acá.
+const CSP = (readFileSync(resolve('../render.yaml'), 'utf8').match(/Content-Security-Policy\s+value: "([^"]+)"/) ?? [])[1]
+
+for (const ancho of [360, 1440]) {
+  test(`el tema v2 respeta la CSP de producción a ${ancho}px`, async ({ page }) => {
+    expect(CSP).toContain("style-src 'self'")
+    await page.route('http://localhost:5173/**', async (ruta) => {
+      const respuesta = await ruta.fetch()
+      const esDocumento = ruta.request().resourceType() === 'document'
+      await ruta.fulfill({
+        response: respuesta,
+        headers: esDocumento ? { ...respuesta.headers(), 'content-security-policy': CSP! } : respuesta.headers(),
+      })
+    })
+    await page.addInitScript(() => {
+      const violaciones: string[] = []
+      ;(window as unknown as { violacionesCsp: string[] }).violacionesCsp = violaciones
+      document.addEventListener('securitypolicyviolation', (e) => violaciones.push(`${e.violatedDirective} ${e.blockedURI}`))
+    })
+    await page.setViewportSize({ width: ancho, height: 800 })
+
+    for (const ruta of ['/', '/privacidad']) {
+      await page.goto(ruta)
+      await expect(page.locator('h1').first()).toBeVisible()
+      const violaciones = await page.evaluate(() => (window as unknown as { violacionesCsp: string[] }).violacionesCsp)
+      // connect-src se ignora: en local la API está en localhost, no en el host de dev que permite la CSP.
+      expect(violaciones.filter((v) => !v.startsWith('connect-src'))).toEqual([])
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+    }
+  })
+}

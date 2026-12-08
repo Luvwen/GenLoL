@@ -1,9 +1,14 @@
 import { useState } from 'react'
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router'
 import { ProveedorIdioma } from './i18n/idioma'
+import { ProveedorCampeones } from './componentes/Campeon'
 import { Layout } from './Layout'
+import { DocumentoLegal } from './legal/DocumentoLegal'
 import { Inicio } from './paginas/Inicio'
 import { NoEncontrada } from './paginas/NoEncontrada'
+import { DetallePartida } from './paginas/DetallePartida'
+import { Perfil } from './paginas/Perfil'
+import { PerfilPersonaje } from './paginas/PerfilPersonaje'
 
 export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
   return [
@@ -11,6 +16,11 @@ export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
       element: <Layout retryDelaysMs={retryDelaysMs} />,
       children: [
         { index: true, element: <Inicio /> },
+        { path: 'perfil/:region/:riotId', element: <Perfil /> },
+        { path: 'perfil/:region/:riotId/personaje/:campeonId', element: <PerfilPersonaje /> },
+        { path: 'partida/:id', element: <DetallePartida /> },
+        { path: 'privacidad', element: <DocumentoLegal documento="privacidad" /> },
+        { path: 'terminos', element: <DocumentoLegal documento="terminos" /> },
         { path: '*', element: <NoEncontrada /> },
       ],
     },
@@ -26,7 +36,9 @@ export default function App({ retryDelaysMs }: AppProps) {
   const [router] = useState(() => createBrowserRouter(rutas(retryDelaysMs)))
   return (
     <ProveedorIdioma>
-      <RouterProvider router={router} />
+      <ProveedorCampeones>
+        <RouterProvider router={router} />
+      </ProveedorCampeones>
     </ProveedorIdioma>
   )
 }

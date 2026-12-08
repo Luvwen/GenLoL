@@ -1,18 +1,25 @@
 /*
- * Sistema de diseño de GenLoL: sobrio y consistente. Todo sale de estos tokens; los componentes no
- * usan colores ni medidas sueltas. Tipografía del sistema (sin fuentes de terceros).
+ * Sistema de diseño de GenLoL (v2, KAN-38): sobrio y consistente. Todo sale de estos tokens; los
+ * componentes no usan colores ni medidas sueltas. Tipografía del sistema (sin fuentes de terceros:
+ * la CSP solo permite estilos y fuentes propios). El único elemento con color fuerte es la insignia
+ * de rango; el resto queda en azul pizarra para que el rango y la Nota sean lo que se ve primero.
  */
 :root {
   color-scheme: dark;
 
-  --fuente: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --fuente-numeros: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  --fuente: system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --fuente-titulos: system-ui, -apple-system, 'Segoe UI Variable Display', 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+  /* Cifras de ancho fijo con la fuente del sistema: alinean en tablas sin el aspecto de código. */
+  --fuente-numeros: var(--fuente);
 
   --texto-xs: 0.75rem;
   --texto-sm: 0.875rem;
   --texto-md: 1rem;
   --texto-lg: 1.25rem;
   --texto-xl: clamp(1.75rem, 5vw, 2.5rem);
+  --texto-marca: clamp(2.5rem, 9vw, 4rem);
 
   --espacio-1: 0.25rem;
   --espacio-2: 0.5rem;
@@ -22,23 +29,59 @@
   --espacio-6: 2rem;
   --espacio-7: 3rem;
 
-  --radio: 0.5rem;
+  /* Jerarquía de radios: contenedores > filas > controles y etiquetas. */
+  --radio: 0.75rem;
+  --radio-medio: 0.5rem;
   --radio-chico: 0.375rem;
   --ancho-maximo: 72rem;
 
-  --fondo: #0f1115;
-  --superficie: #171a21;
-  --superficie-alta: #1f232c;
-  --borde: #2a2f3a;
-  --texto: #e6e8eb;
-  --texto-suave: #a4abb6;
-  --acento: #5b8def;
-  --acento-fuerte: #7aa3f5;
-  --texto-sobre-acento: #0b1020;
+  --fondo: #0d121c;
+  --superficie: #141b27;
+  --superficie-alta: #1c2533;
+  --borde: #2a3546;
+  --brillo-borde: rgb(255 255 255 / 0.04);
+  --texto: #e7ebf2;
+  --texto-suave: #9ba7b9;
+  --acento: #6f9bff;
+  --acento-fuerte: #9bbaff;
+  --texto-sobre-acento: #0a1022;
   --exito: #3fb27f;
   --alerta: #e0a43a;
   --peligro: #e5646a;
   --foco: #9cc0ff;
+
+  /*
+   * Paleta de rangos (aprobada 2026-12-07). Texto oscuro encima: contraste >= 4.5:1 en todos
+   * (lo comprueba InsigniaRango.test.tsx). Maestro, Gran Maestro y Retador llevan brillo.
+   */
+  --texto-sobre-rango: #0a1022;
+  --rango-hierro: #8c8783;
+  --rango-bronce: #b5774f;
+  --rango-plata: #9aaebf;
+  --rango-oro: #d9ab3f;
+  --rango-platino: #3dbfae;
+  --rango-esmeralda: #34c47a;
+  --rango-diamante: #5b93ff;
+  --rango-maestro: #b06ef5;
+  --rango-gran-maestro: #ee5a5f;
+  --rango-retador: #f0c75a;
+  --rango-retador-celeste: #86d9ff;
+
+  /*
+   * Escala de 8 niveles (KAN-55) para % de victorias, KDA, Nota y Puesto, de peor a mejor. Base:
+   * #b51a00 #e32400 #ff4013 neutro #669c35 #1866e7 #0056d6 #ffd700. Los que no llegaban a 4.5:1
+   * sobre --superficie y --superficie-alta (la Nota también va sobre filas resaltadas) se aclararon
+   * sin cambiar el tono. El 1 queda más apagado que el 2 y el 6 más claro que el 7, como en la
+   * base, para que no se confundan. Lo comprueba niveles.test.ts.
+   */
+  --nivel-1: #d17262;
+  --nivel-2: #eb6045;
+  --nivel-3: #ff4b20;
+  --nivel-4: var(--texto-suave);
+  --nivel-5: #669c35;
+  --nivel-6: #6a9cf0;
+  --nivel-7: #3b8aff;
+  --nivel-8: #ffd700;
 
   font-family: var(--fuente);
   font-size: 100%;
@@ -55,6 +98,7 @@
 }
 
 body {
+  font-variant-numeric: tabular-nums;
   margin: 0;
   min-width: 320px;
 }
@@ -63,8 +107,9 @@ h1,
 h2,
 h3 {
   margin: 0;
+  font-family: var(--fuente-titulos);
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 p {
@@ -137,8 +182,66 @@ p {
   gap: var(--espacio-3) var(--espacio-6);
 }
 
-.pie__riot {
+.pie__legal {
+  display: grid;
+  gap: var(--espacio-2);
   max-width: 48rem;
+}
+
+.pie__enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-4);
+}
+
+.pie__enlaces a {
+  color: var(--texto-suave);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pie__enlaces a:hover {
+  color: var(--texto);
+}
+
+/* Documentos legales (KAN-26) */
+.legal {
+  display: grid;
+  gap: var(--espacio-5);
+  max-width: 44rem;
+  line-height: 1.6;
+}
+
+.legal__cabecera {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.legal__titulo {
+  font-size: var(--texto-xl);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.legal__fecha {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.legal__seccion {
+  display: grid;
+  gap: var(--espacio-2);
+}
+
+.legal__subtitulo {
+  font-size: var(--texto-lg);
+  font-weight: 600;
+}
+
+.legal__lista {
+  display: grid;
+  gap: var(--espacio-1);
+  padding-left: var(--espacio-5);
 }
 
 /* Inicio */
@@ -151,13 +254,1844 @@ p {
 }
 
 .inicio__marca {
-  font-size: var(--texto-xl);
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: var(--texto-marca);
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.04em;
 }
 
 .inicio__lema {
   color: var(--texto-suave);
+}
+
+/* Búsqueda */
+.busqueda {
+  width: 100%;
+  max-width: 40rem;
+  margin-top: var(--espacio-5);
+  text-align: left;
+}
+
+.busqueda__campos {
+  display: grid;
+  gap: var(--espacio-3);
+  align-items: start;
+}
+
+@media (min-width: 40rem) {
+  .busqueda__campos {
+    grid-template-columns: 1fr 12rem auto;
+  }
+
+  /* Alinea el botón con los campos (debajo de la etiqueta). */
+  .busqueda__boton {
+    margin-top: calc(var(--texto-sm) * 1.5 + var(--espacio-1));
+  }
+}
+
+.busqueda__estado {
+  margin-top: var(--espacio-3);
+  min-height: 1.5rem;
+}
+
+.busqueda__avisos {
+  margin-top: var(--espacio-2);
+}
+
+.busqueda__nota {
+  font-size: var(--texto-sm);
+  color: var(--texto-suave);
+}
+
+.busqueda__aviso {
+  font-size: var(--texto-sm);
+  color: var(--alerta);
+}
+
+/* Búsquedas recientes (KAN-51) */
+.recientes,
+.que-es-nota {
+  width: 100%;
+  max-width: 40rem;
+  text-align: left;
+}
+
+.recientes {
+  margin-top: var(--espacio-2);
+}
+
+.recientes__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+}
+
+.recientes__titulo,
+.que-es-nota__titulo {
+  font-size: var(--texto-md);
+  font-weight: 650;
+}
+
+.recientes__borrar {
+  min-height: 2.25rem;
+}
+
+.recientes__lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  margin-top: var(--espacio-3);
+  padding: 0;
+  list-style: none;
+}
+
+.recientes__enlace {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--espacio-2);
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: var(--espacio-2) var(--espacio-3);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: var(--texto-sm);
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.recientes__enlace:hover {
+  background: var(--superficie-alta);
+}
+
+.recientes__riot-id {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.recientes__region {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  white-space: nowrap;
+}
+
+/* Qué es la Nota (KAN-51) */
+.que-es-nota {
+  display: grid;
+  gap: var(--espacio-3);
+  margin-top: var(--espacio-6);
+  padding-top: var(--espacio-6);
+  border-top: 1px solid var(--borde);
+}
+
+.que-es-nota__texto {
+  color: var(--texto-suave);
+}
+
+.que-es-nota__ejemplo {
+  margin-top: var(--espacio-2);
+  padding: var(--espacio-5);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: inset 0 1px 0 var(--brillo-borde);
+}
+
+.que-es-nota__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--espacio-2);
+  margin-bottom: var(--espacio-4);
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.que-es-nota__valor {
+  color: var(--texto);
+  font-size: var(--texto-lg);
+  font-weight: 700;
+}
+
+/* Perfil */
+.perfil__nombre {
+  font-size: var(--texto-xl);
+  font-weight: 650;
+}
+
+.perfil__etiqueta {
+  margin-left: var(--espacio-1);
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.perfil {
+  display: grid;
+  gap: var(--espacio-4);
+}
+
+.perfil__region {
+  margin-top: var(--espacio-1);
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.perfil__subtitulo {
+  font-size: var(--texto-lg);
+  font-weight: 600;
+}
+
+.perfil__aviso {
+  padding: var(--espacio-3) var(--espacio-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+  font-size: var(--texto-sm);
+}
+
+.perfil__leyenda {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.perfil__origen {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.actualizar {
+  display: grid;
+  justify-items: end;
+  gap: var(--espacio-1);
+  max-width: 18rem;
+  text-align: right;
+}
+
+.actualizar__estado,
+.actualizar__error {
+  font-size: var(--texto-xs);
+  color: var(--texto-suave);
+}
+
+.actualizar__error {
+  color: var(--peligro);
+}
+
+/* Encabezado del Perfil (KAN-41) */
+.encabezado-perfil {
+  display: grid;
+  gap: var(--espacio-4);
+}
+
+.encabezado-perfil__rangos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Las temporadas pasadas pesan menos que el rango actual: más chicas, sin perder contraste. */
+.encabezado-perfil__temporada .insignia-rango {
+  font-size: var(--texto-xs);
+}
+
+.encabezado-perfil__identidad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-4);
+}
+
+.encabezado-perfil__textos {
+  flex: 1 1 9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.encabezado-perfil__actualizado {
+  margin-top: var(--espacio-1);
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.icono-perfil {
+  position: relative;
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+.icono-perfil__imagen {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie-alta);
+  object-fit: cover;
+}
+
+.icono-perfil__reemplazo {
+  display: grid;
+  place-items: center;
+  color: var(--texto-suave);
+  font-family: var(--fuente-titulos);
+  font-size: var(--texto-xl);
+  font-weight: 650;
+}
+
+.icono-perfil__nivel {
+  position: absolute;
+  bottom: calc(var(--espacio-2) * -1);
+  left: 50%;
+  translate: -50% 0;
+  padding: 0 var(--espacio-2);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--fondo);
+  color: var(--texto);
+  font-family: var(--fuente-numeros);
+  font-size: var(--texto-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* Resumen arriba del historial (KAN-48): sobre las Partidas cargadas. */
+.resumen-historial {
+  display: grid;
+  gap: var(--espacio-2);
+  padding: var(--espacio-3) var(--espacio-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-medio);
+  background: var(--superficie);
+}
+
+.resumen-historial__titulo {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+  font-weight: 500;
+}
+
+.resumen-historial__datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-3) var(--espacio-6);
+  margin: 0;
+}
+
+.resumen-historial__dato {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.resumen-historial__dato dt {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.resumen-historial__dato dd {
+  margin: 0;
+  font-family: var(--fuente-numeros);
+  font-size: var(--texto-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clases de nivel (KAN-55): solo color de texto; el número va siempre visible. */
+.nivel-1 {
+  color: var(--nivel-1);
+}
+
+.nivel-2 {
+  color: var(--nivel-2);
+}
+
+.nivel-3 {
+  color: var(--nivel-3);
+}
+
+.nivel-4 {
+  color: var(--nivel-4);
+}
+
+.nivel-5 {
+  color: var(--nivel-5);
+}
+
+.nivel-6 {
+  color: var(--nivel-6);
+}
+
+.nivel-7 {
+  color: var(--nivel-7);
+}
+
+.nivel-8 {
+  color: var(--nivel-8);
+}
+
+/* Estilos de excelencia (KAN-55), reutilizables. Glow dorado fijo, sin animación. */
+.glow-dorado {
+  text-shadow:
+    0 0 6px rgb(255 215 0 / 0.5),
+    0 0 14px rgb(255 215 0 / 0.28);
+}
+
+/*
+ * Borde multicolor de excelencia: degradado cónico que gira despacio (8 s por vuelta, sin
+ * parpadeo). El fondo interior sale de --fondo-excelencia (por defecto --superficie).
+ */
+@property --angulo-excelencia {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.borde-excelencia {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--fondo-excelencia, var(--superficie)), var(--fondo-excelencia, var(--superficie))) padding-box,
+    conic-gradient(from var(--angulo-excelencia), var(--nivel-8), var(--nivel-3), var(--nivel-7), var(--nivel-5), var(--nivel-8)) border-box;
+  animation: girar-excelencia 8s linear infinite;
+}
+
+@keyframes girar-excelencia {
+  to {
+    --angulo-excelencia: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .borde-excelencia {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .borde-excelencia {
+    border-color: CanvasText;
+  }
+}
+
+/* Cuerpo del Perfil (KAN-42): columna lateral + historial; una sola columna en móvil. */
+.perfil__cuerpo {
+  display: grid;
+  gap: var(--espacio-5);
+  align-items: start;
+}
+
+.perfil__principal {
+  display: grid;
+  gap: var(--espacio-4);
+  min-width: 0;
+}
+
+@media (min-width: 60rem) {
+  .perfil__cuerpo {
+    grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
+  }
+}
+
+.lateral {
+  display: grid;
+  gap: var(--espacio-4);
+  min-width: 0;
+}
+
+.lateral__bloque {
+  display: grid;
+  gap: var(--espacio-3);
+  padding: var(--espacio-4);
+}
+
+.lateral__titulo {
+  font-size: var(--texto-md);
+  font-weight: 600;
+}
+
+.lateral__vacio,
+.grafico-lp__vacio {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+  line-height: 1.5;
+}
+
+/* Selector de cola: botones con aria-pressed, operables con teclado. */
+.lateral__selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: var(--espacio-1);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-medio);
+  background: var(--superficie);
+}
+
+.lateral__opcion {
+  min-height: 2.25rem;
+  border: 0;
+  border-radius: var(--radio-chico);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: var(--texto-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lateral__opcion:hover {
+  color: var(--texto);
+}
+
+.lateral__opcion[aria-pressed='true'] {
+  background: var(--superficie-alta);
+  color: var(--texto);
+  box-shadow: inset 0 0 0 1px var(--borde);
+}
+
+.tarjeta-rango {
+  display: grid;
+  gap: var(--espacio-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Tarjeta de rango (KAN-56): emblema · tier y LP · V/D y % de victorias. */
+.tarjeta-rango__fila {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  gap: var(--espacio-3);
+  align-items: center;
+}
+
+.tarjeta-rango__emblema {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: contain;
+}
+
+.tarjeta-rango__emblema--sin-rango {
+  filter: grayscale(1) brightness(0.7);
+  opacity: 0.6;
+}
+
+.tarjeta-rango__rango,
+.tarjeta-rango__vd {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.tarjeta-rango__vd {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.tarjeta-rango__cola {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-weight: 600;
+}
+
+.tarjeta-rango__tier {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tarjeta-rango__lp,
+.tarjeta-rango__vd {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.tarjeta-rango__wr {
+  font-weight: 650;
+}
+
+.grafico-lp {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+}
+
+.grafico-lp__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radio-chico);
+  background: var(--fondo);
+}
+
+.grafico-lp__linea {
+  stroke: var(--acento);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.grafico-lp__marca {
+  stroke: var(--fondo);
+  stroke-width: 2;
+}
+
+.grafico-lp__marca--sube {
+  fill: var(--exito);
+}
+
+.grafico-lp__marca--baja {
+  fill: var(--peligro);
+}
+
+.grafico-lp__pico {
+  fill: var(--rango-oro);
+  stroke: var(--fondo);
+  stroke-width: 2;
+}
+
+.grafico-lp__pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--espacio-1) var(--espacio-3);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.lista-lateral {
+  display: grid;
+  gap: var(--espacio-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-lateral__fila {
+  display: grid;
+  gap: var(--espacio-1);
+  padding: var(--espacio-2);
+  border-radius: var(--radio-chico);
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.lista-lateral__fila:hover {
+  background-color: var(--superficie-alta);
+}
+
+/* Campeones más jugados (KAN-57): nombre y CS · KDA y K/D/A · % y partidas, con separador entre filas. */
+.lista-lateral--campeones {
+  gap: 0;
+}
+
+.lista-lateral--campeones > li + li {
+  border-top: 1px solid var(--borde);
+}
+
+.fila-campeon {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--espacio-4);
+  align-items: center;
+  margin-block: var(--espacio-1);
+}
+
+/* Mismo ancho de borde que la fila de excelencia (transparente): no cambia la alineación. */
+.fila-campeon:not(.borde-excelencia) {
+  border: 2px solid transparent;
+}
+
+/* Al pasar el mouse por una fila de excelencia cambia solo el relleno, no el borde multicolor. */
+.fila-campeon.borde-excelencia:hover {
+  --fondo-excelencia: var(--superficie-alta);
+}
+
+.fila-campeon__celda {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  font-size: var(--texto-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.fila-campeon__celda--numero {
+  justify-items: end;
+  font-weight: 600;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.fila-campeon__nombre {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-width: 0;
+  font-weight: 600;
+}
+
+.fila-campeon__nombre .campeon {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fila-campeon__nota {
+  flex: none;
+  font-size: var(--texto-xs);
+  font-weight: 650;
+}
+
+.fila-campeon__detalle {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.lista-lateral__nombre {
+  overflow-wrap: anywhere;
+  font-size: var(--texto-sm);
+  font-weight: 600;
+}
+
+.lista-lateral__datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--espacio-3);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Historial (KAN-48): pestañas y filtros, resumen, filas v2 y scroll infinito. */
+.filtros-historial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+}
+
+.pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-1);
+  padding: var(--espacio-1);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-medio);
+  background: var(--superficie);
+}
+
+.pestanas__pestana {
+  min-height: 2.25rem;
+  padding: var(--espacio-1) var(--espacio-3);
+  border: 0;
+  border-radius: var(--radio-chico);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: var(--texto-sm);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.pestanas__pestana:hover {
+  color: var(--texto);
+  background: var(--superficie-alta);
+}
+
+.pestanas__pestana[aria-selected='true'] {
+  background: var(--superficie-alta);
+  color: var(--acento-fuerte);
+  box-shadow: inset 0 -2px 0 var(--acento);
+}
+
+.filtros-historial__selectores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-3);
+}
+
+.selector {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.selector__etiqueta {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.selector__control {
+  min-width: 9rem;
+  min-height: 2.25rem;
+  padding: var(--espacio-1) var(--espacio-2);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--texto-sm);
+}
+
+/* Filtro de campeón buscable (KAN-58): la lista se abre debajo del campo, dentro de la pantalla. */
+.combo {
+  position: relative;
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.combo__campo {
+  width: 13rem;
+  max-width: 100%;
+}
+
+.combo__campo:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 1px;
+}
+
+.combo__lista {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  width: min(16rem, calc(100vw - 2 * var(--espacio-4)));
+  max-height: 18rem;
+  margin: var(--espacio-1) 0 0;
+  padding: var(--espacio-1);
+  overflow-y: auto;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-medio);
+  background: var(--superficie-alta);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  list-style: none;
+}
+
+.combo__grupo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.combo__titulo {
+  padding: var(--espacio-2) var(--espacio-2) var(--espacio-1);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-weight: 600;
+}
+
+.combo__opcion {
+  padding: var(--espacio-1) var(--espacio-2);
+  border-radius: var(--radio-chico);
+  color: var(--texto);
+  font-size: var(--texto-sm);
+  cursor: pointer;
+}
+
+.combo__opcion[aria-selected='true'] {
+  font-weight: 650;
+}
+
+.combo__opcion--activa {
+  background: var(--superficie);
+  box-shadow: inset 0 0 0 1px var(--foco);
+}
+
+.combo__vacio {
+  padding: var(--espacio-2);
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.historial-panel {
+  display: grid;
+  gap: var(--espacio-3);
+}
+
+.historial {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container: historial / inline-size;
+}
+
+/* La tarjeta es el ítem: el enlace de la fila, los equipos y el enlace a los rasgos van adentro. */
+.historial__item {
+  /* Fondo teñido con el tono del resultado (8 %, KAN-59: con 10 % el nivel 7 baja de AA). */
+  --fondo-fila: var(--superficie);
+  --fondo-fila-hover: var(--superficie-alta);
+  /* Las filas de excelencia pintan su interior con el mismo tinte. */
+  --fondo-excelencia: var(--fondo-fila);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-radius: var(--radio-medio);
+}
+
+/* Fuera de .borde-excelencia: su borde, su fondo (que pinta el borde) y el de alto contraste no se pisan. */
+.historial__item:not(.borde-excelencia) {
+  border: 1px solid var(--borde);
+  border-left: 3px solid var(--borde);
+  background: var(--fondo-fila);
+}
+
+.historial__item--victoria {
+  --fondo-fila: color-mix(in srgb, var(--exito) 8%, var(--superficie));
+  --fondo-fila-hover: color-mix(in srgb, var(--exito) 12%, var(--superficie));
+}
+
+.historial__item--derrota {
+  --fondo-fila: color-mix(in srgb, var(--peligro) 8%, var(--superficie));
+  --fondo-fila-hover: color-mix(in srgb, var(--peligro) 12%, var(--superficie));
+}
+
+.historial__item--victoria:not(.borde-excelencia) {
+  border-left-color: var(--exito);
+}
+
+.historial__item--derrota:not(.borde-excelencia) {
+  border-left-color: var(--peligro);
+}
+
+/* Hover leve: solo el tinte, sin cambiar tamaños ni mover el layout. */
+.historial__item:hover {
+  --fondo-fila: var(--fondo-fila-hover);
+}
+
+/* Nota > 8: glow dorado fijo alrededor de la fila (KAN-59). */
+.historial__item--glow {
+  box-shadow:
+    0 0 0 1px rgb(255 215 0 / 0.45),
+    0 0 12px rgb(255 215 0 / 0.22);
+}
+
+/*
+ * Móvil (columna angosta): resultado arriba; build y Nota; métricas en dos líneas. Los 10 jugadores
+ * no se muestran (quedan en el detalle) y "Tu estilo con…" ocupa el hueco de la última línea.
+ */
+.fila-partida {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'juego juego'
+    'build nota'
+    'metricas metricas';
+  gap: var(--espacio-1) var(--espacio-3);
+  align-items: center;
+  padding: 6px var(--espacio-2);
+  border-radius: inherit;
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.fila-partida__juego {
+  grid-area: juego;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--espacio-2);
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.fila-partida__resultado {
+  font-weight: 650;
+  font-size: var(--texto-sm);
+}
+
+.historial__item--victoria .fila-partida__resultado {
+  color: var(--exito);
+}
+
+.historial__item--derrota .fila-partida__resultado {
+  color: var(--peligro);
+}
+
+.fila-partida__cola,
+.fila-partida__meta {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  white-space: nowrap;
+}
+
+.fila-partida__cola {
+  color: var(--texto);
+}
+
+.fila-partida__build {
+  grid-area: build;
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+}
+
+.fila-partida__retrato {
+  position: relative;
+  display: inline-flex;
+}
+
+.fila-partida__retrato .retrato--48 {
+  width: 36px;
+  height: 36px;
+}
+
+.fila-partida__nivel {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 1.125rem;
+  padding: 0 2px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--fondo);
+  color: var(--texto);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95rem;
+  text-align: center;
+}
+
+.fila-partida__pila,
+.equipo-partida__pila {
+  display: grid;
+  gap: 2px;
+}
+
+.fila-partida .icono--22 {
+  width: 18px;
+  height: 18px;
+}
+
+/* Ítems 0-2 arriba con la baratija a la derecha, 3-5 abajo. */
+.fila-partida__items {
+  display: grid;
+  grid-template-columns: repeat(4, 18px);
+  gap: 2px;
+}
+
+.fila-partida__items > :nth-child(7) {
+  grid-column: 4;
+  grid-row: 1;
+}
+
+.fila-partida__metricas {
+  grid-area: metricas;
+  /* Tres columnas: KDA, ratio y CS/min arriba; KP y daño abajo, con lugar para "Tu estilo con…". */
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  align-items: baseline;
+  gap: 0 var(--espacio-2);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.fila-partida__metricas dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.fila-partida__kda dd {
+  font-size: var(--texto-sm);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.fila-partida__metrica {
+  display: flex;
+  gap: var(--espacio-1);
+  align-items: baseline;
+  font-size: var(--texto-xs);
+  white-space: nowrap;
+}
+
+.fila-partida__metrica dt {
+  color: var(--texto-suave);
+}
+
+.fila-partida__nota {
+  grid-area: nota;
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  justify-self: end;
+}
+
+/* En la fila angosta, Nota y Puesto en una línea (o dos, si no entran). */
+.fila-partida .calificacion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: baseline;
+  gap: 2px var(--espacio-2);
+}
+
+.fila-partida .calificacion__nota {
+  font-size: var(--texto-md);
+  line-height: 1.2;
+}
+
+/* Íconos de Data Dragon: los vacíos y los marcadores ocupan lo mismo que la imagen. */
+.retrato,
+.icono {
+  display: inline-block;
+  flex: none;
+  border-radius: var(--radio-chico);
+  background: var(--superficie-alta);
+  object-fit: cover;
+}
+
+.retrato--48 {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radio-medio);
+}
+
+.retrato--18 {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.icono--22 {
+  width: 22px;
+  height: 22px;
+}
+
+.icono--vacio {
+  border: 1px solid var(--borde);
+  background: transparent;
+}
+
+.retrato--marcador,
+.icono--marcador {
+  border: 1px dashed var(--texto-suave);
+}
+
+/* Los 10 jugadores en miniatura (fuera del enlace de la fila): solo en escritorio, como retratos. */
+.equipos-mini,
+.equipos-mini--vacio {
+  display: none;
+}
+
+.equipos-mini__equipo {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mini {
+  display: inline-flex;
+}
+
+/* El jugador del Perfil: marco claro; duo probable: anillo platino. La forma no es solo color. */
+.mini--jugador .retrato {
+  outline: 2px solid var(--texto);
+  outline-offset: 1px;
+}
+
+.mini--duo .retrato {
+  outline: 2px dashed var(--rango-platino);
+  outline-offset: 1px;
+}
+
+.mini--jugador.mini--duo .retrato {
+  outline-style: solid;
+  outline-color: var(--rango-platino);
+}
+
+.historial__fin {
+  display: grid;
+  justify-items: center;
+  gap: var(--espacio-2);
+  padding-block: var(--espacio-2);
+}
+
+.centinela {
+  width: 100%;
+  height: 1px;
+}
+
+.historial__final {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.historial__error {
+  color: var(--peligro);
+  font-size: var(--texto-sm);
+}
+
+/*
+ * La fila se adapta al ancho de la columna del historial (no al de la ventana): en escritorio la
+ * columna lateral le quita espacio. Ancha: una línea de ~60 px con juego, build, métricas y Nota;
+ * a la derecha, los 10 jugadores como retratos y "Tu estilo con…" debajo.
+ */
+@container historial (min-width: 40rem) {
+  .historial__item {
+    grid-template-columns: minmax(0, 1fr) 9rem;
+    grid-template-rows: auto auto;
+  }
+
+  .fila-partida {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    padding: 6px var(--espacio-3);
+    grid-template-columns: 8.75rem auto auto minmax(3.5rem, 1fr);
+    grid-template-areas: 'juego build metricas nota';
+    gap: var(--espacio-3);
+  }
+
+  /* Tres líneas: resultado y duración · rol; cola; fecha. */
+  .fila-partida__juego {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'resultado duracion'
+      'cola cola'
+      'fecha fecha';
+    gap: 0 var(--espacio-2);
+  }
+
+  .fila-partida__resultado {
+    grid-area: resultado;
+  }
+
+  .fila-partida__cola {
+    grid-area: cola;
+  }
+
+  .fila-partida__fecha {
+    grid-area: fecha;
+  }
+
+  .fila-partida__duracion {
+    grid-area: duracion;
+  }
+
+  .fila-partida__cola,
+  .fila-partida__meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fila-partida__metricas {
+    grid-template-columns: auto auto;
+    gap: 0 var(--espacio-3);
+  }
+
+  .fila-partida__kda {
+    grid-column: 1 / -1;
+  }
+
+  .fila-partida .calificacion {
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+
+  .fila-partida .calificacion__nota {
+    font-size: var(--texto-lg);
+  }
+
+  .equipos-mini {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    display: grid;
+    gap: 2px;
+    padding: 4px var(--espacio-3) 0 0;
+  }
+
+  .equipos-mini .retrato--18 {
+    width: 16px;
+    height: 16px;
+  }
+
+  .equipos-mini--vacio {
+    display: block;
+  }
+
+  /* Más específico que la regla base (que está más abajo en el archivo). */
+  .historial__item .historial__personaje {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    justify-self: start;
+    margin: 1px var(--espacio-3) 3px 0;
+    padding: 0;
+  }
+}
+
+.calificacion {
+  display: grid;
+  justify-items: end;
+}
+
+.calificacion__nota {
+  font-family: var(--fuente-numeros);
+  font-size: var(--texto-lg);
+  font-weight: 650;
+}
+
+.calificacion__puesto {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.etiqueta {
+  padding: var(--espacio-1) var(--espacio-2);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  white-space: nowrap;
+}
+
+.etiqueta--peligro {
+  border-color: var(--peligro);
+  color: var(--peligro);
+}
+
+.marca {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--alerta);
+  color: var(--texto-sobre-acento);
+  font-size: var(--texto-xs);
+  font-weight: 700;
+  cursor: help;
+}
+
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Detalle de Partida */
+.detalle {
+  display: grid;
+  gap: var(--espacio-5);
+}
+
+.detalle__titulo {
+  font-size: var(--texto-xl);
+  font-weight: 650;
+}
+
+.detalle__meta,
+.detalle__ayuda {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.detalle__subtitulo {
+  margin-bottom: var(--espacio-1);
+  font-size: var(--texto-lg);
+  font-weight: 600;
+}
+
+.aviso {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  padding: var(--espacio-3) var(--espacio-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+  font-size: var(--texto-sm);
+}
+
+.aviso--alerta {
+  border-color: var(--alerta);
+}
+
+.jugador {
+  display: grid;
+  gap: var(--espacio-3);
+}
+
+.jugador__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+}
+
+.jugador__nombre {
+  font-size: var(--texto-lg);
+  font-weight: 650;
+}
+
+.jugador__calificacion {
+  display: grid;
+  justify-items: end;
+}
+
+.jugador__nota {
+  font-family: var(--fuente-numeros);
+  font-size: var(--texto-xl);
+  font-weight: 650;
+  line-height: 1;
+}
+
+.jugador__subtitulo {
+  font-size: var(--texto-md);
+  font-weight: 600;
+}
+
+.jugador__estilo {
+  display: grid;
+  gap: var(--espacio-2);
+  padding-top: var(--espacio-4);
+  border-top: 1px solid var(--borde);
+}
+
+.rasgos {
+  display: grid;
+  gap: var(--espacio-3);
+}
+
+.rasgos__lados {
+  display: grid;
+  gap: var(--espacio-4);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.rasgos__titulo {
+  margin: 0 0 var(--espacio-2);
+  font-size: var(--texto-sm);
+  font-weight: 600;
+}
+
+.rasgos__lado--fortaleza .rasgos__icono {
+  color: var(--exito);
+}
+
+.rasgos__lado--debil .rasgos__icono {
+  color: var(--peligro);
+}
+
+.rasgos__lista {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rasgos__item {
+  display: grid;
+  gap: 0.125rem;
+  padding: var(--espacio-2) var(--espacio-3);
+  border-radius: var(--radio-chico);
+  background: var(--superficie-alta);
+  font-size: var(--texto-sm);
+}
+
+.rasgos__nombre {
+  font-weight: 600;
+}
+
+.rasgos__diferencia,
+.rasgos__ninguno,
+.rasgos__estado {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+.rasgos__ninguno,
+.rasgos__estado {
+  margin: 0;
+}
+
+.desglose {
+  display: grid;
+  gap: var(--espacio-3);
+  margin: 0;
+}
+
+.desglose__fila {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--espacio-1) var(--espacio-3);
+}
+
+.desglose__metrica {
+  font-size: var(--texto-sm);
+}
+
+.desglose__valores {
+  display: flex;
+  align-items: baseline;
+  gap: var(--espacio-2);
+  margin: 0;
+  font-family: var(--fuente-numeros);
+  font-size: var(--texto-sm);
+}
+
+.desglose__valor {
+  font-weight: 650;
+}
+
+.desglose__valor--arriba {
+  color: var(--exito);
+}
+
+.desglose__valor--abajo {
+  color: var(--peligro);
+}
+
+.desglose__referencia {
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+}
+
+.desglose__barras {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.desglose__barra {
+  display: block;
+  height: 0.375rem;
+  border-radius: 999px;
+}
+
+.desglose__barra--jugador {
+  background: var(--acento);
+}
+
+.desglose__barra--promedio {
+  background: var(--borde);
+}
+
+.detalle__panel {
+  display: grid;
+  gap: var(--espacio-4);
+}
+
+.detalle__selector {
+  justify-self: start;
+}
+
+.jugador__quien {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+/* Detalle v2 (KAN-49): equipos lado a lado en escritorio, apilados en móvil. */
+.equipos-partida {
+  display: grid;
+  gap: var(--espacio-4);
+}
+
+@media (min-width: 64rem) {
+  .equipos-partida {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.equipo-partida {
+  container: equipo / inline-size;
+  display: grid;
+  align-content: start;
+  border: 1px solid var(--borde);
+  border-top: 3px solid var(--acento);
+  border-radius: var(--radio-medio);
+  background: var(--superficie);
+}
+
+.equipo-partida--rojo {
+  border-top-color: var(--peligro);
+}
+
+.equipo-partida__cabecera {
+  display: grid;
+  gap: var(--espacio-2);
+  padding: var(--espacio-3) var(--espacio-4);
+  border-bottom: 1px solid var(--borde);
+}
+
+.equipo-partida__titulo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--espacio-2);
+  font-size: var(--texto-md);
+  font-weight: 650;
+}
+
+.equipo-partida__resultado {
+  font-size: var(--texto-sm);
+  font-weight: 600;
+}
+
+.equipo-partida__resultado--victoria {
+  color: var(--exito);
+}
+
+.equipo-partida__resultado--derrota {
+  color: var(--peligro);
+}
+
+.equipo-partida__objetivos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-1) var(--espacio-4);
+  margin: 0;
+  font-size: var(--texto-xs);
+}
+
+.equipo-partida__objetivos div {
+  display: flex;
+  gap: var(--espacio-1);
+}
+
+.equipo-partida__objetivos dt {
+  color: var(--texto-suave);
+}
+
+.equipo-partida__objetivos dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.equipo-partida__jugadores {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.participante {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'quien nota'
+    'build build'
+    'metricas metricas';
+  gap: var(--espacio-2) var(--espacio-3);
+  align-items: center;
+  padding: var(--espacio-2) var(--espacio-4);
+  border-bottom: 1px solid var(--borde);
+}
+
+.participante:last-child {
+  border-bottom: 0;
+}
+
+.participante--actual {
+  background: var(--superficie-alta);
+  box-shadow: inset 3px 0 0 var(--acento);
+}
+
+.participante__quien {
+  grid-area: quien;
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+.participante__retrato {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.participante--duo .participante__retrato .retrato {
+  outline: 2px solid var(--rango-platino);
+  outline-offset: 1px;
+}
+
+.participante__nivel {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 1.05rem;
+  padding: 0 2px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--fondo);
+  font-size: 0.625rem;
+  line-height: 0.95rem;
+  text-align: center;
+}
+
+.participante__nombre-bloque {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  min-width: 0;
+}
+
+.participante__nombre {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--texto-sm);
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.participante__nombre:hover {
+  color: var(--acento-fuerte);
+}
+
+.participante__duo {
+  flex: none;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--rango-platino);
+  color: var(--texto-sobre-rango);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 0.9rem;
+}
+
+.participante__build {
+  grid-area: build;
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+}
+
+.participante__items {
+  display: grid;
+  grid-template-columns: repeat(7, 20px);
+  gap: 2px;
+}
+
+.participante__metricas {
+  grid-area: metricas;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-1) var(--espacio-4);
+  margin: 0;
+  font-size: var(--texto-xs);
+}
+
+.participante__metrica {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+}
+
+.participante__metrica dt {
+  color: var(--texto-suave);
+}
+
+.participante__metrica dd {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.participante__metrica--kda dd {
+  font-weight: 650;
+}
+
+.barra-dano {
+  display: inline-block;
+  width: 4rem;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--borde);
+}
+
+.barra-dano__relleno {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--acento);
+}
+
+.equipo-partida--rojo .barra-dano__relleno {
+  background: var(--peligro);
+}
+
+.participante__nota {
+  grid-area: nota;
+  justify-self: end;
+}
+
+.retrato--32 {
+  width: 32px;
+  height: 32px;
+}
+
+.icono--20 {
+  width: 20px;
+  height: 20px;
+}
+
+@container equipo (min-width: 31rem) {
+  .participante {
+    /* Columna de Nota fija: los ítems y las barras quedan alineados entre filas. */
+    grid-template-columns: minmax(0, 1fr) auto 4.5rem;
+    grid-template-areas:
+      'quien build nota'
+      'metricas metricas metricas';
+  }
+}
+
+.participante__etiqueta {
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.campeon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  min-width: 0;
+}
+
+.campeon__imagen {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--superficie-alta);
 }
 
 .pagina-centrada {
@@ -255,6 +2189,8 @@ p {
   border: 1px solid var(--borde);
   border-radius: var(--radio);
   padding: var(--espacio-5);
+  /* Filo de luz arriba en lugar de sombra: separa la tarjeta del fondo sin ensuciarlo. */
+  box-shadow: inset 0 1px 0 var(--brillo-borde);
 }
 
 /* Estados */
@@ -351,4 +2287,195 @@ p {
 
 .estado-api[data-status='down'] .estado-api__punto {
   background: var(--peligro);
+}
+
+/* Enlace de cada fila del historial a los rasgos con ese personaje (KAN-34). */
+.historial__personaje {
+  /* En móvil comparte celda con la fila: abajo a la derecha, en el hueco de la última línea. */
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: end;
+  justify-self: end;
+  margin: 0 var(--espacio-2) 6px 0;
+  display: inline-flex;
+  align-items: center;
+  max-width: 9rem;
+  overflow: hidden;
+  /* El espacio lo pone el texto: así el nombre accesible queda "Tu estilo con Ahri". */
+  white-space: pre;
+  padding: 0 var(--espacio-1);
+  border-radius: var(--radio-chico);
+  color: var(--acento-fuerte);
+  font-size: var(--texto-xs);
+  line-height: 16px;
+  text-decoration: none;
+}
+
+.historial__personaje .campeon__imagen {
+  width: 16px;
+  height: 16px;
+}
+
+/* Un nombre largo se corta con "…": el nombre accesible del enlace sigue completo. */
+.historial__personaje .campeon {
+  min-width: 0;
+}
+
+.historial__personaje .campeon__nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historial__personaje:hover {
+  text-decoration: underline;
+}
+
+/* Pantalla de rasgos por personaje (KAN-34). */
+.personaje {
+  display: grid;
+  gap: var(--espacio-5);
+  max-width: 48rem;
+}
+
+.personaje__volver {
+  justify-self: start;
+  color: var(--acento-fuerte);
+  font-size: var(--texto-sm);
+  text-decoration: none;
+}
+
+.personaje__volver:hover {
+  text-decoration: underline;
+}
+
+.personaje__cabecera {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.personaje__titulo {
+  font-size: var(--texto-xl);
+  font-weight: 650;
+}
+
+.personaje__titulo .campeon__imagen {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.personaje__jugador {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.personaje__etiqueta {
+  margin-left: var(--espacio-1);
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.personaje__estilo {
+  display: grid;
+  gap: var(--espacio-3);
+  padding: var(--espacio-5);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.personaje__subtitulo {
+  font-size: var(--texto-lg);
+  font-weight: 600;
+}
+
+.personaje__base {
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
+/* Insignia de rango (KAN-38). El tier llega por una clase de lista cerrada, nunca del valor de la API. */
+.insignia-rango {
+  --tier: transparent;
+  --tier-brillo: transparent;
+  display: inline-flex;
+  align-items: baseline;
+  min-height: 1.75rem;
+  padding: var(--espacio-1) var(--espacio-3);
+  border-radius: var(--radio-chico);
+  background: var(--tier);
+  color: var(--texto-sobre-rango);
+  font-size: var(--texto-sm);
+  font-weight: 700;
+  line-height: 1.3;
+  /* pre-wrap: conserva los espacios entre partes y deja cortar línea si el contexto es largo. */
+  white-space: pre-wrap;
+}
+
+.insignia-rango__tier {
+  white-space: nowrap;
+}
+
+/* Contexto (Solo/Duo, Flex) y LP: mismo tono y peso que el tier (KAN-56), solo más chicos. */
+.insignia-rango__contexto,
+.insignia-rango__lp {
+  font-size: var(--texto-xs);
+}
+
+.insignia-rango--sin-rango {
+  border: 1px dashed var(--borde);
+  color: var(--texto-suave);
+  font-weight: 600;
+}
+
+.insignia-rango--hierro {
+  --tier: var(--rango-hierro);
+}
+
+.insignia-rango--bronce {
+  --tier: var(--rango-bronce);
+}
+
+.insignia-rango--plata {
+  --tier: var(--rango-plata);
+}
+
+.insignia-rango--oro {
+  --tier: var(--rango-oro);
+}
+
+.insignia-rango--platino {
+  --tier: var(--rango-platino);
+}
+
+.insignia-rango--esmeralda {
+  --tier: var(--rango-esmeralda);
+}
+
+.insignia-rango--diamante {
+  --tier: var(--rango-diamante);
+}
+
+.insignia-rango--maestro {
+  --tier: var(--rango-maestro);
+  --tier-brillo: var(--rango-maestro);
+}
+
+.insignia-rango--gran-maestro {
+  --tier: var(--rango-gran-maestro);
+  --tier-brillo: var(--rango-gran-maestro);
+}
+
+.insignia-rango--retador {
+  --tier: var(--rango-retador);
+  --tier-brillo: var(--rango-retador-celeste);
+  background: linear-gradient(110deg, var(--rango-retador) 35%, var(--rango-retador-celeste));
+}
+
+/* Brillo fijo (sin animación): llama la atención sin moverse. */
+.insignia-rango--brillo {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--tier-brillo) 70%, transparent),
+    0 0 0.875rem 0.125rem color-mix(in srgb, var(--tier-brillo) 45%, transparent);
 }
