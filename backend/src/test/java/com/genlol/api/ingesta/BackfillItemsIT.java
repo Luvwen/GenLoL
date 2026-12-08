@@ -14,6 +14,7 @@ import java.util.stream.IntStream;
 
 import com.genlol.api.TestcontainersConfiguration;
 import com.genlol.api.riot.Plataforma;
+import com.genlol.api.riot.RiotId;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +70,9 @@ class BackfillItemsIT {
 
     @Autowired
     IngestaRepositorio ingesta;
+
+    @Autowired
+    ImportacionService importacion;
 
     @Autowired
     PlatformTransactionManager transacciones;
@@ -276,11 +280,33 @@ class BackfillItemsIT {
     }
 
     @Test
+    void siNingunPuuidDeRiotCoincideLaPartidaNoSeMarcaYSigueEnLaMetrica() {
+        String id = viejas("612", 1).getFirst();
+        // Riot responde con otros PUUID (p. ej. cifrados con otra key): no hay a quién completar.
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + id))
+                .willReturn(okJson(PartidasDePrueba.jsonCompleto(id, "puuid-otra-key", null, null).replace("la2-612", "otra-612"))));
+        long metrica = backfillRepositorio.contarSinItems();
+
+        BackfillItemsService.Resultado r = backfill.correr(TODAS).orElseThrow();
+
+        assertThat(r.completadas()).isZero();
+        assertThat(r.errores()).isEqualTo(1);
+        assertThat(items(id)).isZero();
+        assertThat(filas("SELECT count(*) FROM partida WHERE riot_id = ? AND items_revisados_en IS NULL", id)).isEqualTo(1);
+        assertThat(backfillRepositorio.contarSinItems()).isEqualTo(metrica);
+    }
+
+    @Test
     void laIngestaGuardaElEquipamientoDeTodaPartidaImportadaYLaMetricaNoLaCuenta() {
         long antes = backfillRepositorio.contarSinItems();
-        PartidaImportada nueva = MapeoPartida.mapear("LA2_609000", Plataforma.LA2, PartidasDePrueba.leer(
-                PartidasDePrueba.jsonCompleto("LA2_609000", "puuid-nueva-609", null, PartidasDePrueba.EQUIPOS))).orElseThrow();
-        new TransactionTemplate(transacciones).execute(s -> ingesta.guardarPartida(nueva));
+        // Por el flujo real de importación (ImportacionService), con Match-V5 simulado.
+        riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-riot-id/Nueva/LAS"))
+                .willReturn(okJson("{\"puuid\":\"puuid-nueva-609\",\"gameName\":\"Nueva\",\"tagLine\":\"LAS\"}")));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/by-puuid/puuid-nueva-609/ids?start=0&count=20"))
+                .willReturn(okJson("[\"LA2_609000\"]")));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_609000"))
+                .willReturn(okJson(PartidasDePrueba.jsonCompleto("LA2_609000", "puuid-nueva-609", null, PartidasDePrueba.EQUIPOS))));
+        importacion.importarPrimeraVez(RiotId.parsear("Nueva#LAS"), Plataforma.LA2);
 
         assertThat(items("LA2_609000")).isEqualTo(40);
         assertThat(completos("LA2_609000")).isEqualTo(10);

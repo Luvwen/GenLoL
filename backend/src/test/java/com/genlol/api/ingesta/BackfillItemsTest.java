@@ -51,6 +51,7 @@ class BackfillItemsTest {
     }
 
     private void riotDevuelve(long id) {
+        when(repositorio.completar(eq(id), any())).thenReturn(10);
         String riotId = "LA2_" + id;
         when(riot.partida(eq(riotId), eq(Plataforma.LA2))).thenReturn(PartidasDePrueba.leer(
                 PartidasDePrueba.jsonCompleto(riotId, "puuid-" + id, null, null)));
@@ -133,6 +134,21 @@ class BackfillItemsTest {
 
         assertThat(r.detenido()).isTrue();
         verify(riot, never()).partida(eq("LA2_2"), any());
+        verify(repositorio, never()).marcarRevisada(anyLong());
+    }
+
+    @Test
+    void siNingunParticipanteCoincideNoSeCuentaComoCompletadaNiSeMarca() {
+        when(repositorio.contarPendientes()).thenReturn(1L, 1L);
+        when(repositorio.pendientes(0, 50)).thenReturn(List.of(pendiente(1)));
+        when(repositorio.pendientes(1, 50)).thenReturn(List.of());
+        riotDevuelve(1);
+        when(repositorio.completar(eq(1L), any())).thenReturn(0);
+
+        BackfillItemsService.Resultado r = servicio(1000, 50).correr(new BackfillItemsService.Opciones(false, null)).orElseThrow();
+
+        assertThat(r.completadas()).isZero();
+        assertThat(r.errores()).isEqualTo(1);
         verify(repositorio, never()).marcarRevisada(anyLong());
     }
 

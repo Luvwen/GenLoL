@@ -51,12 +51,12 @@ class MetricaPartidasSinItems {
         }
         try {
             ultimo = repositorio.contarSinItems();
+            vence = ahora.plus(VIGENCIA);
         } catch (RuntimeException e) {
-            // Sin base no hay dato: NaN, y se reintenta en la próxima lectura vencida.
+            // Sin base no hay dato: NaN sin cachear, se reintenta en la próxima lectura.
             log.warn("No se pudo contar las Partidas sin ítems: {}", e.getClass().getSimpleName());
             ultimo = Double.NaN;
         }
-        vence = ahora.plus(VIGENCIA);
         return ultimo;
     }
 }

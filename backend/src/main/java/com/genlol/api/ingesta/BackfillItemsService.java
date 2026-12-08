@@ -2,6 +2,7 @@ package com.genlol.api.ingesta;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.slf4j.Logger;
@@ -42,8 +43,10 @@ public class BackfillItemsService {
     /**
      * @param pendientes  sin ítems y sin revisar al empezar
      * @param completadas pedidas a Riot y completadas
-     * @param omitidas    Riot ya no las tiene (404) o mandó datos inválidos: quedan marcadas y contadas
-     * @param errores     fallaron (base o Riot rechazó el pedido): se reintentan en otra corrida
+     * @param omitidas    Riot ya no las tiene (404), mandó datos inválidos o no tiene ítems de nadie:
+     *                    quedan marcadas y contadas
+     * @param errores     fallaron (base, Riot rechazó el pedido o ningún PUUID coincide): no se marcan y
+     *                    se reintentan en otra corrida
      * @param restantes   sin ítems y sin revisar al terminar
      * @param detenido    se cortó porque Riot no está disponible o rechazó la key
      */
@@ -164,12 +167,28 @@ public class BackfillItemsService {
             return marcar(p, Desenlace.OMITIDA);
         }
         try {
-            tx.executeWithoutResult(s -> repositorio.completar(p.id(), partida.get()));
+            Integer completados = tx.execute(s -> repositorio.completar(p.id(), partida.get()));
+            if (completados == null || completados == 0) {
+                // Ningún PUUID de Riot coincide con los guardados: no se marca, queda para revisar.
+                log.warn("Backfill de ítems: ningún Participante de la Partida {} coincide con Riot, queda pendiente",
+                        p.id());
+                return Desenlace.ERROR;
+            }
+            if (sinItems(partida.get())) {
+                // Riot no tiene ítems de nadie (p. ej. un Remake): queda marcada y contada como omitida.
+                log.info("Backfill de ítems: Riot no tiene ítems de la Partida {}, se omite", p.id());
+                return Desenlace.OMITIDA;
+            }
             return Desenlace.COMPLETADA;
         } catch (RuntimeException e) {
             log.warn("Backfill de ítems: no se pudo guardar la Partida {}: {}", p.id(), e.getClass().getSimpleName());
             return Desenlace.ERROR;
         }
+    }
+
+    private static boolean sinItems(PartidaImportada partida) {
+        return partida.jugadores().stream()
+                .allMatch(j -> j.equipamiento().items().stream().allMatch(Objects::isNull));
     }
 
     private Desenlace marcar(BackfillItemsRepositorio.Pendiente p, Desenlace desenlace) {

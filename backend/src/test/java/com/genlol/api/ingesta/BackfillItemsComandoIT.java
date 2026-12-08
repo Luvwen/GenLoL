@@ -19,7 +19,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers(disabledWithoutDocker = true)
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles({"test", "backfill"})
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, args = "--dry-run")
+// Flyway apagado en el perfil; acá se prende porque la base de Testcontainers puede estar vacía.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, args = "--dry-run",
+        properties = "spring.flyway.enabled=true")
 class BackfillItemsComandoIT {
 
     @Autowired
@@ -30,5 +32,6 @@ class BackfillItemsComandoIT {
         assertThat(contexto.getBeanNamesForType(BackfillItemsComando.class)).hasSize(1);
         assertThat(contexto.getEnvironment().getProperty("spring.main.web-application-type")).isEqualTo("none");
         assertThat(contexto.getEnvironment().getProperty("genlol.evaluacion.recalculo.al-iniciar")).isEqualTo("false");
+        assertThat(new org.springframework.core.io.ClassPathResource("application-backfill.yml").exists()).isTrue();
     }
 }

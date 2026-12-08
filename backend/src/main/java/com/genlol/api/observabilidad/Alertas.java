@@ -28,7 +28,10 @@ class Alertas {
         ERRORES_5XX, ACTUALIZACIONES_FALLIDAS, PARTIDAS_SIN_ITEMS
     }
 
-    /** Gauge de KAN-60: Partidas que se ven sin ítems. Es un nivel, no un contador: avisa si pasa de 0. */
+    /**
+     * Gauge de KAN-60: Partidas que se ven sin ítems. Es un nivel, no un contador: avisa si pasa de 0.
+     * Mismo nombre que {@code ingesta.MetricaPartidasSinItems.NOMBRE}, que lo registra.
+     */
     static final String PARTIDAS_SIN_ITEMS = "genlol.partidas.sin_items";
 
     private static final Logger log = LoggerFactory.getLogger(Alertas.class);

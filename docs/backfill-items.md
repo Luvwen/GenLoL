@@ -12,8 +12,10 @@ en toda Partida nueva, y la métrica `genlol.partidas.sin_items` avisa si vuelve
 - Por cada una, pide el detalle a Match-V5, lo valida con `MapeoPartida` y, en **una transacción por
   Partida**, completa lo que falta. Solo agrega: `INSERT … ON CONFLICT DO NOTHING` en los ítems y
   `COALESCE` en las columnas. **No borra ni pisa** datos existentes.
-- Marca cada Partida revisada: completada, o que Riot ya no tiene (404) o mandó datos inválidos. Esas
-  quedan **omitidas y contadas**, y no se vuelven a pedir.
+- Marca cada Partida revisada: completada, o que Riot ya no tiene (404), mandó datos inválidos o no tiene
+  ítems de nadie. Esas quedan **omitidas y contadas**, y no se vuelven a pedir.
+- Si ningún PUUID de Riot coincide con los Participantes guardados (por ejemplo, cifrados con otra key),
+  no completa nada y **no la marca**: cuenta como error y sigue en la métrica.
 - Es **reanudable e idempotente**: si se corta, al relanzarlo sigue con las que faltan, y una segunda
   corrida no cambia datos ni llama a Riot.
 - **Cuida la cuota**: un pedido cada `60 s / genlol.backfill-items.presupuesto-por-minuto` (30 por
@@ -26,8 +28,9 @@ en toda Partida nueva, y la métrica `genlol.partidas.sin_items` avisa si vuelve
 
 ## Cómo correrlo
 
-No hay ruta HTTP. Es la misma app con el perfil de Spring `backfill`, que arranca **sin servidor web** y
-sin el recálculo de Notas, corre el comando y termina. Usa las mismas variables de entorno que la API
+No hay ruta HTTP. Es la misma app con el perfil de Spring `backfill`, que arranca **sin servidor web**,
+sin el recálculo de Notas y **sin migraciones de Flyway** (no toca el esquema antes de validar los
+argumentos), corre el comando y termina. Necesita la V15 aplicada: la aplica el despliegue de la API. Usa las mismas variables de entorno que la API
 (`.env`, ver `setup.md`), incluida `RIOT_API_KEY`.
 
 1. **Contar (solo lectura)**: no escribe ni llama a Riot.

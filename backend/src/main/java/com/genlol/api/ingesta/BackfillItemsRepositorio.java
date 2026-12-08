@@ -70,7 +70,9 @@ class BackfillItemsRepositorio {
 
     /**
      * Completa el equipamiento de cada Participante guardado (por PUUID) y marca la Partida como
-     * revisada. Debe llamarse dentro de una transacción (una por Partida).
+     * revisada. Debe llamarse dentro de una transacción (una por Partida). Si ningún PUUID de Riot
+     * coincide con un Participante guardado, no se completa nada y la Partida <b>no</b> se marca: sigue
+     * pendiente y sigue contando en la métrica.
      *
      * @return cuántos Participantes se encontraron y completaron
      */
@@ -100,7 +102,9 @@ class BackfillItemsRepositorio {
             ingesta.guardarItems(participante.get(), eq);
             completados++;
         }
-        marcarRevisada(partidaId);
+        if (completados > 0) {
+            marcarRevisada(partidaId);
+        }
         return completados;
     }
 
