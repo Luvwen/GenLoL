@@ -215,7 +215,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     )
     renderizarPerfil()
 
-    expect(await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas' })).toBeInTheDocument()
     expect(screen.getByText('10 V · 10 D')).toHaveClass('nivel-4')
 
     // Dos avisos seguidos mientras carga: un solo pedido.
@@ -226,13 +226,13 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     expect(screen.getByRole('button', { name: /Cargando más Partidas/ })).toHaveAttribute('aria-busy', 'true')
     liberar()
 
-    expect(await screen.findByRole('heading', { name: 'Resumen de las 40 Partidas cargadas' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Resumen de las 40 Partidas' })).toBeInTheDocument()
     expect(filas()).toHaveLength(40)
     expect(new Set([...filas()].map((li) => li.querySelector('a')!.getAttribute('href'))).size).toBe(40)
 
     await conCentinela()
     verFinal()
-    expect(await screen.findByRole('heading', { name: 'Resumen de las 45 Partidas cargadas' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Resumen de las 45 Partidas' })).toBeInTheDocument()
     expect(screen.getByText('23 V · 22 D')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
     expect(screen.getAllByText('No hay más Partidas.', { exact: false }).length).toBeGreaterThan(0)
@@ -268,7 +268,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
           : { cuerpo: pagina(lote(20, 2), 1, false) },
     })
     renderizarPerfil()
-    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
+    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas' })
 
     await conCentinela()
     verFinal()
@@ -293,14 +293,14 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
       [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440&rol=UTILITY`]: { cuerpo: pagina([], 0, false) },
     })
     renderizarPerfil()
-    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
+    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas' })
     await conCentinela()
     verFinal()
     await vi.waitFor(() => expect(filas()).toHaveLength(40))
 
     await userEvent.click(screen.getByRole('tab', { name: 'Flex' }))
 
-    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida cargada' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida' })).toBeInTheDocument()
     expect(filas()).toHaveLength(1)
     expect(screen.getByRole('tab', { name: 'Flex' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Flex')
@@ -319,17 +319,18 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
       [`GET ${RUTA}/partidas?pagina=0&tamano=20&campeon=64`]: { cuerpo: pagina([partida({ id: 'LA2_77', campeonId: 64 })], 0, false) },
     })
     renderizarPerfil()
-    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })
+    await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas' })
     await conCentinela()
     verFinal()
     await vi.waitFor(() => expect(filas()).toHaveLength(40))
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Campeón' }), '64')
+    await userEvent.click(screen.getByRole('combobox', { name: 'Campeón' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Campeón 64' }))
 
-    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida cargada' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida' })).toBeInTheDocument()
     expect(filas()).toHaveLength(1)
     expect(llamadasA(pedidos, 'campeon=64')).toBe(1)
-    expect(screen.getByRole('combobox', { name: 'Campeón' })).toHaveValue('64')
+    expect(screen.getByRole('combobox', { name: 'Campeón' })).toHaveValue('Campeón 64')
   })
 
   it('si la primera página filtrada falla, se ve el error y se puede reintentar', async () => {
@@ -417,5 +418,58 @@ describe('botón Actualizar', () => {
     expect(await screen.findByText('Se puede volver a actualizar en 1:30.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Actualizar' })).toBeDisabled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('filtro de campeón buscable (KAN-58)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('arriba van los más jugados de la pestaña activa (de /resumen) y en la URL queda solo el id', async () => {
+    const pedidos = api({
+      [`GET ${RUTA}`]: { cuerpo: perfil() },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440`]: {
+        cuerpo: { items: [partida({ campeonId: 103 }), partida({ id: 'LA2_2', campeonId: 64 })], pagina: 0, tamano: 20, hayMas: false },
+      },
+      [`GET ${RUTA}/resumen?cola=440`]: { cuerpo: { campeones: [{ campeonId: 64 }], jugasteCon: [] } },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440&campeon=64`]: { cuerpo: { items: [partida({ id: 'LA2_2', campeonId: 64 })], pagina: 0, tamano: 20, hayMas: false } },
+    })
+    renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?cola=440')
+    await screen.findByRole('heading', { name: 'Resumen de las 2 Partidas' })
+    await vi.waitFor(() => expect(pedidos.mock.calls.some(([url]) => String(url).includes('/resumen?cola=440'))).toBe(true))
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Campeón' }))
+    const grupo = await screen.findByRole('group', { name: 'Más jugados' })
+    expect(within(grupo).getAllByRole('option').map((o) => o.textContent)).toEqual(['Campeón 64'])
+    await userEvent.click(within(grupo).getByRole('option', { name: 'Campeón 64' }))
+
+    expect(await screen.findByRole('heading', { name: 'Resumen de la Partida' })).toBeInTheDocument()
+    expect(pedidos.mock.calls.some(([url]) => String(url).includes('campeon=64'))).toBe(true)
+  })
+
+  it('al cambiar de pestaña se actualizan los más jugados, y ?campeon= precarga el campo', async () => {
+    const dos = { items: [partida({ campeonId: 64 }), partida({ id: 'LA2_2', campeonId: 103 })], pagina: 0, tamano: 20, hayMas: false }
+    api({
+      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: dos }) },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&campeon=64`]: { cuerpo: dos },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440&campeon=64`]: { cuerpo: dos },
+      [`GET ${RUTA}/resumen`]: { cuerpo: { campeones: [{ campeonId: 64 }], jugasteCon: [] } },
+      [`GET ${RUTA}/resumen?cola=440`]: { cuerpo: { campeones: [{ campeonId: 103 }], jugasteCon: [] } },
+    })
+    renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?campeon=64')
+    const campo = await screen.findByRole('combobox', { name: 'Campeón' })
+    await vi.waitFor(() => expect(campo).toHaveValue('Campeón 64'))
+
+    const masJugados = async () => {
+      await userEvent.click(campo)
+      const nombres = within(await screen.findByRole('group', { name: 'Más jugados' }))
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+      await userEvent.keyboard('{Escape}')
+      return nombres
+    }
+    await vi.waitFor(async () => expect(await masJugados()).toEqual(['Campeón 64']))
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Flex' }))
+    await vi.waitFor(async () => expect(await masJugados()).toEqual(['Campeón 103']))
   })
 })

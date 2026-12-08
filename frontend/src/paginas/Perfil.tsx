@@ -3,6 +3,8 @@ import { useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../api/cliente'
 import {
   obtenerPerfil,
+  obtenerResumen,
+  type ColaHistorial,
   type FiltrosHistorial as Filtros,
   type Perfil as DatosPerfil,
   type ResultadoActualizacion,
@@ -71,6 +73,7 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
     recarga: perfilAlDia ? recarga : -1,
   })
   const listaVigente = perfilAlDia && historial
+  const masJugados = useMasJugados(region, riotId, filtros.cola, perfilAlDia ? recarga : -1)
 
   const cambiarFiltros = useCallback(
     (nuevos: Filtros) => setParametros(parametrosDeFiltros(nuevos), { replace: false }),
@@ -115,7 +118,12 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
         <ColumnaLateral perfil={perfil} region={region} riotId={riotId} recarga={recarga} />
         <section className="perfil__principal" aria-labelledby="perfil-historial">
           <h2 id="perfil-historial" className="perfil__subtitulo">{t('perfil.historial')}</h2>
-          <FiltrosHistorial filtros={filtros} onCambio={cambiarFiltros} campeonesVistos={[...new Set(items.map((p) => p.campeonId))]} />
+          <FiltrosHistorial
+            filtros={filtros}
+            onCambio={cambiarFiltros}
+            campeonesVistos={[...new Set(items.map((p) => p.campeonId))]}
+            masJugados={masJugados}
+          />
 
           {/* Fuera de la rama "listo": cambiar un filtro no vuelve a cargar ni hace parpadear los íconos. */}
           <ProveedorRecursos>
@@ -152,6 +160,35 @@ function PantallaPerfil({ region, riotId }: { region: CodigoRegion; riotId: Riot
       <p className="perfil__origen">{t('perfil.origen')}</p>
     </div>
   )
+}
+
+/**
+ * Más jugados de la pestaña activa del historial (KAN-58), de /resumen: van arriba en el filtro de
+ * campeón. Se piden cuando el Perfil ya existe (recarga >= 0); si fallan, el filtro queda alfabético.
+ */
+function useMasJugados(region: CodigoRegion, riotId: RiotId, cola: ColaHistorial | undefined, recarga: number): number[] {
+  const [estado, setEstado] = useState<{ clave: string; ids: number[] } | null>(null)
+  // Primitivos: riotId llega como objeto nuevo en cada render.
+  const { nombre, etiqueta } = riotId
+  const clave = `${region}/${nombre}#${etiqueta}/${cola ?? 'todas'}/${recarga}`
+  useEffect(() => {
+    if (recarga < 0) return
+    const controller = new AbortController()
+    obtenerResumen(region, { nombre, etiqueta }, cola, controller.signal).then(
+      (resumen) => {
+        const ids = (Array.isArray(resumen?.campeones) ? resumen.campeones : [])
+          .map((c) => c?.campeonId)
+          .filter((id): id is number => Number.isInteger(id) && id > 0)
+        setEstado({ clave, ids })
+      },
+      () => {
+        // Sin el resumen el filtro sigue funcionando, solo sin los más jugados arriba.
+        if (!controller.signal.aborted) setEstado({ clave, ids: [] })
+      },
+    )
+    return () => controller.abort()
+  }, [clave, region, nombre, etiqueta, cola, recarga])
+  return estado?.clave === clave ? estado.ids : []
 }
 
 /** Centinela del scroll infinito más su alternativa accesible: el botón "Cargar más". */

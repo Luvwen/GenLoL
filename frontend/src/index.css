@@ -1044,6 +1044,76 @@ p {
   font-size: var(--texto-sm);
 }
 
+/* Filtro de campeón buscable (KAN-58): la lista se abre debajo del campo, dentro de la pantalla. */
+.combo {
+  position: relative;
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.combo__campo {
+  width: 13rem;
+  max-width: 100%;
+}
+
+.combo__campo:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 1px;
+}
+
+.combo__lista {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  width: min(16rem, calc(100vw - 2 * var(--espacio-4)));
+  max-height: 18rem;
+  margin: var(--espacio-1) 0 0;
+  padding: var(--espacio-1);
+  overflow-y: auto;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-medio);
+  background: var(--superficie-alta);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  list-style: none;
+}
+
+.combo__grupo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.combo__titulo {
+  padding: var(--espacio-2) var(--espacio-2) var(--espacio-1);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-weight: 600;
+}
+
+.combo__opcion {
+  padding: var(--espacio-1) var(--espacio-2);
+  border-radius: var(--radio-chico);
+  color: var(--texto);
+  font-size: var(--texto-sm);
+  cursor: pointer;
+}
+
+.combo__opcion[aria-selected='true'] {
+  font-weight: 650;
+}
+
+.combo__opcion--activa {
+  background: var(--superficie);
+  box-shadow: inset 0 0 0 1px var(--foco);
+}
+
+.combo__vacio {
+  padding: var(--espacio-2);
+  color: var(--texto-suave);
+  font-size: var(--texto-sm);
+}
+
 .historial-panel {
   display: grid;
   gap: var(--espacio-3);

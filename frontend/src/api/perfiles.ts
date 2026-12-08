@@ -150,8 +150,9 @@ export type PuntoLp = { fecha: string; tier: string; division: string | null; lp
 export const DIAS_LP = 30
 
 /** Campeones y "jugaste con" de la temporada en curso para una cola (KAN-40). Nunca importa. */
-export const obtenerResumen = (region: CodigoRegion, riotId: RiotId, cola: ColaRango, signal?: AbortSignal) =>
-  apiGet<Resumen>(`${base(region, riotId)}/resumen?cola=${cola}`, signal)
+/** Resumen de la temporada; sin cola, todas (el historial también lo pide por sus pestañas, KAN-58). */
+export const obtenerResumen = (region: CodigoRegion, riotId: RiotId, cola: ColaRango | ColaHistorial | undefined, signal?: AbortSignal) =>
+  apiGet<Resumen>(`${base(region, riotId)}/resumen${cola === undefined ? '' : `?cola=${cola}`}`, signal)
 
 /** Serie de LP de los últimos 30 días, de la más vieja a la más nueva (KAN-40). Nunca importa. */
 export const obtenerSerieLp = (region: CodigoRegion, riotId: RiotId, cola: ColaRango, signal?: AbortSignal) =>

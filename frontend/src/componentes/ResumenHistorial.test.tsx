@@ -21,4 +21,29 @@ describe('ResumenHistorial', () => {
     renderizar(<ResumenHistorial partidas={[partida({ estado: 'REMAKE', nota: null, puesto: null })]} />)
     expect(screen.getByText('0 V · 0 D').className).not.toMatch(/nivel-/)
   })
+
+  it('% de victorias, Nota y Puesto promedio llevan su nivel de la escala (KAN-58)', () => {
+    // Nota 9 → nivel 8; puesto 1 → nivel 8; 2 de 2 = 100 % → nivel 8.
+    renderizar(<ResumenHistorial partidas={[partida({ id: 'a', gano: true, nota: 9, puesto: 1 }), partida({ id: 'b', gano: true, nota: 9, puesto: 1 })]} />)
+    const valores = screen.getAllByRole('definition')
+    for (const d of valores) expect(d).toHaveClass('nivel-8')
+  })
+
+  it('el % de victorias cambia de nivel en el límite: 63 % nivel 6, 65 % nivel 7', () => {
+    const { unmount } = renderizar(<ResumenHistorial partidas={partidas(63, 37)} />)
+    expect(screen.getByText(/^63\s?%$/)).toHaveClass('nivel-6')
+    unmount()
+    renderizar(<ResumenHistorial partidas={partidas(65, 35)} />)
+    expect(screen.getByText(/^65\s?%$/)).toHaveClass('nivel-7')
+  })
+
+  it('sin Nota ni puesto queda "–" sin clase de nivel', () => {
+    renderizar(<ResumenHistorial partidas={[partida({ estado: 'REMAKE', nota: null, puesto: null })]} />)
+    const valores = screen.getAllByRole('definition')
+    expect(valores.slice(1).map((d) => [d.textContent, d.className])).toEqual([
+      ['–', ''],
+      ['–', ''],
+      ['–', ''],
+    ])
+  })
 })

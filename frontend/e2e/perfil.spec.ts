@@ -281,7 +281,7 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
     await page.setViewportSize({ width: ancho, height: 900 })
     await page.goto('/perfil/la2/Jugador%20Uno-LAS')
     const resumen = page.getByRole('region', { name: /Resumen de las/ })
-    await expect(page.getByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Resumen de las 20 Partidas' })).toBeVisible()
     await expect(page.locator('.historial > li')).toHaveCount(20)
     await expect(page.locator('.historial > li').first().getByRole('group', { name: 'Jugadores de la Partida' }).locator('.mini__duo')).toHaveCount(2)
 
@@ -293,7 +293,7 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
     // Scroll hasta el final: se suman 20 debajo y el resumen se recalcula.
     await page.locator('.historial__fin').scrollIntoViewIfNeeded()
     await expect(page.locator('.historial > li')).toHaveCount(40)
-    await expect(page.getByRole('heading', { name: 'Resumen de las 40 Partidas cargadas' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Resumen de las 40 Partidas' })).toBeVisible()
     await expect(resumen).toContainText('20 V · 20 D')
     expect(pedidos.filter((q) => q.startsWith('pagina=1&'))).toHaveLength(1)
 
@@ -303,7 +303,7 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('tab', { name: 'Flex' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('.historial > li')).toHaveCount(2)
-    await expect(page.getByRole('heading', { name: 'Resumen de las 2 Partidas cargadas' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Resumen de las 2 Partidas' })).toBeVisible()
     await expect(page).toHaveURL(/cola=440/)
     await page.getByRole('combobox', { name: 'Rol' }).selectOption('UTILITY')
     await expect(page.getByText('No hay Partidas con estos filtros.')).toBeVisible()
@@ -313,3 +313,80 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
 
 const columnaLateral = (page: Page) => page.getByRole('complementary', { name: 'Resumen del Perfil' })
 
+
+// PNG de 1×1 para las imágenes de campeones.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
+const CATALOGO: [number, string, string][] = [
+  [103, 'Ahri', 'Ahri'], [84, 'Akali', 'Akali'], [12, 'Alistar', 'Alistar'], [32, 'Amumu', 'Amumu'], [1, 'Annie', 'Annie'],
+  [22, 'Ashe', 'Ashe'], [53, 'Blitzcrank', 'Blitzcrank'], [63, 'Brand', 'Brand'], [51, 'Caitlyn', 'Caitlyn'],
+  [31, 'Chogath', "Cho'Gath"], [36, 'DrMundo', 'Dr. Mundo'], [81, 'Ezreal', 'Ezreal'], [9, 'Fiddlesticks', 'Fiddlesticks'],
+  [86, 'Garen', 'Garen'], [145, 'Kaisa', "Kai'Sa"], [10, 'Kayle', 'Kayle'], [64, 'LeeSin', 'Lee Sin'], [99, 'Lux', 'Lux'],
+  [21, 'MissFortune', 'Miss Fortune'], [20, 'Nunu', 'Nunu & Willump'], [161, 'Velkoz', "Vel'Koz"], [62, 'MonkeyKing', 'Wukong'],
+  [157, 'Yasuo', 'Yasuo'], [238, 'Zed', 'Zed'],
+]
+
+test('filtro de campeón buscable: top 5 de la cola, búsqueda sin tildes, teclado y axe con la lista abierta a 360 y 1440 (KAN-58)', async ({ page }) => {
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => {
+    const url = r.request().url()
+    if (url.endsWith('/api/versions.json')) return r.fulfill({ json: ['26.23.1'] })
+    if (url.endsWith('/champion.json'))
+      return r.fulfill({ json: { data: Object.fromEntries(CATALOGO.map(([key, id, name]) => [id, { key: String(key), id, name }])) } })
+    if (url.endsWith('.json')) return r.fulfill({ status: 404 })
+    return r.fulfill({ body: PNG, contentType: 'image/png' })
+  })
+  await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
+  const items = [103, 64, 145, 1, 22, 51, 84].map((c, i) => filaV2(i + 1, { campeonId: c }))
+  await page.route('**/perfiles/la2/**', (r) =>
+    r.fulfill({
+      json: {
+        nombre: 'Jugador Uno',
+        etiqueta: 'LAS',
+        region: 'la2',
+        ultimaActualizacion: null,
+        proximaActualizacion: null,
+        historial: { items, pagina: 0, tamano: 20, hayMas: false },
+      },
+    }),
+  )
+  await page.route('**/perfiles/la2/*/partidas?**', (r) => {
+    const campeon = Number(new URL(r.request().url()).searchParams.get('campeon'))
+    return r.fulfill({ json: { items: campeon ? items.filter((p) => p.campeonId === campeon) : items, pagina: 0, tamano: 20, hayMas: false } })
+  })
+  await page.route('**/perfiles/la2/*/lp?**', (r) => r.fulfill({ json: [] }))
+  await page.route(/\/perfiles\/la2\/[^/]+\/resumen(\?.*)?$/, (r) =>
+    r.fulfill({ json: { campeones: [64, 103, 1, 22, 51, 84].map((campeonId) => ({ campeonId })), jugasteCon: [] } }),
+  )
+
+  for (const ancho of [1440, 360]) {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await page.goto('/perfil/la2/Jugador%20Uno-LAS')
+    await expect(page.getByRole('heading', { name: 'Resumen de las 7 Partidas' })).toBeVisible()
+    // V/D y % de victorias con el color de la escala: 3 de 7 = 43 % → nivel 2.
+    await expect(page.locator('.resumen-historial dd').first()).toHaveClass(/nivel-2/)
+
+    const campo = page.getByRole('combobox', { name: 'Campeón' })
+    await campo.click()
+    const lista = page.getByRole('listbox')
+    await expect(lista.getByRole('group', { name: 'Más jugados' }).getByRole('option')).toHaveText(['Lee Sin', 'Ahri', 'Annie', 'Ashe', 'Caitlyn'])
+    await expect(lista.getByRole('option')).toHaveCount(CATALOGO.length + 1)
+    // La lista desborda y tiene su propio scroll.
+    expect(await lista.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+
+    const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
+    const { default: AxeBuilder } = await import('@axe-core/playwright')
+    expect((await new AxeBuilder({ page }).analyze()).violations, `axe con la lista abierta a ${ancho}px`).toEqual([])
+
+    await campo.fill('zzz')
+    await expect(lista).toContainText('Ningún campeón coincide con la búsqueda.')
+
+    await campo.fill('kai')
+    await expect(lista.getByRole('option')).toHaveText(["Kai'Sa"])
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/campeon=145$/)
+    await expect(campo).toHaveValue("Kai'Sa")
+    await expect(page.locator('.historial > li')).toHaveCount(1)
+  }
+})
