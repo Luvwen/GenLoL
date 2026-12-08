@@ -238,8 +238,9 @@ class IngestaRepositorio {
     /**
      * Una fila por slot ocupado (los vacíos, null, no se guardan), en un solo INSERT por
      * Participante: menos idas y vueltas a la base. El SQL solo lleva nombres de parámetros fijos.
+     * Un slot que ya tiene ítem no se pisa (lo usa también el backfill de KAN-60).
      */
-    private void guardarItems(long participanteId, Equipamiento eq) {
+    void guardarItems(long participanteId, Equipamiento eq) {
         StringBuilder valores = new StringBuilder();
         Map<String, Object> parametros = new HashMap<>();
         parametros.put("participante", participanteId);
@@ -253,7 +254,8 @@ class IngestaRepositorio {
             }
         }
         if (!valores.isEmpty()) {
-            jdbc.sql("INSERT INTO participante_item (participante_id, slot, item_id) VALUES " + valores)
+            jdbc.sql("INSERT INTO participante_item (participante_id, slot, item_id) VALUES " + valores
+                    + " ON CONFLICT (participante_id, slot) DO NOTHING")
                     .params(parametros).update();
         }
     }

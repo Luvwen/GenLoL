@@ -2,12 +2,14 @@ package com.genlol.api.observabilidad;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -70,5 +72,25 @@ class AlertasTest {
         alertas.evaluar();
 
         assertThat(salida.getOut()).contains("ALERTA ACTUALIZACIONES_FALLIDAS: 2 Actualizaciones fallidas");
+    }
+
+    @Test
+    void alertaSiHayPartidasSinItemsYNoSiDaCeroOSinDato(CapturedOutput salida) {
+        var valor = new AtomicReference<Double>(0d);
+        Gauge.builder(Alertas.PARTIDAS_SIN_ITEMS, valor, AtomicReference::get)
+                .register(registro);
+        var alertas = new Alertas(registro, props, Clock.systemUTC());
+
+        alertas.evaluar();
+        valor.set(Double.NaN);
+        alertas.evaluar();
+        assertThat(salida.getOut()).doesNotContain("ALERTA");
+
+        valor.set(4d);
+        alertas.evaluar();
+        alertas.evaluar();
+        assertThat(salida.getOut()).contains("ALERTA PARTIDAS_SIN_ITEMS: 4 Partidas sin ítems");
+        // Silencio: una sola alerta aunque siga arriba de 0.
+        assertThat(registro.counter("genlol.alertas", "tipo", "PARTIDAS_SIN_ITEMS").count()).isEqualTo(1);
     }
 }

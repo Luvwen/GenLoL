@@ -77,6 +77,11 @@ genlol:
     cooldown-fallo: 1m
     actualizaciones-por-minuto: 10
     ventana-invocador: 10m
+  # Backfill de ítems, runas y hechizos (KAN-60): solo con el perfil "backfill" (application-backfill.yml).
+  backfill-items:
+    # Por debajo de los 100 pedidos cada 2 minutos de la development key: deja margen a los usuarios.
+    presupuesto-por-minuto: 30
+    lote: 50
   evaluacion:
     recalculo:
       al-iniciar: true
