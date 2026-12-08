@@ -281,7 +281,7 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
     await page.setViewportSize({ width: ancho, height: 900 })
     await page.goto('/perfil/la2/Jugador%20Uno-LAS')
     const resumen = page.getByRole('region', { name: /Resumen de las/ })
-    await expect(page.getByRole('heading', { name: 'Resumen de las 20 Partidas cargadas' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Resumen de las 20 Partidas' })).toBeVisible()
     await expect(page.locator('.historial > li')).toHaveCount(20)
     await expect(page.locator('.historial > li').first().getByRole('group', { name: 'Jugadores de la Partida' }).locator('.mini__duo')).toHaveCount(2)
 
@@ -293,7 +293,7 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
     // Scroll hasta el final: se suman 20 debajo y el resumen se recalcula.
     await page.locator('.historial__fin').scrollIntoViewIfNeeded()
     await expect(page.locator('.historial > li')).toHaveCount(40)
-    await expect(page.getByRole('heading', { name: 'Resumen de las 40 Partidas cargadas' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Resumen de las 40 Partidas' })).toBeVisible()
     await expect(resumen).toContainText('20 V · 20 D')
     expect(pedidos.filter((q) => q.startsWith('pagina=1&'))).toHaveLength(1)
 
@@ -303,7 +303,7 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('tab', { name: 'Flex' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('.historial > li')).toHaveCount(2)
-    await expect(page.getByRole('heading', { name: 'Resumen de las 2 Partidas cargadas' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Resumen de las 2 Partidas' })).toBeVisible()
     await expect(page).toHaveURL(/cola=440/)
     await page.getByRole('combobox', { name: 'Rol' }).selectOption('UTILITY')
     await expect(page.getByText('No hay Partidas con estos filtros.')).toBeVisible()
@@ -313,3 +313,61 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
 
 const columnaLateral = (page: Page) => page.getByRole('complementary', { name: 'Resumen del Perfil' })
 
+
+test('filtro de campeón buscable: top 5 de la cola, búsqueda sin tildes, teclado y axe con la lista abierta a 360 y 1440 (KAN-58)', async ({ page }) => {
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+  await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
+  const campeones = [103, 64, 145, 1, 22, 51, 84]
+  const items = campeones.map((c, i) => filaV2(i + 1, { campeonId: c }))
+  await page.route('**/perfiles/la2/**', (r) =>
+    r.fulfill({
+      json: {
+        nombre: 'Jugador Uno',
+        etiqueta: 'LAS',
+        region: 'la2',
+        ultimaActualizacion: null,
+        proximaActualizacion: null,
+        historial: { items, pagina: 0, tamano: 20, hayMas: false },
+      },
+    }),
+  )
+  await page.route('**/perfiles/la2/*/partidas?**', (r) => {
+    const campeon = Number(new URL(r.request().url()).searchParams.get('campeon'))
+    return r.fulfill({ json: { items: campeon ? items.filter((p) => p.campeonId === campeon) : items, pagina: 0, tamano: 20, hayMas: false } })
+  })
+  await page.route('**/perfiles/la2/*/lp?**', (r) => r.fulfill({ json: [] }))
+  await page.route(/\/perfiles\/la2\/[^/]+\/resumen(\?.*)?$/, (r) =>
+    r.fulfill({ json: { campeones: [64, 145, 1, 22, 51, 84].map((campeonId) => ({ campeonId })), jugasteCon: [] } }),
+  )
+
+  for (const ancho of [1440, 360]) {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await page.goto('/perfil/la2/Jugador%20Uno-LAS')
+    await expect(page.getByRole('heading', { name: 'Resumen de las 7 Partidas' })).toBeVisible()
+    // V/D y % de victorias con el color de la escala: 3 de 7 = 43 % → nivel 2.
+    await expect(page.locator('.resumen-historial dd').first()).toHaveClass(/nivel-2/)
+
+    const campo = page.getByRole('combobox', { name: 'Campeón' })
+    await campo.click()
+    const lista = page.getByRole('listbox')
+    await expect(lista.getByRole('group', { name: 'Más jugados' }).getByRole('option')).toHaveCount(5)
+    await expect(lista.getByRole('option')).toHaveCount(8)
+
+    const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
+    const { default: AxeBuilder } = await import('@axe-core/playwright')
+    expect((await new AxeBuilder({ page }).analyze()).violations, `axe con la lista abierta a ${ancho}px`).toEqual([])
+
+    await campo.fill('campeon 8')
+    await expect(lista.getByRole('option')).toHaveText(['Campeón 84'])
+    await campo.fill('zzz')
+    await expect(lista).toContainText('Ningún campeón coincide con la búsqueda.')
+
+    await campo.fill('')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/campeon=64$/)
+    await expect(page.locator('.historial > li')).toHaveCount(1)
+    await expect(campo).toHaveValue('Campeón 64')
+  }
+})

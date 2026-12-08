@@ -2,7 +2,9 @@ import { COLAS_HISTORIAL, type ColaHistorial, type FiltrosHistorial as Filtros }
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { ROLES } from '../roles'
+import type { OpcionCampeon } from '../busquedaCampeon'
 import { useCatalogoCampeones } from './Campeon'
+import { ComboCampeon } from './ComboCampeon'
 import { Pestanas } from './Pestanas'
 
 const PESTANAS: (ColaHistorial | undefined)[] = [undefined, ...COLAS_HISTORIAL]
@@ -11,32 +13,36 @@ export const idPestana = (cola: ColaHistorial | undefined) => `historial-cola-${
 export const ID_PANEL = 'historial-panel'
 
 /**
- * Pestañas de cola y filtros de campeón y rol (KAN-48). Listas cerradas: el valor elegido siempre es
- * uno de los ofrecidos.
+ * Pestañas de cola y filtros de campeón (buscable, KAN-58) y rol (KAN-48). Listas cerradas: el valor
+ * elegido siempre es uno de los ofrecidos.
  */
 export function FiltrosHistorial({
   filtros,
   onCambio,
   campeonesVistos,
+  masJugados,
 }: {
   filtros: Filtros
   onCambio: (filtros: Filtros) => void
   /** Campeones de las Partidas cargadas: opciones de respaldo si Data Dragon no está disponible. */
   campeonesVistos: readonly number[]
+  /** Más jugados de la cola activa (de /resumen), de más a menos; van arriba en el filtro de campeón. */
+  masJugados: readonly number[]
 }) {
-  const { t, idioma } = useIdioma()
+  const { t } = useIdioma()
   const catalogo = useCatalogoCampeones()
   const activa = PESTANAS.indexOf(filtros.cola)
 
-  // Con catálogo: todos los campeones por nombre. Sin él: los vistos, con el texto de respaldo.
-  // El elegido siempre tiene su opción (aunque no esté en el catálogo): el select nunca miente.
-  const respaldo = (id: number): [number, string] => [id, t('partida.campeon').replace('{id}', String(id))]
-  const opciones: [number, string][] = catalogo
+  // Con catálogo: todos los campeones. Sin él: los vistos, con el texto de respaldo. El elegido
+  // siempre tiene su opción (aunque no esté en el catálogo): el filtro nunca miente.
+  const respaldo = (id: number): OpcionCampeon => ({ id, nombre: t('partida.campeon').replace('{id}', String(id)) })
+  const elegido = filtros.campeon !== undefined ? [filtros.campeon] : []
+  const opciones: OpcionCampeon[] = catalogo
     ? [
-        ...[...catalogo].map(([id, c]): [number, string] => [id, c.nombre]).sort((a, b) => a[1].localeCompare(b[1], idioma)),
-        ...(filtros.campeon !== undefined && !catalogo.has(filtros.campeon) ? [respaldo(filtros.campeon)] : []),
+        ...[...catalogo].map(([id, c]) => ({ id, nombre: c.nombre })),
+        ...elegido.filter((id) => !catalogo.has(id)).map(respaldo),
       ]
-    : [...new Set([...campeonesVistos, ...(filtros.campeon !== undefined ? [filtros.campeon] : [])])].sort((a, b) => a - b).map(respaldo)
+    : [...new Set([...campeonesVistos, ...elegido])].map(respaldo)
 
   return (
     <div className="filtros-historial">
@@ -52,21 +58,12 @@ export function FiltrosHistorial({
       />
 
       <div className="filtros-historial__selectores">
-        <label className="selector">
-          <span className="selector__etiqueta">{t('filtros.campeon')}</span>
-          <select
-            className="selector__control"
-            value={filtros.campeon ?? ''}
-            onChange={(e) => onCambio({ ...filtros, campeon: e.target.value === '' ? undefined : Number(e.target.value) })}
-          >
-            <option value="">{t('filtros.todos')}</option>
-            {opciones.map(([id, nombre]) => (
-              <option key={id} value={id}>
-                {nombre}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ComboCampeon
+          valor={filtros.campeon}
+          opciones={opciones}
+          masJugados={masJugados}
+          onCambio={(campeon) => onCambio({ ...filtros, campeon })}
+        />
         <label className="selector">
           <span className="selector__etiqueta">{t('filtros.rol')}</span>
           <select
