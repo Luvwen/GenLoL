@@ -80,14 +80,16 @@ final class MapeoPartida {
                     noNegativo(p.damageDealtToObjectives()),
                     corto(p.turretKills()),
                     corto(p.dragonKills()),
-                    corto(p.baronKills())));
+                    corto(p.baronKills()),
+                    EstiloDeJuego.de(p, remake),
+                    Equipamiento.de(p)));
         }
         if (jugadores.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(new PartidaImportada(idPedido, plataforma.codigo(), info.queueId(),
                 Instant.ofEpochMilli(info.gameStartTimestamp()), duracion, recortar(info.gameVersion(), 32),
-                remake, List.copyOf(jugadores)));
+                remake, List.copyOf(jugadores), ObjetivosEquipo.de(info.teams())));
     }
 
     /** Ids de Riot (de la más nueva a la más vieja) que todavía no están guardados, en el mismo orden. */

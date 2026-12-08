@@ -13,6 +13,8 @@ erDiagram
     cola ||--o{ partida : ""
     partida ||--|{ participante : "10 en 5v5"
     perfil ||--o{ participante : ""
+    participante ||--o{ participante_item : "hasta 7 slots"
+    partida ||--o{ equipo_partida : "uno por equipo"
     participante ||--o{ evaluacion : "una por versión"
     formula_version ||--o{ evaluacion : ""
     formula_version ||--o{ formula_peso : ""
@@ -29,13 +31,20 @@ erDiagram
 | `rol` | Roles (teamPosition de Riot) | `codigo` |
 | `cola` | Colas de Riot; `evaluable` dice si llevan Nota, `jugadores` la cantidad fija | `id` (queueId) |
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
-| `perfil` | Un Perfil (cuenta de Riot), su última Actualización y desde cuándo puede actualizarse (`actualizable_desde`) | `puuid` |
-| `partida` | Una Partida: cola, inicio, duración, versión, Remake | `riot_id` |
-| `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono | `(partida_id, perfil_id)` |
+| `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de Summoner-v4 (`icono_id`, `nivel_invocador`) con la fecha de su última consulta (`invocador_consultado_en`, KAN-56) | `puuid` |
+| `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) | `riot_id` |
+| `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12) | `(partida_id, perfil_id)` |
+| `participante_item` | Ítems de un Participante, uno por slot ocupado (0-5 ítems, 6 baratija; KAN-45) | `(participante_id, slot)` |
+| `equipo_partida` | Objetivos de cada equipo en una Partida: torres, inhibidores, dragones, heraldos y barones (KAN-45) | `(partida_id, equipo)` |
 | `formula_version` | Versiones de la Fórmula; a lo sumo una vigente | `codigo` |
 | `formula_peso` | Peso de cada Métrica por Rol en una versión | `(versión, rol, métrica)` |
 | `evaluacion` | Nota y Puesto de un Participante con una versión | `(participante, versión)` |
 | `desglose` | Valor del jugador vs. referencia (promedio de los otros evaluados), por Métrica de la Nota | `(participante, versión, métrica)` |
+| `rasgo` | Catálogo de los rasgos de estilo de juego | `codigo` |
+| `temporada` | Catálogo de temporadas de ranked con inicio y fin; la que no tiene fin es la vigente (a lo sumo una) | `codigo` |
+| `tier` | Tiers de Riot en orden (`orden`) y si tienen divisiones | `codigo` |
+| `rango_registro` | Historial de rango de un Perfil buscado por cola: tier, división, LP, victorias y derrotas. Se inserta solo si algo cambió respecto del último registro de esa cola | `id` (serie por `(perfil_id, cola_id, registrado_en)`) |
+| `rasgo_media` | Suma y cantidad de cada rasgo por campeón y Rol (media = suma / cantidad); se actualiza al guardar cada Partida, en la misma transacción | `(campeon_id, rol_codigo, rasgo_codigo)` |
 
 ## Decisiones
 
@@ -71,6 +80,10 @@ erDiagram
   CASCADE`): es la unidad de la retención. Un Perfil con Participaciones no se puede borrar: primero
   se purgan sus Partidas (que también son de otros jugadores). Índices por fecha para purgar:
   `partida.inicio` y `perfil.ultima_actualizacion`.
+- **Retención (KAN-26).** Sin plazo fijo, como op.gg (u.gg no publica una política legible): Perfiles y Partidas se guardan mientras
+  el servicio los use. Se borran a pedido del titular (contacto de la política de privacidad) o al
+  llegar la lista GDPR de Riot. Hoy es un borrado manual, con OK del usuario; no hay lista de
+  exclusión, así que los datos pueden volver a entrar al importar Partidas compartidas.
 - **Roles.** Flyway migra con el rol dueño del esquema (`DB_MIGRATIONS_USERNAME`) y la app se
   conecta con uno solo de datos (`DB_USERNAME`), que no puede crear, alterar, borrar ni vaciar
   tablas. `V3__permisos_app.sql` le da los permisos; cómo crear el rol está en `docs/setup.md`.
@@ -159,6 +172,36 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
 - **Puesto**: por Nota descendente; empate → mayor % de daño, luego menor id de Participante.
   Después los Abandonos: quien se fue antes queda más abajo (sin dato de salida, último).
 
+### Recálculo al cambiar la Fórmula (KAN-19)
+
+- **Cómo se publica una versión**: con una migración que inserta la versión y sus pesos y la marca
+  vigente. Al arrancar, la API recalcula en segundo plano, sin worker ni scheduler (ADR 0004).
+- **Qué hace**: busca las Partidas evaluables sin Evaluación con la versión vigente y las recorre por
+  lotes (`genlol.evaluacion.recalculo.lote`, con una pausa entre lotes). Cada Partida se evalúa en
+  su propia transacción y recalcula Nota, Puesto y Desglose. Loguea el progreso (procesadas/total),
+  sin datos de jugadores.
+- **Reanudable e idempotente**: si se corta, el próximo arranque sigue con las que faltan; las ya
+  recalculadas no se tocan. Repetir no cambia nada (upsert).
+- **Fallos pasajeros**: si al terminar una pasada quedan pendientes (una Partida falló, o llegó una
+  evaluada solo con la versión anterior), se repite hasta 3 pasadas con espera creciente. Si aun así
+  quedan, la versión no se publica y se retoma en el próximo arranque. Al apagar la API corta entre
+  Partidas.
+- **Lectura sin mezclas**: `formula_version.recalculada_en` (V7) marca las versiones completas. Las
+  Notas se leen con la **versión de lectura**, la recalculada más reciente. La vigente pasa a ser
+  la de lectura recién cuando no queda ninguna Partida pendiente. Mientras tanto, una Partida
+  nueva se evalúa con las dos versiones. La API de lectura (KAN-20) tiene que filtrar por esta
+  versión.
+- **Volver atrás**: marcar vigente una versión anterior y desplegar; se completan las Partidas que
+  le falten y vuelve a ser la de lectura. Las Evaluaciones viejas se conservan (ADR 0002).
+- **Límite**: supone una sola instancia de la API (dev en Render). Con varias, dos recálculos
+  harían trabajo repetido pero inocuo (upsert).
+  - En un deploy sin corte, la instancia vieja convive unos segundos con la nueva: puede guardar
+    Partidas evaluadas solo con la versión que tenía cacheada (hasta 1 minuto). Si no tienen la
+    nueva, el reintento por pasadas las completa. Si no tienen la de lectura, se leen sin Nota
+    hasta que el recálculo termine.
+  - Hoy cada Evaluación y fila de Desglose es un INSERT suelto: antes de recalcular un volumen
+    grande conviene pasarlos a batch.
+
 ## Cambios futuros
 
 - Todo cambio de esquema es una migración nueva `V<n>__<descripcion>.sql`; las aplicadas no se
@@ -177,3 +220,42 @@ el rol de migraciones (o `DB_USERNAME` si no está definido), y lo guarda en `~/
 la primera interacción con la base. Restaurar: `pg_restore --clean --no-owner -d <url> <archivo>`
 (reemplaza datos: requiere OK del usuario). Neon corre Postgres 18: la imagen del `pg_dump` y la de
 los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nuevo que el servidor).
+
+## Rasgos de estilo (KAN-28, KAN-29)
+
+- Los valores por Participante viven en `participante.rasgo_*` (V8). La referencia por campeón y
+  Rol vive en `rasgo_media` (V9): un upsert atómico de suma y cantidad al guardar cada Partida
+  (solo colas evaluables, sin Remake ni Abandono, con Rol y con valor). Así la lectura nunca agrega
+  sobre toda la base.
+- La clasificación (Fortaleza o Punto débil, ±30 %, muestra mínima de 10) se calcula al leer y no
+  se guarda, porque la media cambia a medida que crece la base.
+- **Retención**: `rasgo_media` es un acumulado. Si se borran Partidas (purga por antigüedad, KAN-26),
+  hay que restar sus valores en la misma transacción o recalcular la tabla desde `participante`;
+  si no, la media queda con datos de Partidas que ya no están.
+
+## Rango y temporadas (KAN-39)
+
+- **Solo Perfiles buscados**: League-v4 se consulta una vez por búsqueda que importa el Perfil y una vez por Actualización, dentro de la misma reserva o deduplicación. Los demás Participantes nunca generan llamadas.
+- **Sin duplicados**: `rango_registro` recibe una fila nueva solo si tier, división, LP, victorias o derrotas cambiaron respecto del último registro de esa cola.
+- **Rango final derivado (3FN)**: el rango final de una temporada es el último registro antes de su `fin`. No hay columna que lo guarde.
+- **Catálogo de temporadas**: se carga y se mantiene con migraciones.
+  - GenLoL registra rangos desde V11, así que el catálogo empieza en la temporada en curso: 2026-S3, desde el 29/07/2026. La fuente está en la migración.
+  - Riot todavía no publicó el cierre de esa temporada, así que queda sin `fin`. Cuando lo anuncie, una migración nueva la cierra y agrega la siguiente.
+- **Retención**: igual que el resto de los datos del Perfil, sin plazo fijo (ver "Retención (KAN-26)"). Borrar un Perfil incluye sus filas de `rango_registro`, y siempre se hace con OK del usuario.
+- **Ícono y nivel** (KAN-56, reemplaza la decisión de KAN-37 de tomarlos de Match-v5): se piden a Summoner-v4 por PUUID al buscar o actualizar, como máximo una vez cada 10 minutos por Perfil (`invocador_consultado_en`, V14, se marca antes de llamar). Un valor faltante o fuera de rango no pisa el guardado (`COALESCE`); si Riot falla, queda el anterior.
+
+## Ítems, hechizos, runas y objetivos (KAN-45)
+
+- **Backfill (KAN-60)**: V12 llegó sin backfill y las Partidas guardadas antes quedaron con nulos y sin filas en `participante_item` ni `equipo_partida`. KAN-60 reemplaza esa decisión con un comando manual (`docs/backfill-items.md`) que completa ítems, runas, hechizos y nivel de campeón desde Match-V5. Solo agrega: `INSERT … ON CONFLICT DO NOTHING` en los ítems y `COALESCE` en las columnas. `partida.items_revisados_en` (V15) marca las ya revisadas: completadas o que Riot ya no tiene. `equipo_partida` no se completa.
+- **Slot vacío**: Riot manda `0` en un slot sin ítem. Ese slot no tiene fila en `participante_item`. El slot 6 es la baratija.
+- **Runas**: se guardan la runa clave del estilo principal (`runa_principal`, primera selección del primer estilo) y el estilo secundario (`estilo_secundario`). Una Partida sin `perks` (Remake) queda sin runas.
+- **Resultado y kills del equipo derivados (3FN)**: `equipo_partida` guarda solo los objetivos. Quién ganó y las kills del equipo salen de sus Participantes, que ya los tienen.
+- **Datos de Riot no confiables**: cada valor nuevo se lee como entero acotado (ids de 1 a 99999, nivel de 1 a 30, conteos de 0 a 1000, a lo sumo 4 estilos, 6 selecciones y 16 equipos). Un valor que falta, no es entero o está fuera de rango queda vacío y no invalida la Partida. Los mismos topes están como `CHECK` en la base.
+- **Borrado**: `participante_item` se borra con su Participante y `equipo_partida` con su Partida (`ON DELETE CASCADE`), así que borrar una Partida o los Participantes de un Perfil arrastra sus ítems. Todo borrado real se hace con OK del usuario.
+- **Limitación conocida (Arena)**: los ítems de Arena (cola 1700) usan ids de 6 cifras y quedan fuera del tope de 99999, así que esas Partidas se guardan sin ítems. Arena no es evaluable y el historial v2 no la muestra; si hiciera falta, una migración nueva sube el tope en el código y en el `CHECK`.
+- **Volumen**: una Partida suma hasta 70 filas en `participante_item` (10 jugadores por 7 slots) y 2 en `equipo_partida`. Son filas de pocos bytes: unos 5 KB por Partida con índices, frente a los ~0,5 GB de Neon Free. Conviene revisarlo con `pg_total_relation_size` cuando la base crezca.
+
+## Duos probables (KAN-46)
+
+- **Derivados, sin columnas**: dos jugadores del mismo equipo en una Partida son duo probable si jugaron juntos, en el mismo equipo, 2 o más Partidas guardadas. Se calcula al leer el historial y solo para los jugadores de la página pedida.
+- **Índice**: V13 agrega `participante (partida_id, equipo)` para buscar los compañeros de equipo de una Partida. El conteo de Partidas juntos usa `participante (perfil_id)` y la clave única `(partida_id, perfil_id)`, y corta en 2.

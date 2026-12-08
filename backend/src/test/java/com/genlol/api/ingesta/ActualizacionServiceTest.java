@@ -31,7 +31,7 @@ class ActualizacionServiceTest {
     private final IngestaRepositorio repositorio = mock(IngestaRepositorio.class);
     private final ImportacionService importacion = mock(ImportacionService.class);
     private final IngestaProperties props = new IngestaProperties(20, 2, Duration.ofSeconds(1), Duration.ofMinutes(5),
-            Duration.ofMinutes(5), Duration.ofMinutes(1), 2);
+            Duration.ofMinutes(5), Duration.ofMinutes(1), 2, Duration.ofMinutes(10));
     private final ActualizacionService servicio = new ActualizacionService(repositorio, importacion, props,
             Clock.fixed(Instant.parse("2026-12-06T12:00:00Z"), ZoneOffset.UTC));
     private final RiotId riotId = RiotId.parsear("Equis#LAS");

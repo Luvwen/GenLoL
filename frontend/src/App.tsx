@@ -1,35 +1,44 @@
-import { useEffect, useState } from 'react'
-import { DEFAULT_RETRY_DELAYS_MS, fetchApiStatus, type ApiStatus } from './api/health'
+import { useState } from 'react'
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router'
+import { ProveedorIdioma } from './i18n/idioma'
+import { ProveedorCampeones } from './componentes/Campeon'
+import { Layout } from './Layout'
+import { DocumentoLegal } from './legal/DocumentoLegal'
+import { Inicio } from './paginas/Inicio'
+import { NoEncontrada } from './paginas/NoEncontrada'
+import { DetallePartida } from './paginas/DetallePartida'
+import { Perfil } from './paginas/Perfil'
+import { PerfilPersonaje } from './paginas/PerfilPersonaje'
 
-const STATUS_LABEL: Record<ApiStatus, string> = {
-  checking: 'Comprobando…',
-  up: 'Conectada',
-  down: 'Sin conexión',
+export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
+  return [
+    {
+      element: <Layout retryDelaysMs={retryDelaysMs} />,
+      children: [
+        { index: true, element: <Inicio /> },
+        { path: 'perfil/:region/:riotId', element: <Perfil /> },
+        { path: 'perfil/:region/:riotId/personaje/:campeonId', element: <PerfilPersonaje /> },
+        { path: 'partida/:id', element: <DetallePartida /> },
+        { path: 'privacidad', element: <DocumentoLegal documento="privacidad" /> },
+        { path: 'terminos', element: <DocumentoLegal documento="terminos" /> },
+        { path: '*', element: <NoEncontrada /> },
+      ],
+    },
+  ]
 }
 
 type AppProps = {
   retryDelaysMs?: readonly number[]
 }
 
-export default function App({ retryDelaysMs = DEFAULT_RETRY_DELAYS_MS }: AppProps) {
-  const [status, setStatus] = useState<ApiStatus>('checking')
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchApiStatus(controller.signal, retryDelaysMs).then((result) => {
-      if (!controller.signal.aborted) setStatus(result)
-    })
-    return () => controller.abort()
-  }, [retryDelaysMs])
-
+export default function App({ retryDelaysMs }: AppProps) {
+  // Un solo router por montaje: crearlo en cada render dejaría listeners de history colgados.
+  const [router] = useState(() => createBrowserRouter(rutas(retryDelaysMs)))
   return (
-    <main className="shell">
-      <h1 className="brand">GenLoL</h1>
-      <p className="tagline">Qué tan bien jugaste cada partida.</p>
-      <p className="status" data-status={status} aria-live="polite">
-        <span className="dot" aria-hidden="true" />
-        API: <span data-testid="api-status">{STATUS_LABEL[status]}</span>
-      </p>
-    </main>
+    <ProveedorIdioma>
+      <ProveedorCampeones>
+        <RouterProvider router={router} />
+      </ProveedorCampeones>
+    </ProveedorIdioma>
   )
 }

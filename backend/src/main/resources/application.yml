@@ -27,6 +27,11 @@ server:
     include-stacktrace: never
     include-message: never
 
+springdoc:
+  api-docs:
+    # El contrato se publica solo donde se pida (local/dev): nunca abierto en prod por defecto.
+    enabled: ${OPENAPI_ENABLED:false}
+
 management:
   endpoints:
     web:
@@ -34,7 +39,8 @@ management:
       path-mapping:
         health: health
       exposure:
-        include: health
+        # /metrics solo con METRICS_TOKEN (FiltroMetricas); sin token responde 404.
+        include: health,metrics
       # Actuator no usa la config CORS de MVC: se le pasan los mismos orígenes.
       cors:
         allowed-origins: ${genlol.cors.allowed-origins}
@@ -70,5 +76,40 @@ genlol:
     cooldown: 5m
     cooldown-fallo: 1m
     actualizaciones-por-minuto: 10
+    ventana-invocador: 10m
+  # Backfill de ítems, runas y hechizos (KAN-60): solo con el perfil "backfill" (application-backfill.yml).
+  backfill-items:
+    # Por debajo de los 100 pedidos cada 2 minutos de la development key: deja margen a los usuarios.
+    presupuesto-por-minuto: 30
+    lote: 50
+  evaluacion:
+    recalculo:
+      al-iniciar: true
+      lote: 100
+      pausa-entre-lotes: 200ms
   cors:
     allowed-origins: ${FRONTEND_ORIGINS:}
+  limites:
+    habilitado: true
+    ventana: 1m
+    general: 60
+    busqueda: 15
+    actualizar: 5
+    distintos: 30
+    ventana-enumeracion: 10m
+    bloqueo: 10m
+    # Proxies confiables delante de la API (Render: 1). Local: 0, la IP de la conexión.
+    saltos-proxy: ${PROXY_SALTOS:0}
+    max-claves: 50000
+  metricas:
+    token: ${METRICS_TOKEN:}
+  alertas:
+    intervalo: 5m
+    errores5xx: 10
+    actualizaciones-fallidas: 5
+    silencio: 30m
+
+logging:
+  pattern:
+    # El id de correlación en cada línea (texto plano). En Render los logs salen en JSON (ECS) con el MDC.
+    level: "%5p [%X{requestId:-}]"

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Calcula y guarda la Nota y el Puesto de una Partida con la Fórmula vigente. Se suma a la
+ * Calcula y guarda la Nota, el Puesto y el Desglose de una Partida con la Fórmula vigente. Se suma a la
  * transacción de quien la llama (la ingesta evalúa cada Partida en la misma transacción en que la
  * guarda); llamada sola, abre la suya, así una falla nunca deja Puestos a medias.
  */
@@ -26,10 +26,10 @@ public class EvaluacionService {
 
     private final EvaluacionRepositorio repositorio;
     private final Clock reloj;
-    private record Cache(Optional<Formula> formula, Instant leidaEn) {
+    private record Cache(Optional<Formula> vigente, Optional<Formula> lectura, Instant leidaEn) {
     }
 
-    private volatile Cache cache = new Cache(Optional.empty(), Instant.MIN);
+    private volatile Cache cache = new Cache(Optional.empty(), Optional.empty(), Instant.MIN);
 
     @Autowired
     EvaluacionService(EvaluacionRepositorio repositorio) {
@@ -41,11 +41,16 @@ public class EvaluacionService {
         this.reloj = reloj;
     }
 
-    /** @return cuántos Participantes se evaluaron (0 si la Partida no lleva Nota) */
+    /**
+     * Evalúa con la Fórmula vigente. Durante un recálculo (KAN-19) también con la versión de
+     * lectura, así una Partida nueva se ve igual que las demás hasta que el recálculo termine.
+     *
+     * @return cuántos Participantes se evaluaron con la vigente (0 si la Partida no lleva Nota)
+     */
     @Transactional
     public int evaluar(long partidaId) {
-        var vigente = formulaVigente();
-        if (vigente.isEmpty()) {
+        Cache formulas = formulas();
+        if (formulas.vigente().isEmpty()) {
             log.warn("No hay Fórmula vigente: la Partida {} queda sin evaluar", partidaId);
             return 0;
         }
@@ -53,23 +58,36 @@ public class EvaluacionService {
         if (datos.isEmpty()) {
             return 0;
         }
-        List<MotorDeEvaluacion.Evaluacion> evaluaciones = MotorDeEvaluacion.evaluar(datos.get(), vigente.get());
-        repositorio.guardar(vigente.get().versionId(), evaluaciones);
+        Formula vigente = formulas.vigente().get();
+        int evaluados = guardar(datos.get(), vigente);
+        formulas.lectura().filter(l -> l.versionId() != vigente.versionId()).ifPresent(l -> guardar(datos.get(), l));
+        return evaluados;
+    }
+
+    /** Evalúa con una Fórmula dada, en su propia transacción si no hay una en curso (recálculo). */
+    @Transactional
+    public int evaluarCon(long partidaId, Formula formula) {
+        return repositorio.datosDePartida(partidaId).map(d -> guardar(d, formula)).orElse(0);
+    }
+
+    /** Olvida las Fórmulas cacheadas; lo usa el recálculo al cambiar la versión de lectura (KAN-19). */
+    public void invalidarFormula() {
+        cache = new Cache(Optional.empty(), Optional.empty(), Instant.MIN);
+    }
+
+    private int guardar(DatosPartida datos, Formula formula) {
+        List<MotorDeEvaluacion.Evaluacion> evaluaciones = MotorDeEvaluacion.evaluar(datos, formula);
+        repositorio.guardar(formula.versionId(), evaluaciones);
         return evaluaciones.size();
     }
 
-    /** Olvida la Fórmula cacheada; lo usa quien cambia la versión vigente en caliente (KAN-19). */
-    public void invalidarFormula() {
-        cache = new Cache(Optional.empty(), Instant.MIN);
-    }
-
-    private Optional<Formula> formulaVigente() {
+    private Cache formulas() {
         Cache actual = cache;
         Instant ahora = reloj.instant();
-        if (actual.formula().isEmpty() || ahora.isAfter(actual.leidaEn().plus(VIGENCIA_CACHE))) {
-            actual = new Cache(repositorio.formulaVigente(), ahora);
+        if (actual.vigente().isEmpty() || ahora.isAfter(actual.leidaEn().plus(VIGENCIA_CACHE))) {
+            actual = new Cache(repositorio.formulaVigente(), repositorio.formulaDeLectura(), ahora);
             cache = actual;
         }
-        return actual.formula();
+        return actual;
     }
 }
