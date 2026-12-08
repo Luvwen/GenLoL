@@ -29,6 +29,14 @@ describe('ResumenHistorial', () => {
     for (const d of valores) expect(d).toHaveClass('nivel-8')
   })
 
+  it('el % de victorias cambia de nivel en el límite: 63 % nivel 6, 65 % nivel 7', () => {
+    const { unmount } = renderizar(<ResumenHistorial partidas={partidas(63, 37)} />)
+    expect(screen.getByText(/^63\s?%$/)).toHaveClass('nivel-6')
+    unmount()
+    renderizar(<ResumenHistorial partidas={partidas(65, 35)} />)
+    expect(screen.getByText(/^65\s?%$/)).toHaveClass('nivel-7')
+  })
+
   it('sin Nota ni puesto queda "–" sin clase de nivel', () => {
     renderizar(<ResumenHistorial partidas={[partida({ estado: 'REMAKE', nota: null, puesto: null })]} />)
     const valores = screen.getAllByRole('definition')

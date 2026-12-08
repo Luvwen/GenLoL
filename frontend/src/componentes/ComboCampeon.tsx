@@ -11,16 +11,16 @@ type Props = {
   onCambio: (campeon: number | undefined) => void
 }
 
-/**
- * Filtro de campeón buscable (KAN-58), con el patrón combobox + listbox de ARIA 1.2: el foco queda
- * en el campo y la opción activa se indica con aria-activedescendant. Flechas, Enter y Escape.
- * Arriba "Todos", después los 5 más jugados de la cola y el resto en orden alfabético.
- */
 function textoResultados(cantidad: number, t: ReturnType<typeof useIdioma>['t']) {
   if (cantidad === 0) return t('filtros.sinCoincidencias')
   return cantidad === 1 ? t('filtros.resultadoUno') : t('filtros.resultados').replace('{n}', String(cantidad))
 }
 
+/**
+ * Filtro de campeón buscable (KAN-58), con el patrón combobox + listbox de ARIA 1.2: el foco queda
+ * en el campo y la opción activa se indica con aria-activedescendant. Flechas, Enter y Escape.
+ * Arriba "Todos", después los 5 más jugados de la cola y el resto en orden alfabético.
+ */
 export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
   const { t, idioma } = useIdioma()
   const id = useId()
@@ -36,11 +36,12 @@ export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
   const seleccionado = opciones.find((o) => o.id === valor)
   const activaVisible = abierto && planas.length > 0 ? planas[Math.min(activa, planas.length - 1)] : undefined
 
+  const idActiva = activaVisible !== undefined ? idOpcion(activaVisible) : undefined
   useEffect(() => {
-    if (activaVisible === undefined) return
+    if (idActiva === undefined) return
     // jsdom no implementa scrollIntoView.
-    document.getElementById(idOpcion(activaVisible))?.scrollIntoView?.({ block: 'nearest' })
-  })
+    document.getElementById(idActiva)?.scrollIntoView?.({ block: 'nearest' })
+  }, [idActiva])
 
   const abrir = () => {
     if (abierto) return
@@ -94,10 +95,7 @@ export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
         aria-selected={(o?.id ?? undefined) === valor}
         className={`combo__opcion${o === activaVisible ? ' combo__opcion--activa' : ''}`}
         // mousedown: elige antes de que el campo pierda el foco y se cierre la lista.
-        onMouseDown={(e) => {
-          e.preventDefault()
-          elegir(o)
-        }}
+        onMouseDown={() => elegir(o)}
         onMouseMove={() => setActiva(indice)}
       >
         {o === null ? t('filtros.todos') : o.nombre}
@@ -119,7 +117,7 @@ export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
         aria-expanded={abierto}
         aria-controls={idLista}
         aria-autocomplete="list"
-        aria-activedescendant={activaVisible !== undefined ? idOpcion(activaVisible) : undefined}
+        aria-activedescendant={idActiva}
         autoComplete="off"
         spellCheck={false}
         maxLength={LARGO_BUSQUEDA}
@@ -135,7 +133,14 @@ export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
         onBlur={cerrar}
       />
       {abierto && (
-        <ul id={idLista} role="listbox" aria-label={t('filtros.campeon')} className="combo__lista">
+        <ul
+          id={idLista}
+          role="listbox"
+          aria-label={t('filtros.campeon')}
+          className="combo__lista"
+          // Un clic en la lista (barra de scroll, títulos) no le quita el foco al campo ni la cierra.
+          onMouseDown={(e) => e.preventDefault()}
+        >
           {texto === '' && opcion(null)}
           {arriba.length > 0 && (
             <li role="presentation">
@@ -147,14 +152,14 @@ export function ComboCampeon({ valor, opciones, masJugados, onCambio }: Props) {
               </ul>
             </li>
           )}
-          {resto.length > 0 && (
+          {/* Sin más jugados no hay grupos: las opciones van directo en la lista. */}
+          {resto.length > 0 && arriba.length === 0 && resto.map(opcion)}
+          {resto.length > 0 && arriba.length > 0 && (
             <li role="presentation">
               <ul role="group" aria-labelledby={`${id}-g2`} className="combo__grupo">
-                {arriba.length > 0 && (
-                  <li role="presentation" id={`${id}-g2`} className="combo__titulo">
-                    {t('filtros.restoCampeones')}
-                  </li>
-                )}
+                <li role="presentation" id={`${id}-g2`} className="combo__titulo">
+                  {t('filtros.restoCampeones')}
+                </li>
                 {resto.map(opcion)}
               </ul>
             </li>

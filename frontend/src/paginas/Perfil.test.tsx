@@ -445,4 +445,31 @@ describe('filtro de campeón buscable (KAN-58)', () => {
     expect(await screen.findByRole('heading', { name: 'Resumen de la Partida' })).toBeInTheDocument()
     expect(pedidos.mock.calls.some(([url]) => String(url).includes('campeon=64'))).toBe(true)
   })
+
+  it('al cambiar de pestaña se actualizan los más jugados, y ?campeon= precarga el campo', async () => {
+    const dos = { items: [partida({ campeonId: 64 }), partida({ id: 'LA2_2', campeonId: 103 })], pagina: 0, tamano: 20, hayMas: false }
+    api({
+      [`GET ${RUTA}`]: { cuerpo: perfil({ historial: dos }) },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&campeon=64`]: { cuerpo: dos },
+      [`GET ${RUTA}/partidas?pagina=0&tamano=20&cola=440&campeon=64`]: { cuerpo: dos },
+      [`GET ${RUTA}/resumen`]: { cuerpo: { campeones: [{ campeonId: 64 }], jugasteCon: [] } },
+      [`GET ${RUTA}/resumen?cola=440`]: { cuerpo: { campeones: [{ campeonId: 103 }], jugasteCon: [] } },
+    })
+    renderizarPerfil('/perfil/la2/Jugador%20Uno-LAS?campeon=64')
+    const campo = await screen.findByRole('combobox', { name: 'Campeón' })
+    await vi.waitFor(() => expect(campo).toHaveValue('Campeón 64'))
+
+    const masJugados = async () => {
+      await userEvent.click(campo)
+      const nombres = within(await screen.findByRole('group', { name: 'Más jugados' }))
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+      await userEvent.keyboard('{Escape}')
+      return nombres
+    }
+    await vi.waitFor(async () => expect(await masJugados()).toEqual(['Campeón 64']))
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Flex' }))
+    await vi.waitFor(async () => expect(await masJugados()).toEqual(['Campeón 103']))
+  })
 })
