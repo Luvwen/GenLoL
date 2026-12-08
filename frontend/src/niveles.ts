@@ -44,3 +44,23 @@ const CLASES = ['nivel-1', 'nivel-2', 'nivel-3', 'nivel-4', 'nivel-5', 'nivel-6'
 export function claseNivel(nivel: Nivel | null): (typeof CLASES)[number] | '' {
   return nivel === null ? '' : CLASES[nivel - 1]
 }
+
+/** Nota desde la que la fila del historial lleva glow dorado (estrictamente mayor, KAN-59). */
+export const NOTA_GLOW = 8
+/** Nota desde la que lleva el borde multicolor de excelencia (inclusive, KAN-59). */
+export const NOTA_EXCELENCIA = 9.5
+
+export type Decoracion = 'glow' | 'excelencia' | null
+
+/**
+ * Decoración de una fila del historial según su Nota (KAN-59): más de 8 → glow dorado; 9,5 o más →
+ * borde de excelencia. Se compara la Nota redondeada a 1 decimal, la que se ve: un 8,04 se muestra
+ * "8,0" y no lleva glow; un 9,46 se muestra "9,5" y lleva el borde. Un Abandono nunca se decora,
+ * aunque traiga una Nota; sin Nota, tampoco.
+ */
+export function decoracionPartida(nota: number | null | undefined, abandono: boolean): Decoracion {
+  if (abandono || nota == null || Number.isNaN(nota)) return null
+  const visible = Math.round(nota * 10) / 10
+  if (visible >= NOTA_EXCELENCIA) return 'excelencia'
+  return visible > NOTA_GLOW ? 'glow' : null
+}
