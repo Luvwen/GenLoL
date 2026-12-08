@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { claseNivel, nivelDeKda, nivelDeNota, nivelDePuesto, nivelDeWinrate } from './niveles'
+import { claseNivel, decoracionPartida, nivelDeKda, nivelDeNota, nivelDePuesto, nivelDeWinrate } from './niveles'
 
 describe('nivel del % de victorias', () => {
   it.each([
@@ -180,5 +180,25 @@ describe('accesibilidad de la escala', () => {
   it('con prefers-reduced-motion el borde de excelencia no se anima', () => {
     const bloques = css.split('@media (prefers-reduced-motion: reduce)').slice(1)
     expect(bloques.some((b) => /^\s*\{\s*\.borde-excelencia \{\s*animation: none;/.test(b))).toBe(true)
+  })
+})
+
+describe('decoracionPartida (KAN-59)', () => {
+  it.each([
+    [8, false, null],
+    // Se compara lo que se ve (1 decimal): 8,04 → "8,0"; 8,06 → "8,1"; 9,44 → "9,4"; 9,46 → "9,5".
+    [8.04, false, null],
+    [8.06, false, 'glow'],
+    [8.1, false, 'glow'],
+    [9.44, false, 'glow'],
+    [9.46, false, 'excelencia'],
+    [9.5, false, 'excelencia'],
+    [10, false, 'excelencia'],
+    [9.8, true, null],
+    [8.6, true, null],
+    [null, false, null],
+    [Number.NaN, false, null],
+  ] as const)('Nota %s, abandono %s → %s', (nota, abandono, esperado) => {
+    expect(decoracionPartida(nota, abandono)).toBe(esperado)
   })
 })

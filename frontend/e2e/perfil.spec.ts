@@ -283,7 +283,10 @@ test('historial v2: pestaña de cola, filtro de rol, scroll que suma 20 filas y 
     const resumen = page.getByRole('region', { name: /Resumen de las/ })
     await expect(page.getByRole('heading', { name: 'Resumen de las 20 Partidas' })).toBeVisible()
     await expect(page.locator('.historial > li')).toHaveCount(20)
-    await expect(page.locator('.historial > li').first().getByRole('group', { name: 'Jugadores de la Partida' }).locator('.mini__duo')).toHaveCount(2)
+    // Los 10 jugadores se ven solo en escritorio (KAN-59): en móvil quedan en el detalle.
+    const jugadores = page.locator('.historial > li').first().locator('.equipos-mini')
+    if (ancho > 360) await expect(jugadores.locator('.mini--duo')).toHaveCount(2)
+    else await expect(jugadores).toBeHidden()
 
     const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
@@ -389,4 +392,85 @@ test('filtro de campeón buscable: top 5 de la cola, búsqueda sin tildes, tecla
     await expect(campo).toHaveValue("Kai'Sa")
     await expect(page.locator('.historial > li')).toHaveCount(1)
   }
+})
+
+test('tarjetas del historial compactas: tinte por resultado, glow y excelencia; ~60 px a 1440 y ~120 px a 360; axe (KAN-59)', async ({ page }) => {
+  const violacionesCsp: string[] = []
+  await page.exposeFunction('reportarCsp', (v: string) => violacionesCsp.push(v))
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { reportarCsp: (v: string) => void }).reportarCsp(e.violatedDirective))
+  })
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+  await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
+  const items = [
+    filaV2(2, { nota: 7.2 }),
+    filaV2(3, { nota: 5.1 }),
+    filaV2(4, { nota: 8.6 }),
+    filaV2(6, { nota: 9.7, puesto: 1 }),
+    filaV2(7, { estado: 'ABANDONO', nota: 9.8, puesto: 10 }),
+    // Peor caso de contraste: Nota de nivel 1 sobre el tinte de derrota.
+    filaV2(9, { nota: 2.4, puesto: 10 }),
+  ]
+  await page.route('**/perfiles/la2/**', (r) =>
+    r.fulfill({
+      json: {
+        nombre: 'Jugador Uno',
+        etiqueta: 'LAS',
+        region: 'la2',
+        ultimaActualizacion: null,
+        proximaActualizacion: null,
+        historial: { items, pagina: 0, tamano: 20, hayMas: false },
+      },
+    }),
+  )
+  await page.route('**/perfiles/la2/*/lp?**', (r) => r.fulfill({ json: [] }))
+  await page.route(/\/perfiles\/la2\/[^/]+\/resumen(\?.*)?$/, (r) => r.fulfill({ json: { campeones: [], jugasteCon: [] } }))
+
+  for (const [ancho, alto] of [
+    [1440, 60],
+    [360, 120],
+  ]) {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await page.goto('/perfil/la2/Jugador%20Uno-LAS')
+    const filas = page.locator('.historial > li')
+    await expect(filas).toHaveCount(6)
+
+    const medidas = await filas.evaluateAll((lis) => lis.map((li) => Math.round(li.getBoundingClientRect().height)))
+    for (const h of medidas) expect(Math.abs(h - alto), `alto ${h} a ${ancho}px`).toBeLessThanOrEqual(4)
+
+    const fondo = (i: number) => filas.nth(i).evaluate((li) => getComputedStyle(li).backgroundColor)
+    expect(await fondo(0)).not.toBe(await fondo(1))
+    await expect(filas.nth(2)).toHaveClass(/historial__item--glow/)
+    await expect(filas.nth(3)).toHaveClass(/borde-excelencia/)
+    await expect(filas.nth(4)).not.toHaveClass(/glow|excelencia/)
+    await expect(filas.nth(0).getByRole('group', { name: 'Jugadores de la Partida' })).toBeVisible({ visible: ancho > 360 })
+
+    const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
+    // "Tu estilo con…" no se corta a ciegas: el enlace entra y un nombre largo termina en "…".
+    const personaje = filas.nth(0).locator('.historial__personaje')
+    expect(await personaje.evaluate((a) => a.scrollWidth <= a.clientWidth), `enlace recortado a ${ancho}px`).toBe(true)
+    expect(await personaje.locator('.campeon__nombre').evaluate((n) => getComputedStyle(n).textOverflow)).toBe('ellipsis')
+    await expect(personaje).toHaveAccessibleName('Tu estilo con Campeón 103')
+    const { default: AxeBuilder } = await import('@axe-core/playwright')
+    expect((await new AxeBuilder({ page }).analyze()).violations, `axe a ${ancho}px`).toEqual([])
+
+    // Hover leve: no cambia el alto ni rompe el contraste.
+    await filas.nth(3).hover()
+    expect(Math.round((await filas.nth(3).boundingBox())!.height)).toBe(medidas[3])
+    await filas.nth(0).hover()
+    expect(Math.round((await filas.nth(0).boundingBox())!.height)).toBe(medidas[0])
+    expect((await new AxeBuilder({ page }).include('.historial').analyze()).violations, `axe con hover a ${ancho}px`).toEqual([])
+  }
+
+  expect(violacionesCsp).toEqual([])
+
+  // Con reduced-motion, el borde de excelencia queda quieto.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await page.locator('.historial > li').nth(3).evaluate((li) => getComputedStyle(li).animationName)).toBe('none')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(await page.locator('.historial > li').nth(3).evaluate((li) => getComputedStyle(li).animationName)).toBe('girar-excelencia')
+
+  await page.locator('.historial > li').first().getByRole('link').filter({ hasText: 'Puesto 2' }).click()
+  await expect(page).toHaveURL(/\/partida\/LA2_2\?jugador=/)
 })

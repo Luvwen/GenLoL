@@ -1130,47 +1130,82 @@ p {
 
 /* La tarjeta es el ítem: el enlace de la fila, los equipos y el enlace a los rasgos van adentro. */
 .historial__item {
+  /* Fondo teñido con el tono del resultado (8 %, KAN-59: con 10 % el nivel 7 baja de AA). */
+  --fondo-fila: var(--superficie);
+  --fondo-fila-hover: var(--superficie-alta);
+  /* Las filas de excelencia pintan su interior con el mismo tinte. */
+  --fondo-excelencia: var(--fondo-fila);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-radius: var(--radio-medio);
+}
+
+/* Fuera de .borde-excelencia: su borde, su fondo (que pinta el borde) y el de alto contraste no se pisan. */
+.historial__item:not(.borde-excelencia) {
   border: 1px solid var(--borde);
   border-left: 3px solid var(--borde);
-  border-radius: var(--radio-medio);
-  background: var(--superficie);
+  background: var(--fondo-fila);
 }
 
 .historial__item--victoria {
-  border-left-color: var(--exito);
+  --fondo-fila: color-mix(in srgb, var(--exito) 8%, var(--superficie));
+  --fondo-fila-hover: color-mix(in srgb, var(--exito) 12%, var(--superficie));
 }
 
 .historial__item--derrota {
+  --fondo-fila: color-mix(in srgb, var(--peligro) 8%, var(--superficie));
+  --fondo-fila-hover: color-mix(in srgb, var(--peligro) 12%, var(--superficie));
+}
+
+.historial__item--victoria:not(.borde-excelencia) {
+  border-left-color: var(--exito);
+}
+
+.historial__item--derrota:not(.borde-excelencia) {
   border-left-color: var(--peligro);
 }
 
-.fila-partida {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'juego nota'
-    'build build'
-    'metricas metricas';
-  gap: var(--espacio-3) var(--espacio-4);
-  align-items: center;
-  padding: var(--espacio-3) var(--espacio-4);
-  border-radius: var(--radio-medio) 0 0 var(--radio-medio);
-  color: var(--texto);
-  text-decoration: none;
-  transition: background-color 120ms ease;
+/* Hover leve: solo el tinte, sin cambiar tamaños ni mover el layout. */
+.historial__item:hover {
+  --fondo-fila: var(--fondo-fila-hover);
 }
 
-.fila-partida:hover {
-  background: var(--superficie-alta);
+/* Nota > 8: glow dorado fijo alrededor de la fila (KAN-59). */
+.historial__item--glow {
+  box-shadow:
+    0 0 0 1px rgb(255 215 0 / 0.45),
+    0 0 12px rgb(255 215 0 / 0.22);
+}
+
+/*
+ * Móvil (columna angosta): resultado arriba; build y Nota; métricas en dos líneas. Los 10 jugadores
+ * no se muestran (quedan en el detalle) y "Tu estilo con…" ocupa el hueco de la última línea.
+ */
+.fila-partida {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'juego juego'
+    'build nota'
+    'metricas metricas';
+  gap: var(--espacio-1) var(--espacio-3);
+  align-items: center;
+  padding: 6px var(--espacio-2);
+  border-radius: inherit;
+  color: var(--texto);
+  text-decoration: none;
 }
 
 .fila-partida__juego {
   grid-area: juego;
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--espacio-2);
   min-width: 0;
+  line-height: 1.2;
 }
 
 .fila-partida__resultado {
@@ -1190,6 +1225,7 @@ p {
 .fila-partida__meta {
   color: var(--texto-suave);
   font-size: var(--texto-xs);
+  white-space: nowrap;
 }
 
 .fila-partida__cola {
@@ -1199,9 +1235,8 @@ p {
 .fila-partida__build {
   grid-area: build;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--espacio-2);
+  gap: var(--espacio-1);
 }
 
 .fila-partida__retrato {
@@ -1209,19 +1244,24 @@ p {
   display: inline-flex;
 }
 
+.fila-partida__retrato .retrato--48 {
+  width: 36px;
+  height: 36px;
+}
+
 .fila-partida__nivel {
   position: absolute;
   right: -4px;
   bottom: -4px;
-  min-width: 1.25rem;
-  padding: 0 3px;
+  min-width: 1.125rem;
+  padding: 0 2px;
   border: 1px solid var(--borde);
   border-radius: 999px;
   background: var(--fondo);
   color: var(--texto);
-  font-size: 0.6875rem;
+  font-size: 0.625rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1rem;
+  line-height: 0.95rem;
   text-align: center;
 }
 
@@ -1231,19 +1271,33 @@ p {
   gap: 2px;
 }
 
+.fila-partida .icono--22 {
+  width: 18px;
+  height: 18px;
+}
+
+/* Ítems 0-2 arriba con la baratija a la derecha, 3-5 abajo. */
 .fila-partida__items {
   display: grid;
-  grid-template-columns: repeat(7, 22px);
+  grid-template-columns: repeat(4, 18px);
   gap: 2px;
+}
+
+.fila-partida__items > :nth-child(7) {
+  grid-column: 4;
+  grid-row: 1;
 }
 
 .fila-partida__metricas {
   grid-area: metricas;
-  display: flex;
-  flex-wrap: wrap;
+  /* Tres columnas: KDA, ratio y CS/min arriba; KP y daño abajo, con lugar para "Tu estilo con…". */
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
   align-items: baseline;
-  gap: var(--espacio-1) var(--espacio-4);
+  gap: 0 var(--espacio-2);
   margin: 0;
+  line-height: 1.2;
 }
 
 .fila-partida__metricas dd {
@@ -1252,7 +1306,7 @@ p {
 }
 
 .fila-partida__kda dd {
-  font-size: var(--texto-md);
+  font-size: var(--texto-sm);
   font-weight: 650;
   white-space: nowrap;
 }
@@ -1275,6 +1329,20 @@ p {
   align-items: center;
   gap: var(--espacio-2);
   justify-self: end;
+}
+
+/* En la fila angosta, Nota y Puesto en una línea (o dos, si no entran). */
+.fila-partida .calificacion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: baseline;
+  gap: 2px var(--espacio-2);
+}
+
+.fila-partida .calificacion__nota {
+  font-size: var(--texto-md);
+  line-height: 1.2;
 }
 
 /* Íconos de Data Dragon: los vacíos y los marcadores ocupan lo mismo que la imagen. */
@@ -1314,20 +1382,14 @@ p {
   border: 1px dashed var(--texto-suave);
 }
 
-/* Los 10 jugadores en miniatura (fuera del enlace de la fila). */
-.equipos-mini {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--espacio-1) var(--espacio-3);
-  padding: 0 var(--espacio-4) var(--espacio-3);
-}
-
+/* Los 10 jugadores en miniatura (fuera del enlace de la fila): solo en escritorio, como retratos. */
+.equipos-mini,
 .equipos-mini--vacio {
   display: none;
 }
 
 .equipos-mini__equipo {
-  display: grid;
+  display: flex;
   gap: 2px;
   margin: 0;
   padding: 0;
@@ -1335,40 +1397,23 @@ p {
 }
 
 .mini {
-  display: flex;
-  align-items: center;
-  gap: var(--espacio-1);
-  min-width: 0;
-  color: var(--texto-suave);
-  font-size: var(--texto-xs);
+  display: inline-flex;
 }
 
-.mini__nombre {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mini--jugador .mini__nombre {
-  color: var(--texto);
-  font-weight: 650;
-}
-
-/* Duo probable: anillo y marca "D"; el color no es la única señal. */
-.mini--duo .retrato {
-  outline: 2px solid var(--rango-platino);
+/* El jugador del Perfil: marco claro; duo probable: anillo platino. La forma no es solo color. */
+.mini--jugador .retrato {
+  outline: 2px solid var(--texto);
   outline-offset: 1px;
 }
 
-.mini__duo {
-  flex: none;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--rango-platino);
-  color: var(--texto-sobre-rango);
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 0.9rem;
+.mini--duo .retrato {
+  outline: 2px dashed var(--rango-platino);
+  outline-offset: 1px;
+}
+
+.mini--jugador.mini--duo .retrato {
+  outline-style: solid;
+  outline-color: var(--rango-platino);
 }
 
 .historial__fin {
@@ -1395,50 +1440,102 @@ p {
 
 /*
  * La fila se adapta al ancho de la columna del historial (no al de la ventana): en escritorio la
- * columna lateral le quita espacio. Ancha: una línea con juego, build, métricas, Nota y equipos.
+ * columna lateral le quita espacio. Ancha: una línea de ~60 px con juego, build, métricas y Nota;
+ * a la derecha, los 10 jugadores como retratos y "Tu estilo con…" debajo.
  */
 @container historial (min-width: 40rem) {
   .historial__item {
-    grid-template-columns: minmax(0, 1fr) 11.5rem;
+    grid-template-columns: minmax(0, 1fr) 9rem;
+    grid-template-rows: auto auto;
   }
 
   .fila-partida {
-    grid-template-columns: 6.75rem auto auto minmax(3.5rem, 1fr);
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    padding: 6px var(--espacio-3);
+    grid-template-columns: 8.75rem auto auto minmax(3.5rem, 1fr);
     grid-template-areas: 'juego build metricas nota';
     gap: var(--espacio-3);
   }
 
+  /* Tres líneas: resultado y duración · rol; cola; fecha. */
+  .fila-partida__juego {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'resultado duracion'
+      'cola cola'
+      'fecha fecha';
+    gap: 0 var(--espacio-2);
+  }
+
+  .fila-partida__resultado {
+    grid-area: resultado;
+  }
+
+  .fila-partida__cola {
+    grid-area: cola;
+  }
+
+  .fila-partida__fecha {
+    grid-area: fecha;
+  }
+
+  .fila-partida__duracion {
+    grid-area: duracion;
+  }
+
+  .fila-partida__cola,
+  .fila-partida__meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .fila-partida__metricas {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: start;
-    gap: 1px;
+    grid-template-columns: auto auto;
+    gap: 0 var(--espacio-3);
   }
 
-  /* Ítems 0-2 arriba con la baratija a la derecha, 3-5 abajo. */
-  .fila-partida__items {
-    grid-template-columns: repeat(4, 22px);
+  .fila-partida__kda {
+    grid-column: 1 / -1;
   }
 
-  .fila-partida__items > :nth-child(7) {
-    grid-column: 4;
-    grid-row: 1;
+  .fila-partida .calificacion {
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+
+  .fila-partida .calificacion__nota {
+    font-size: var(--texto-lg);
   }
 
   .equipos-mini {
     grid-column: 2;
     grid-row: 1;
-    align-self: center;
-    gap: 0 var(--espacio-2);
-    padding: var(--espacio-2) var(--espacio-3) var(--espacio-2) 0;
+    align-self: end;
+    display: grid;
+    gap: 2px;
+    padding: 4px var(--espacio-3) 0 0;
+  }
+
+  .equipos-mini .retrato--18 {
+    width: 16px;
+    height: 16px;
   }
 
   .equipos-mini--vacio {
     display: block;
   }
 
-  .historial__personaje {
-    grid-column: 1 / -1;
+  /* Más específico que la regla base (que está más abajo en el archivo). */
+  .historial__item .historial__personaje {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    justify-self: start;
+    margin: 1px var(--espacio-3) 3px 0;
+    padding: 0;
   }
 }
 
@@ -2194,21 +2291,44 @@ p {
 
 /* Enlace de cada fila del historial a los rasgos con ese personaje (KAN-34). */
 .historial__personaje {
+  /* En móvil comparte celda con la fila: abajo a la derecha, en el hueco de la última línea. */
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: end;
   justify-self: end;
-  margin: 0 var(--espacio-3) var(--espacio-2);
+  margin: 0 var(--espacio-2) 6px 0;
   display: inline-flex;
   align-items: center;
+  max-width: 9rem;
+  overflow: hidden;
   /* El espacio lo pone el texto: así el nombre accesible queda "Tu estilo con Ahri". */
   white-space: pre;
-  padding: var(--espacio-1) var(--espacio-2);
+  padding: 0 var(--espacio-1);
   border-radius: var(--radio-chico);
   color: var(--acento-fuerte);
   font-size: var(--texto-xs);
+  line-height: 16px;
   text-decoration: none;
 }
 
+.historial__personaje .campeon__imagen {
+  width: 16px;
+  height: 16px;
+}
+
+/* Un nombre largo se corta con "…": el nombre accesible del enlace sigue completo. */
+.historial__personaje .campeon {
+  min-width: 0;
+}
+
+.historial__personaje .campeon__nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .historial__personaje:hover {
-  background: var(--superficie-alta);
   text-decoration: underline;
 }
 
