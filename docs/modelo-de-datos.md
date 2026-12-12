@@ -205,11 +205,16 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
     Partidas evaluadas solo con la versión que tenía cacheada (hasta 1 minuto). Si no tienen la
     nueva, el reintento por pasadas las completa. Si no tienen la de lectura, se leen sin Nota
     hasta que el recálculo termine.
-  - Si en esa convivencia la instancia vieja relee la Fórmula y no conoce su curva (despliegue de
-    KAN-67), puede guardar con v2 una Nota sin curva, y el recálculo no la rehace. Se detecta porque
-    su Nota de v2 es igual a la de v1 (salvo en los extremos, la curva siempre la sube):
-    `SELECT count(*) FROM evaluacion a JOIN evaluacion b USING (participante_id) WHERE
-    a.formula_version_id = <v1> AND b.formula_version_id = <v2> AND a.nota = b.nota AND a.nota BETWEEN 1 AND 9`.
+  - El código anterior a KAN-67 no conoce la curva: si ve v2 vigente, guarda con v2 la Nota sin
+    curva, y el recálculo no la rehace porque esa Partida ya tiene v2. Puede pasar en la convivencia
+    de ese despliegue, y también si se vuelve a la imagen anterior desde Render. Por eso **volver
+    atrás es con una migración, nunca con el rollback de imagen**.
+    - Detectarlo: Partidas con Evaluaciones de v2 cuyo `calculada_en` cae entre que corrió V16
+      (`creada_en` de v2) y que se apagó la instancia vieja. Si la Partida también tiene v1, se
+      confirma porque las dos Notas son iguales (salvo en los extremos, la curva siempre la sube).
+    - Repararlo: borrar las Evaluaciones de v2 de esas Partidas, de los 10 Participantes (el Desglose
+      cae en cascada), y reiniciar la API, que las recalcula. Es un borrado: copia de seguridad y OK
+      del usuario antes.
   - Hoy cada Evaluación y fila de Desglose es un INSERT suelto: antes de recalcular un volumen
     grande conviene pasarlos a batch.
 
