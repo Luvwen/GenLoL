@@ -1160,9 +1160,73 @@
     --fondo-fila-hover: var(--superficie-alta);
     /* Las filas de excelencia pintan su interior con el mismo tinte. */
     --fondo-excelencia: var(--fondo-fila);
+    border-radius: var(--radio-medio);
+  }
+
+  /* Lo que se ve con la fila cerrada; un click en cualquier parte la despliega (KAN-68). */
+  .historial__cabecera {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    border-radius: var(--radio-medio);
+    min-height: 9.25rem;
+    border-radius: inherit;
+    cursor: pointer;
+  }
+
+  .historial__flecha {
+    position: relative;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    margin: var(--espacio-1) var(--espacio-1) 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radio-chico);
+    background: transparent;
+    color: var(--texto-suave);
+    cursor: pointer;
+
+    & svg {
+      transition: rotate 160ms ease-out;
+    }
+
+    &[aria-expanded='true'] svg {
+      rotate: 180deg;
+    }
+  }
+
+  .historial__cabecera:hover .historial__flecha {
+    color: var(--texto);
+  }
+
+  .historial__detalle {
+    padding: var(--espacio-4) var(--espacio-3);
+    border-top: 1px solid var(--borde);
+    animation: desplegar 160ms ease-out;
+  }
+
+  .historial__detalle[hidden] {
+    display: none;
+  }
+
+  @keyframes desplegar {
+    from {
+      opacity: 0;
+      translate: 0 -0.375rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .historial__detalle {
+      animation: none;
+    }
+
+    .historial__flecha svg {
+      transition: none;
+    }
   }
 
   /* Fuera de .borde-excelencia: su borde, su fondo (que pinta el borde) y el de alto contraste no se pisan. */
@@ -1190,8 +1254,8 @@
     border-left-color: var(--peligro);
   }
 
-  /* Hover leve: solo el tinte, sin cambiar tamaños ni mover el layout. */
-  .historial__item:hover {
+  /* Hover leve: solo el tinte, sin cambiar tamaños ni mover el layout. El detalle abierto no lo activa. */
+  .historial__item:has(> .historial__cabecera:hover) {
     --fondo-fila: var(--fondo-fila-hover);
   }
 
@@ -1217,10 +1281,8 @@
       'metricas metricas';
     gap: var(--espacio-1) var(--espacio-3);
     align-items: center;
-    padding: 6px var(--espacio-2);
-    border-radius: inherit;
+    padding: var(--espacio-2);
     color: var(--texto);
-    text-decoration: none;
   }
 
   .fila-partida__juego {
@@ -1230,6 +1292,8 @@
     align-items: baseline;
     gap: 0 var(--espacio-2);
     min-width: 0;
+    /* Lugar para la flecha. */
+    padding-right: 2rem;
     line-height: 1.2;
   }
 
@@ -1270,8 +1334,8 @@
   }
 
   .fila-partida__retrato .retrato--48 {
-    width: 36px;
-    height: 36px;
+    width: 48px;
+    height: 48px;
   }
 
   .fila-partida__nivel {
@@ -1296,15 +1360,10 @@
     gap: 2px;
   }
 
-  .fila-partida .icono--22 {
-    width: 18px;
-    height: 18px;
-  }
-
   /* Ítems 0-2 arriba con la baratija a la derecha, 3-5 abajo. */
   .fila-partida__items {
     display: grid;
-    grid-template-columns: repeat(4, 18px);
+    grid-template-columns: repeat(4, 22px);
     gap: 2px;
   }
 
@@ -1366,7 +1425,7 @@
   }
 
   .fila-partida .calificacion__nota {
-    font-size: var(--texto-md);
+    font-size: var(--texto-lg);
     line-height: 1.2;
   }
 
@@ -1465,20 +1524,28 @@
 
   /*
    * La fila se adapta al ancho de la columna del historial (no al de la ventana): en escritorio la
-   * columna lateral le quita espacio. Ancha: una línea de ~60 px con juego, build, métricas y Nota;
+   * columna lateral le quita espacio. Ancha: una línea de ~96 px con juego, build, métricas y Nota;
    * a la derecha, los 10 jugadores como retratos y "Tu estilo con…" debajo.
    */
-  @container historial (min-width: 40rem) {
-    .historial__item {
-      grid-template-columns: minmax(0, 1fr) 9rem;
-      grid-template-rows: auto auto;
+  @container historial (min-width: 45rem) {
+    .historial__cabecera {
+      grid-template-columns: minmax(0, 1fr) 8.5rem auto;
+      grid-template-rows: 3fr 2fr;
+      min-height: 5.875rem;
+    }
+
+    .historial__flecha {
+      grid-column: 3;
+      grid-row: 1 / -1;
+      align-self: center;
+      margin: 0 var(--espacio-2) 0 0;
     }
 
     .fila-partida {
       grid-column: 1;
       grid-row: 1 / span 2;
-      padding: 6px var(--espacio-3);
-      grid-template-columns: 8.75rem auto auto minmax(3.5rem, 1fr);
+      padding: var(--espacio-2) var(--espacio-3);
+      grid-template-columns: 8rem auto auto minmax(3.5rem, 1fr);
       grid-template-areas: 'juego build metricas nota';
       gap: var(--espacio-3);
     }
@@ -1491,7 +1558,8 @@
         'resultado duracion'
         'cola cola'
         'fecha fecha';
-      gap: 0 var(--espacio-2);
+      gap: 2px var(--espacio-2);
+      padding-right: 0;
     }
 
     .fila-partida__resultado {
@@ -1516,13 +1584,10 @@
       text-overflow: ellipsis;
     }
 
+    /* Una métrica por línea: el alto alcanza y deja lugar a los íconos más grandes. */
     .fila-partida__metricas {
-      grid-template-columns: auto auto;
-      gap: 0 var(--espacio-3);
-    }
-
-    .fila-partida__kda {
-      grid-column: 1 / -1;
+      grid-template-columns: auto;
+      gap: 0;
     }
 
     .fila-partida .calificacion {
@@ -1532,7 +1597,7 @@
     }
 
     .fila-partida .calificacion__nota {
-      font-size: var(--texto-lg);
+      font-size: var(--texto-xl);
     }
 
     .equipos-mini {
@@ -1544,22 +1609,18 @@
       padding: 4px var(--espacio-3) 0 0;
     }
 
-    .equipos-mini .retrato--18 {
-      width: 16px;
-      height: 16px;
-    }
-
     .equipos-mini--vacio {
       display: block;
     }
 
     /* Más específico que la regla base (que está más abajo en el archivo). */
-    .historial__item .historial__personaje {
+    .historial__cabecera .historial__personaje {
       grid-column: 2;
       grid-row: 2;
       align-self: start;
       justify-self: start;
-      margin: 1px var(--espacio-3) 3px 0;
+      max-width: calc(100% - var(--espacio-3));
+      margin: 4px var(--espacio-3) 0 0;
       padding: 0;
     }
   }
@@ -1620,6 +1681,28 @@
   .detalle {
     display: grid;
     gap: var(--espacio-5);
+  }
+
+  /* Dentro de la fila del historial: más compacto, y los equipos según el ancho de la columna. */
+  .detalle--fila {
+    gap: var(--espacio-3);
+
+    & .pestanas,
+    & .detalle__ver {
+      justify-self: start;
+    }
+
+    & .detalle__ver {
+      font-size: var(--texto-sm);
+    }
+
+    & .equipos-partida {
+      grid-template-columns: minmax(0, 1fr);
+
+      @container historial (min-width: 46rem) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
   }
 
   .detalle__titulo {
