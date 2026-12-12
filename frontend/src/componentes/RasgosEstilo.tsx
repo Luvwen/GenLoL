@@ -12,7 +12,7 @@ const RASGOS = ['CS_10', 'PRESION_TEMPRANA', 'VISION_COLOCADA', 'VISION_NEGADA',
  *
  * @param nivel nivel de los encabezados de cada lado: uno debajo del título de la sección que lo contiene
  */
-export function RasgosEstilo({ rasgos, nivel = 4 }: { rasgos: Rasgos; nivel?: 3 | 4 }) {
+export function RasgosEstilo({ rasgos, nivel = 4 }: { rasgos: Rasgos; nivel?: 3 | 4 | 5 }) {
   const { t } = useIdioma()
   const vacias = rasgos.fortalezas.length === 0 && rasgos.puntosDebiles.length === 0
   return (
@@ -32,8 +32,8 @@ export function RasgosEstilo({ rasgos, nivel = 4 }: { rasgos: Rasgos; nivel?: 3 
   )
 }
 
-function Lado({ lado, titulo, lista, nivel }: { lado: 'fortaleza' | 'debil'; titulo: string; lista: Rasgo[]; nivel: 3 | 4 }) {
-  const Titulo = nivel === 3 ? 'h3' : 'h4'
+function Lado({ lado, titulo, lista, nivel }: { lado: 'fortaleza' | 'debil'; titulo: string; lista: Rasgo[]; nivel: 3 | 4 | 5 }) {
+  const Titulo = `h${nivel}` as const
   const { t } = useIdioma()
   return (
     <div className={`rasgos__lado rasgos__lado--${lado}`}>

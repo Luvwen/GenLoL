@@ -9,6 +9,6 @@ export const rutaPerfil = (region: CodigoRegion, riotId: RiotId) =>
 export const rutaPersonaje = (region: CodigoRegion, riotId: RiotId, campeonId: number) =>
   `${rutaPerfil(region, riotId)}/personaje/${segmento(String(campeonId))}`
 
-/** Detalle de Partida; con jugador, abre el Desglose de ese Participante. */
+/** Detalle de Partida; con jugador, deja elegido a ese Participante. */
 export const rutaPartida = (id: string, jugador?: RiotId) =>
   `/partida/${segmento(id)}${jugador ? `?jugador=${segmento(riotIdEnRuta(jugador))}` : ''}`

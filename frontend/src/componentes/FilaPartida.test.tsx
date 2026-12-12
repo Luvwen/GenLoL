@@ -195,6 +195,8 @@ describe('fila desplegable (KAN-68)', () => {
     expect(pedidos).toHaveLength(1)
 
     await userEvent.click(boton)
+    // El botón desaparece: el foco queda en el detalle y no se pierde.
+    expect(panel()).toContainElement(document.activeElement as HTMLElement)
     expect(await screen.findByRole('tab', { name: 'Resumen' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(pedidos).toHaveLength(2)

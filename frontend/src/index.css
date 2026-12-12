@@ -1153,7 +1153,7 @@
     container: historial / inline-size;
   }
 
-  /* La tarjeta es el ítem: el enlace de la fila, los equipos y el enlace a los rasgos van adentro. */
+  /* La tarjeta es el ítem: la cabecera, los equipos, el enlace a los rasgos y el detalle van adentro. */
   .historial__item {
     /* Fondo teñido con el tono del resultado (8 %, KAN-59: con 10 % el nivel 7 baja de AA). */
     --fondo-fila: var(--superficie);
@@ -1413,6 +1413,12 @@
     align-items: center;
     gap: var(--espacio-2);
     justify-self: end;
+
+    /* Un texto largo ("Left the game") se parte en dos líneas en lugar de pisar lo de al lado. */
+    & .etiqueta {
+      text-align: end;
+      white-space: normal;
+    }
   }
 
   /* En la fila angosta, Nota y Puesto en una línea (o dos, si no entran). */
@@ -1466,7 +1472,7 @@
     border: 1px dashed var(--texto-suave);
   }
 
-  /* Los 10 jugadores en miniatura (fuera del enlace de la fila): solo en escritorio, como retratos. */
+  /* Los 10 jugadores en miniatura: solo en escritorio, como retratos. */
   .equipos-mini,
   .equipos-mini--vacio {
     display: none;
@@ -1590,6 +1596,13 @@
       gap: 0;
     }
 
+    /* La marca va debajo del Puesto: al lado pisaría las métricas. */
+    .fila-partida__nota {
+      flex-direction: column;
+      align-items: end;
+      gap: 0;
+    }
+
     .fila-partida .calificacion {
       display: grid;
       justify-items: end;
@@ -1598,6 +1611,7 @@
 
     .fila-partida .calificacion__nota {
       font-size: var(--texto-xl);
+      line-height: 1;
     }
 
     .equipos-mini {

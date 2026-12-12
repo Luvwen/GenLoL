@@ -48,6 +48,12 @@ export function ContenidoPartida({
   const equipos = equiposDe(partida)
   const maximoDano = Math.max(0, ...participantes.map((p) => (Number.isFinite(p.danoCampeones) ? p.danoCampeones : 0)))
 
+  // El nombre elegido desaparece con la pestaña Resumen: el foco pasa a la pestaña que se abre.
+  const elegir = (p: Participante) => {
+    onCambio('rasgos', p)
+    document.getElementById(idPestana('rasgos'))?.focus()
+  }
+
   return (
     <>
       <AvisoPartida partida={partida} />
@@ -77,7 +83,7 @@ export function ContenidoPartida({
                     maximoDano={maximoDano}
                     elegido={elegido}
                     nivel={nivel}
-                    onElegir={(p) => onCambio('rasgos', p)}
+                    onElegir={elegir}
                   />
                 ))}
               </div>
@@ -173,7 +179,7 @@ function TarjetaJugador({ participante: p, partida, nivel }: { participante: Par
         <Subtitulo id={`${id}-estilo`} className="jugador__subtitulo">
           {t('rasgos.titulo')}
         </Subtitulo>
-        <RasgosEstilo rasgos={p.rasgos ?? SIN_DATOS} />
+        <RasgosEstilo rasgos={p.rasgos ?? SIN_DATOS} nivel={nivel === 2 ? 4 : 5} />
       </section>
     </Tarjeta>
   )

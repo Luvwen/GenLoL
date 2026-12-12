@@ -408,9 +408,12 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
     filaV2(3, { nota: 5.1, marcada: true, dano: 124510 }),
     filaV2(4, { nota: 8.6 }),
     filaV2(6, { nota: 9.7, puesto: 1 }),
-    filaV2(7, { estado: 'ABANDONO', nota: 9.8, puesto: 10 }),
+    // Como en la API: si el jugador abandonó, la Partida siempre viene marcada.
+    filaV2(7, { estado: 'ABANDONO', nota: 9.8, puesto: 10, marcada: true }),
     // Peor caso de contraste: Nota de nivel 1 sobre el tinte de derrota.
     filaV2(9, { nota: 2.4, puesto: 10 }),
+    // La Nota más ancha junto a la marca.
+    filaV2(10, { nota: 10, puesto: 1, marcada: true }),
   ]
   await page.route('**/perfiles/la2/**', (r) =>
     r.fulfill({
@@ -434,13 +437,13 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
     await page.setViewportSize({ width: ancho, height: 900 })
     await page.goto('/perfil/la2/Jugador%20Uno-LAS')
     const filas = page.locator('.historial > li')
-    await expect(filas).toHaveCount(6)
+    await expect(filas).toHaveCount(7)
 
     const medidas = await filas.evaluateAll((lis) => lis.map((li) => Math.round(li.getBoundingClientRect().height)))
     for (const h of medidas) expect(Math.abs(h - alto), `alto ${h} a ${ancho}px`).toBeLessThanOrEqual(4)
 
     // Nada se encima: el contenido entra en la fila y no llega a los jugadores, el enlace ni la flecha.
-    const encimados = await filas.evaluateAll((lis) =>
+    const encimados = () => filas.evaluateAll((lis) =>
       lis.flatMap((li, i) => {
         const partes = ['.fila-partida__juego > *', '.fila-partida__build > *', '.fila-partida__metricas > *', '.fila-partida__nota > *', '.mini', '.historial__personaje', '.historial__flecha']
           .flatMap((s) => [...li.querySelectorAll(s)].map((e) => ({ s, r: e.getBoundingClientRect() })))
@@ -453,7 +456,12 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
         )
       }),
     )
-    expect(encimados, `elementos encimados a ${ancho}px`).toEqual([])
+    expect(await encimados(), `elementos encimados a ${ancho}px`).toEqual([])
+    // En inglés los textos son más largos ("Left the game", "KDA ratio").
+    await page.getByRole('button', { name: 'EN · English' }).click()
+    await expect(filas.nth(4)).toContainText('Left the game')
+    expect(await encimados(), `elementos encimados en inglés a ${ancho}px`).toEqual([])
+    await page.getByRole('button', { name: 'ES · Español' }).click()
 
     const fondo = (i: number) => filas.nth(i).evaluate((li) => getComputedStyle(li).backgroundColor)
     expect(await fondo(0)).not.toBe(await fondo(1))

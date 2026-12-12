@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { obtenerPartida, type Participante, type Partida } from '../api/partidas'
 import { participanteDe, type Vista } from '../detalle'
@@ -18,6 +18,7 @@ export function DetalleDesplegado({ id, jugador }: { id: string; jugador?: RiotI
   const [partida, setPartida] = useState<Partida | null>(null)
   const [error, setError] = useState(false)
   const [intento, setIntento] = useState(0)
+  const contenedor = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -33,12 +34,14 @@ export function DetalleDesplegado({ id, jugador }: { id: string; jugador?: RiotI
   }, [id, intento])
 
   const reintentar = () => {
+    // El botón se va con el error: sin esto, el foco se pierde en medio de la lista.
+    contenedor.current?.focus()
     setError(false)
     setIntento((n) => n + 1)
   }
 
   return (
-    <div className="detalle detalle--fila">
+    <div ref={contenedor} tabIndex={-1} className="detalle detalle--fila">
       {partida ? <Contenido partida={partida} jugador={jugador} /> : error ? <ErrorEstado onReintentar={reintentar} /> : <Cargando />}
       <Link className="enlace detalle__ver" to={rutaPartida(id, jugador)}>
         {t('partida.ver')}
