@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -25,6 +27,7 @@ import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.riot.CuentaRiot;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotClient;
+import com.genlol.api.riot.RiotException;
 import com.genlol.api.riot.RiotId;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -129,5 +132,40 @@ class ImportacionServiceTest {
         servicio.importarPrimeraVez(RiotId.parsear("equis#las"), Plataforma.LA2);
 
         verify(repositorio).guardarPerfilBuscado(eq("puuid-x"), anyString(), eq("Equis"), eq("LAS"));
+    }
+
+    // --- KAN-69: cronología ---------------------------------------------------------------
+
+    private void dosPartidas() {
+        when(riot.idsDePartidas(eq("puuid-x"), any(), anyInt(), anyInt())).thenReturn(List.of("LA2_1", "LA2_2"));
+        when(riot.partida(eq("LA2_2"), any())).thenReturn(
+                PartidasDePrueba.partida("LA2_2", 420, 1800, PartidasDePrueba.diez("puuid-x", "LA2_2")));
+        when(repositorio.guardarPartida(any())).thenReturn(Optional.of(1L));
+    }
+
+    @Test
+    void sinCuotaOConLaKeyRechazadaNoSePidenMasCronologiasYLasPartidasSeGuardanIgual() {
+        dosPartidas();
+        for (RiotException fallo : List.of(new RiotException.NoDisponible("HTTP 429", null), new RiotException.ClaveInvalida(403))) {
+            clearInvocations(riot, repositorio);
+            doThrow(fallo).when(riot).cronologia(any(), any());
+
+            assertThat(servicio.importarPrimeraVez(id(), Plataforma.LA2).partidasNuevas()).isEqualTo(2);
+
+            verify(riot, times(1)).cronologia(any(), any());
+            verify(repositorio, times(2)).guardarPartida(argThat(p -> p.ordenes().isEmpty()));
+        }
+    }
+
+    @Test
+    void siUnaPartidaNoTieneCronologiaSeSiguePidiendoLaDeLasDemas() {
+        dosPartidas();
+        when(riot.cronologia(eq("LA2_1"), any())).thenThrow(new RiotException.NoEncontrado());
+        when(riot.cronologia(eq("LA2_2"), any())).thenReturn(PartidasDePrueba.leerCronologia(
+                PartidasDePrueba.cronologia("LA2_2", "puuid-x", PartidasDePrueba.EVENTOS)));
+
+        assertThat(servicio.importarPrimeraVez(id(), Plataforma.LA2).partidasNuevas()).isEqualTo(2);
+
+        verify(repositorio).guardarPartida(argThat(p -> p.riotId().equals("LA2_2") && p.ordenes().size() == 10));
     }
 }

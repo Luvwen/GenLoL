@@ -1,7 +1,6 @@
 package com.genlol.api.ingesta;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -11,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
+import com.genlol.api.ingesta.RecorridoBackfill.Desenlace;
 import com.genlol.api.riot.Dormidor;
 import com.genlol.api.riot.PartidaRiot;
 import com.genlol.api.riot.Plataforma;
@@ -19,7 +19,7 @@ import com.genlol.api.riot.RiotException;
 
 /**
  * Backfill de ítems, runas y hechizos de las Partidas guardadas antes de KAN-45 (KAN-60). Lo lanza
- * solo {@link BackfillItemsComando} (perfil "backfill"): no hay ruta HTTP.
+ * solo {@link BackfillComando} (perfil "backfill"): no hay ruta HTTP.
  * <ul>
  * <li>Pide cada Partida a Match-V5 y la traduce con {@link MapeoPartida}, como la ingesta.</li>
  * <li>Una transacción por Partida: un fallo no revierte las ya completas.</li>
@@ -83,61 +83,10 @@ public class BackfillItemsService {
             return Optional.empty();
         }
         try (BackfillItemsRepositorio.Bloqueo b = bloqueo.get()) {
-            return Optional.of(procesar(opciones));
+            return Optional.of(new RecorridoBackfill("Backfill de ítems", repositorio::contarPendientes,
+                    repositorio::pendientes, this::completar, Duration.ofMillis(60_000L / props.presupuestoPorMinuto()),
+                    props.lote(), dormidor).recorrer(opciones));
         }
-    }
-
-    private Resultado procesar(Opciones opciones) {
-        long pendientes = repositorio.contarPendientes();
-        int tope = opciones.maximo() == null ? Integer.MAX_VALUE : opciones.maximo();
-        log.info("Backfill de ítems: {} Partidas sin ítems ni revisar{}", pendientes,
-                opciones.simulacion() ? " (simulación: no se escribe ni se llama a Riot)" : "");
-        if (opciones.simulacion() || pendientes == 0) {
-            return new Resultado(pendientes, 0, 0, 0, pendientes, false);
-        }
-
-        Duration pausa = Duration.ofMillis(60_000L / props.presupuestoPorMinuto());
-        int completadas = 0;
-        int omitidas = 0;
-        int errores = 0;
-        int procesadas = 0;
-        boolean detenido = false;
-        long ultima = 0;
-        tandas:
-        while (procesadas < tope) {
-            List<BackfillItemsRepositorio.Pendiente> tanda =
-                    repositorio.pendientes(ultima, Math.min(props.lote(), tope - procesadas));
-            if (tanda.isEmpty()) {
-                break;
-            }
-            for (BackfillItemsRepositorio.Pendiente p : tanda) {
-                ultima = p.id();
-                procesadas++;
-                if (procesadas > 1) {
-                    dormidor.dormir(pausa);
-                }
-                switch (completar(p)) {
-                    case COMPLETADA -> completadas++;
-                    case OMITIDA -> omitidas++;
-                    case ERROR -> errores++;
-                    case DETENER -> {
-                        errores++;
-                        detenido = true;
-                        break tandas;
-                    }
-                }
-            }
-            log.info("Backfill de ítems: {} procesadas ({} completadas, {} omitidas, {} con error)", procesadas,
-                    completadas, omitidas, errores);
-        }
-        long restantes = repositorio.contarPendientes();
-        log.info("Backfill de ítems terminado: {} completadas, {} omitidas, {} con error, {} restantes{}", completadas,
-                omitidas, errores, restantes, detenido ? " (detenido: Riot no disponible)" : "");
-        return new Resultado(pendientes, completadas, omitidas, errores, restantes, detenido);
-    }
-
-    private enum Desenlace {
-        COMPLETADA, OMITIDA, ERROR, DETENER
     }
 
     private Desenlace completar(BackfillItemsRepositorio.Pendiente p) {

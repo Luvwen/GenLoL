@@ -2,6 +2,7 @@ package com.genlol.api.ingesta;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -13,6 +14,7 @@ import java.util.concurrent.TimeoutException;
 
 import com.genlol.api.estilo.RasgosService;
 import com.genlol.api.evaluacion.EvaluacionService;
+import com.genlol.api.riot.CronologiaRiot;
 import com.genlol.api.riot.CuentaRiot;
 import com.genlol.api.riot.InvocadorRiot;
 import com.genlol.api.riot.PartidaRiot;
@@ -253,6 +255,7 @@ public class ImportacionService {
         }
         Set<String> guardadas = repositorio.partidasGuardadas(ids);
         int nuevas = 0;
+        boolean conCronologia = true;
         for (String id : MapeoPartida.pendientes(ids, guardadas)) {
             PartidaRiot detalle;
             try {
@@ -269,11 +272,45 @@ public class ImportacionService {
                 log.warn("Partida {} descartada: datos de Riot inválidos", id);
                 continue;
             }
-            if (guardar(partida.get())) {
+            Map<String, OrdenDeBuild> ordenes = Map.of();
+            if (conCronologia) {
+                try {
+                    ordenes = ordenes(id, plataforma);
+                } catch (RiotException.NoDisponible | RiotException.ClaveInvalida e) {
+                    // Cuota agotada o Riot caído: lo que quede se usa para las Partidas. Las que entren
+                    // sin orden quedan pendientes para el backfill.
+                    log.warn("Cronología no disponible ({}): las Partidas que faltan se guardan sin orden de compra",
+                            e.getClass().getSimpleName());
+                    conCronologia = false;
+                }
+            }
+            if (guardar(partida.get().conOrdenes(ordenes))) {
                 nuevas++;
             }
         }
         return nuevas;
+    }
+
+    /**
+     * Orden de compra y habilidades de una Partida (KAN-69). Vacío si Riot no tiene la cronología o no
+     * sirve: la Partida se guarda igual.
+     *
+     * @throws RiotException.NoDisponible  si no conviene seguir pidiendo cronologías
+     * @throws RiotException.ClaveInvalida ídem
+     */
+    private Map<String, OrdenDeBuild> ordenes(String id, Plataforma plataforma) {
+        CronologiaRiot cronologia;
+        try {
+            cronologia = riot.cronologia(id, plataforma);
+        } catch (RiotException.NoEncontrado | RiotException.SolicitudRechazada e) {
+            log.info("Partida {} sin orden de compra: Riot no tiene la cronología", id);
+            return Map.of();
+        }
+        Map<String, OrdenDeBuild> ordenes = OrdenDeBuild.de(id, cronologia);
+        if (ordenes.isEmpty()) {
+            log.warn("Partida {} sin orden de compra: cronología de Riot inválida", id);
+        }
+        return ordenes;
     }
 
     /** Guarda una Partida; reintenta una vez ante un error transitorio (deadlock, timeout). */

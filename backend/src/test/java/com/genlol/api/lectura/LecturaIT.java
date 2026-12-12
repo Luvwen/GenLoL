@@ -802,6 +802,8 @@ class LecturaIT {
         enRiot("Equipos", "puuid-equipos", partida("LA2_96000", 420, -1, false));
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_96000"))
                 .willReturn(okJson(PartidasDePruebaPublicas.jsonCompleto("LA2_96000", "puuid-equipos"))));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_96000/timeline"))
+                .willReturn(okJson(PartidasDePruebaPublicas.cronologia("LA2_96000", "puuid-equipos"))));
         ok("/perfiles/la2/Equipos-LAS");
 
         JsonNode detalle = ok("/partidas/LA2_96000");
@@ -826,6 +828,14 @@ class LecturaIT {
             assertThat(p.get("duo").asBoolean()).isFalse();
             assertThat(p.has("rasgos")).isTrue();
         }
+        // KAN-69: la build del que compró, con las compras y la venta en orden; la de los demás, sin eventos.
+        List<JsonNode> conCompras = StreamSupport.stream(participantes.spliterator(), false)
+                .filter(p -> p.get("build").get("compras").size() > 0).toList();
+        assertThat(conCompras).singleElement().satisfies(p -> assertThat(p.get("build").toString()).isEqualTo(
+                "{\"estiloPrincipal\":8000,\"runasPrincipales\":[8005,9111],\"runasSecundarias\":[8139],"
+                        + "\"fragmentos\":[5005,5008,5001],\"compras\":[{\"segundo\":5,\"itemId\":1055,\"venta\":false},"
+                        + "{\"segundo\":6,\"itemId\":2003,\"venta\":false},{\"segundo\":600,\"itemId\":2003,\"venta\":true}],"
+                        + "\"habilidades\":[1,2]}"));
         assertThat(detalle.toString()).doesNotContain("puuid");
     }
 
@@ -844,6 +854,7 @@ class LecturaIT {
         for (JsonNode p : detalle.get("participantes")) {
             assertThat(StreamSupport.stream(p.get("items").spliterator(), false)).hasSize(7).allMatch(JsonNode::isNull);
             assertThat(p.get("runaPrincipal").isNull() && p.get("nivelCampeon").isNull()).isTrue();
+            assertThat(p.get("build").isNull()).isTrue();
             assertThat(p.get("puesto").isInt()).isTrue();                       // regresión: Nota y Puesto siguen
             assertThat(p.get("desglose").size()).isEqualTo(7);
         }

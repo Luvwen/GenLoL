@@ -158,9 +158,10 @@ class ActualizacionIT {
         assertThat(respuesta.body()).contains("\"partidasNuevas\":2").contains("\"proximaActualizacion\"");
         assertThat(partidasDe(perfil)).isEqualTo(5);
         assertThat(segundosDeCooldown(perfil)).isBetween(295L, 300L);
-        // Tope de 20 y solo se pide el detalle de las 2 que faltaban.
+        // Tope de 20 y solo se piden el detalle y la cronología de las 2 que faltaban.
         riot.verify(getRequestedFor(urlEqualTo("/lol/match/v5/matches/by-puuid/puuid-alfa/ids?start=0&count=20")));
-        riot.verify(2, getRequestedFor(urlPathMatching("/lol/match/v5/matches/LA2_.*")));
+        riot.verify(2, getRequestedFor(urlPathMatching("/lol/match/v5/matches/LA2_[0-9]+")));
+        riot.verify(2, getRequestedFor(urlPathMatching("/lol/match/v5/matches/LA2_[0-9]+/timeline")));
     }
 
     @Test

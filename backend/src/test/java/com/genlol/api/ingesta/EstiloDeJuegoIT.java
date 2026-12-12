@@ -94,10 +94,9 @@ class EstiloDeJuegoIT {
         assertThat((Double) r.get("rasgo_vision_colocada")).isEqualTo(1.0);      // (24 + 6) / 30 min
         assertThat((Double) r.get("rasgo_participacion_kills")).isEqualTo(0.5);
         assertThat((Double) r.get("rasgo_muertes")).isEqualTo(10 / 30.0);          // el buscado muere 10 veces
-        // Una sola llamada al detalle de la Partida: el estilo no pide nada más (ni timeline).
+        // Una sola llamada al detalle de la Partida: el estilo no pide nada más.
         assertThat(riot.findAll(getRequestedFor(urlPathMatching("/lol/match/v5/matches/LA2_81000"))).size() - antes)
                 .isEqualTo(1);
-        assertThat(riot.findAll(getRequestedFor(urlPathMatching(".*/timeline")))).isEmpty();
     }
 
     @Test

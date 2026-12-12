@@ -18,6 +18,7 @@ import com.genlol.api.riot.PartidaRiot;
  * que falta o no cierra queda null sin invalidar la Partida.
  *
  * @param items siete slots (0-5 ítems, 6 baratija); null = slot vacío (Riot manda 0) o inválido
+ * @param runas página de runas completa (KAN-69)
  */
 record Equipamiento(
         List<Integer> items,
@@ -25,7 +26,8 @@ record Equipamiento(
         Integer hechizo2,
         Integer runaPrincipal,
         Integer estiloSecundario,
-        Integer nivelCampeon) {
+        Integer nivelCampeon,
+        Runas runas) {
 
     static final int SLOTS = 7;
     /** Topes: coinciden con los CHECK de participante y participante_item. */
@@ -35,7 +37,8 @@ record Equipamiento(
     static final int ESTILOS_MAXIMOS = 4;
     static final int SELECCIONES_MAXIMAS = 6;
 
-    static final Equipamiento VACIO = new Equipamiento(Collections.nCopies(SLOTS, null), null, null, null, null, null);
+    static final Equipamiento VACIO = new Equipamiento(Collections.nCopies(SLOTS, null), null, null, null, null, null,
+            Runas.VACIAS);
 
     static Equipamiento de(PartidaRiot.Participante p) {
         List<Integer> items = new ArrayList<>(SLOTS);
@@ -46,6 +49,7 @@ record Equipamiento(
         JsonNode estilos = campo(p.perks(), "styles");
         boolean estilosValidos = estilos != null && estilos.isArray() && estilos.size() <= ESTILOS_MAXIMOS;
         JsonNode principal = estilosValidos ? estilo(estilos, "primaryStyle", 0) : null;
+        JsonNode secundario = estilosValidos ? estilo(estilos, "subStyle", 1) : null;
         JsonNode selecciones = campo(principal, "selections");
         boolean seleccionesValidas = selecciones != null && selecciones.isArray() && selecciones.size() <= SELECCIONES_MAXIMAS;
         return new Equipamiento(
@@ -53,8 +57,9 @@ record Equipamiento(
                 entero(p.summoner1Id(), 1, ID_MAXIMO),
                 entero(p.summoner2Id(), 1, ID_MAXIMO),
                 seleccionesValidas ? entero(campo(elemento(selecciones, 0), "perk"), 1, ID_MAXIMO) : null,
-                estilosValidos ? entero(campo(estilo(estilos, "subStyle", 1), "style"), 1, ID_MAXIMO) : null,
-                entero(p.champLevel(), 1, NIVEL_MAXIMO));
+                entero(campo(secundario, "style"), 1, ID_MAXIMO),
+                entero(p.champLevel(), 1, NIVEL_MAXIMO),
+                Runas.de(principal, secundario, campo(p.perks(), "statPerks")));
     }
 
     /** El estilo con esa {@code description}; si ninguno la trae, el de esa posición (orden de Riot). */

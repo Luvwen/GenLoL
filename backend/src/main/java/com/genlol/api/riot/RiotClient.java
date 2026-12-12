@@ -34,6 +34,7 @@ public class RiotClient {
     static final String CUENTA_POR_RIOT_ID = "/riot/account/v1/accounts/by-riot-id/{nombre}/{etiqueta}";
     static final String IDS_DE_PARTIDAS = "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}";
     static final String PARTIDA = "/lol/match/v5/matches/{id}";
+    static final String CRONOLOGIA = "/lol/match/v5/matches/{id}/timeline";
     static final String RANGOS = "/lol/league/v4/entries/by-puuid/{puuid}";
     static final String INVOCADOR = "/lol/summoner/v4/summoners/by-puuid/{puuid}";
 
@@ -114,6 +115,16 @@ public class RiotClient {
         validar(ID_PARTIDA, idPartida, "id de Partida");
         return ejecutar(plataforma.clusterPartidas().host(), "partida", PARTIDA, Map.of("id", idPartida),
                 ParameterizedTypeReference.forType(PartidaRiot.class));
+    }
+
+    /**
+     * Match-v5: cronología de una Partida (KAN-69), para el orden de compra y de habilidades. No todas
+     * las Partidas la tienen: un 404 acá no significa que la Partida no exista.
+     */
+    public CronologiaRiot cronologia(String idPartida, Plataforma plataforma) {
+        validar(ID_PARTIDA, idPartida, "id de Partida");
+        return ejecutar(plataforma.clusterPartidas().host(), "cronologia", CRONOLOGIA, Map.of("id", idPartida),
+                ParameterizedTypeReference.forType(CronologiaRiot.class));
     }
 
     /**

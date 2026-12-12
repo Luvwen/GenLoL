@@ -1,11 +1,11 @@
-# Perfil del backfill de ítems, runas y hechizos (KAN-60). Comando manual de una sola vez: sin
+# Perfil de los backfills de ítems (KAN-60) y de la build (KAN-69). Comando manual de una sola vez: sin
 # servidor web (ninguna ruta HTTP lo lanza) y sin el recálculo de Notas al arrancar.
-# Uso: docs/backfill-items.md.
+# --comando dice cuál corre. Uso: docs/backfill-items.md y docs/backfill-build.md.
 spring:
   main:
     web-application-type: none
-  # Sin migraciones: no se toca el esquema antes de validar --backup y --confirmar. V15 la aplica el
-  # despliegue de la API; si falta, el backfill falla al consultar sin cambiar nada.
+  # Sin migraciones: no se toca el esquema antes de validar --backup y --confirmar. Las aplica el
+  # despliegue de la API; si falta alguna, el backfill falla al consultar sin cambiar nada.
   flyway:
     enabled: false
 genlol:

@@ -124,6 +124,25 @@ class RiotClientIT {
     }
 
     @Test
+    void traeLaCronologiaDeUnaPartidaSoloConLoQueSeUsa() {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_69/timeline")).willReturn(okJson("""
+                {"metadata":{"dataVersion":"2","matchId":"LA2_69","participants":["abc-123"]},
+                 "info":{"frameInterval":60000,"gameId":69,"participants":[{"participantId":1,"puuid":"abc-123"}],
+                         "frames":[{"timestamp":0,"participantFrames":{"1":{"totalGold":500}},"events":[
+                           {"type":"CHAMPION_KILL","timestamp":1,"killerId":1,"position":{"x":1,"y":2}},
+                           {"type":"ITEM_PURCHASED","timestamp":5400,"participantId":1,"itemId":1055}]}]}}""")));
+
+        CronologiaRiot c = cliente().cronologia("LA2_69", Plataforma.LA2);
+
+        assertThat(c.metadata().matchId()).isEqualTo("LA2_69");
+        assertThat(c.info().participants()).singleElement().satisfies(p -> assertThat(p.puuid()).isEqualTo("abc-123"));
+        assertThat(c.info().frames().getFirst().events()).hasSize(2).last()
+                .satisfies(e -> assertThat(e.itemId().intValue()).isEqualTo(1055));
+        assertThatThrownBy(() -> cliente().cronologia("../otra", Plataforma.LA2)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> cliente().cronologia("LA2_70", Plataforma.LA2)).isInstanceOf(RiotException.NoEncontrado.class);
+    }
+
+    @Test
     void un5xxReintentaTresVecesConBackoffYDespuesFalla(CapturedOutput salida) {
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_9")).willReturn(aResponse().withStatus(503)));
 
