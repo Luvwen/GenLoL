@@ -1,4 +1,4 @@
-import type { Participante, Partida } from './api/partidas'
+import type { Build, Participante, Partida } from './api/partidas'
 import type { PartidaResumen, Perfil } from './api/perfiles'
 
 export function partida(cambios: Partial<PartidaResumen> = {}): PartidaResumen {
@@ -65,6 +65,23 @@ export function participante(n: number, cambios: Partial<Participante> = {}): Pa
     estado: 'EVALUADA',
     desglose: DESGLOSE,
     rasgos: { estado: 'SIN_DATOS', fortalezas: [], puntosDebiles: [] },
+    ...cambios,
+  }
+}
+
+export function build(cambios: Partial<Build> = {}): Build {
+  return {
+    estiloPrincipal: 8100,
+    runasPrincipales: [8112, 8139, 8138, 8135],
+    runasSecundarias: [8304, 8345],
+    fragmentos: [5008, 5008, 5011],
+    compras: [
+      { segundo: 12, itemId: 1055, venta: false },
+      { segundo: 14, itemId: 2003, venta: false },
+      { segundo: 310, itemId: 3089, venta: false },
+      { segundo: 850, itemId: 1055, venta: true },
+    ],
+    habilidades: [1, 3, 2, 1, 1, 4],
     ...cambios,
   }
 }

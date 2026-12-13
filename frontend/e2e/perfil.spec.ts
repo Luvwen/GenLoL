@@ -537,6 +537,17 @@ const detalle = (id: string) => ({
     runaPrincipal: 8112,
     estiloSecundario: 8300,
     nivelCampeon: 16,
+    build: {
+      estiloPrincipal: 8100,
+      runasPrincipales: [8112, 8139, 8138, 8135],
+      runasSecundarias: [8304, 8345],
+      fragmentos: [5008, 5010, 5013],
+      compras: [60, 300, 600, 900, 1200, 1500].flatMap((segundo) => [
+        { segundo, itemId: 1001, venta: false },
+        { segundo: segundo + 2, itemId: 3089, venta: segundo === 1500 },
+      ]),
+      habilidades: [1, 3, 2, 1, 1, 4, 1, 3, 1, 3, 4, 3, 3, 2, 2, 4, 2, 2],
+    },
   })),
 })
 
@@ -584,6 +595,20 @@ for (const ancho of [1440, 360]) {
     await expect(filas.nth(1).getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true')
     expect(await sinDesborde()).toBeLessThanOrEqual(0)
     expect(await axe(), 'axe en Nota y rasgos').toEqual([])
+
+    // Build (KAN-70) en las dos filas a la vez: mismo contenido que en la página, sin ids repetidos.
+    for (const i of [0, 1]) await filas.nth(i).getByRole('tab', { name: 'Build' }).click()
+    await filas.nth(0).getByRole('button', { name: /Un nombre largo 7#LAS/ }).click()
+    await expect(filas.nth(0).getByRole('group', { name: 'Un nombre largo 7#LAS' }).getByRole('table')).toBeVisible()
+    await expect(filas.nth(1).getByRole('group', { name: 'Jugador Uno#LAS' })).toBeVisible()
+    expect(await sinDesborde()).toBeLessThanOrEqual(0)
+    expect(await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id)
+      return ids.filter((id, i) => ids.indexOf(id) !== i)
+    })).toEqual([])
+    expect(await axe(), 'axe en Build').toEqual([])
+    await filas.nth(0).getByRole('tab', { name: 'Nota y rasgos' }).click()
+    await expect(filas.nth(0).getByRole('group', { name: 'Un nombre largo 7#LAS' })).toBeVisible()
 
     await flecha(0).click()
     await expect(filas.nth(0).locator('.historial__detalle')).toBeHidden()
