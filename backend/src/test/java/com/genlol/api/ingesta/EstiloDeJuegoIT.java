@@ -108,6 +108,7 @@ class EstiloDeJuegoIT {
 
         String notas = """
                 SELECT e.nota FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                  JOIN formula_version v ON v.id = e.formula_version_id AND v.vigente
                   JOIN partida p ON p.id = x.partida_id WHERE p.riot_id = ? ORDER BY e.puesto""";
         var conEstilo = jdbc.queryForList(notas, java.math.BigDecimal.class, "LA2_84000");
         assertThat(conEstilo).hasSize(10);
@@ -127,6 +128,7 @@ class EstiloDeJuegoIT {
         assertThat(r.get("rasgo_muertes")).isNotNull();             // sale de un campo base
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                  JOIN formula_version v ON v.id = e.formula_version_id AND v.vigente
                   JOIN partida p ON p.id = x.partida_id WHERE p.riot_id = 'LA2_82000'""", Integer.class)).isEqualTo(10);
     }
 

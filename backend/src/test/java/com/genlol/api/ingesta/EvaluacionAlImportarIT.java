@@ -67,15 +67,15 @@ class EvaluacionAlImportarIT {
                 SELECT e.nota, e.puesto, x.abandono, x.asesinatos, v.codigo
                   FROM evaluacion e JOIN participante x ON x.id = e.participante_id
                   JOIN partida p ON p.id = x.partida_id JOIN formula_version v ON v.id = e.formula_version_id
-                 WHERE p.riot_id = ? ORDER BY e.puesto""", partidaId);
+                 WHERE p.riot_id = ? AND v.vigente ORDER BY e.puesto""", partidaId);
     }
 
     @Test
-    void laFormulaV1EstaVigenteYSusPesosSumanCienPorRol() {
+    void laFormulaV2EstaVigenteYSusPesosSumanCienPorRol() {
         assertThat(jdbc.queryForList("""
                 SELECT p.rol, sum(p.peso) AS total, count(*) AS metricas
                   FROM formula_peso p JOIN formula_version v ON v.id = p.formula_version_id
-                 WHERE v.codigo = 'v1' AND v.vigente GROUP BY p.rol""")).hasSize(5)
+                 WHERE v.codigo = 'v2' AND v.vigente GROUP BY p.rol""")).hasSize(5)
                 .allSatisfy(fila -> {
                     assertThat((BigDecimal) fila.get("total")).isEqualByComparingTo("100");
                     assertThat(((Number) fila.get("metricas")).intValue()).isEqualTo(7);
@@ -108,6 +108,17 @@ class EvaluacionAlImportarIT {
     }
 
     @Test
+    void laFormulaV2TieneLosPesosDeV1YLaCurvaSuave() {
+        String pesos = """
+                SELECT p.rol, p.metrica_codigo, p.peso FROM formula_peso p JOIN formula_version v ON v.id = p.formula_version_id
+                 WHERE v.codigo = ? ORDER BY 1, 2""";
+        assertThat(jdbc.queryForList(pesos, "v2")).hasSize(35).isEqualTo(jdbc.queryForList(pesos, "v1"));
+        String curva = "SELECT curva FROM formula_version WHERE codigo = ?";
+        assertThat(jdbc.queryForObject(curva, String.class, "v1")).isEqualTo("LINEAL");
+        assertThat(jdbc.queryForObject(curva, String.class, "v2")).isEqualTo("SUAVE");
+    }
+
+    @Test
     void unaPartidaRankedQuedaEvaluadaConNotaPuestoYVersion() {
         importar("Evalua", "puuid-evalua", "LA2_61000", PartidasDePrueba.jsonVariado("LA2_61000", "puuid-evalua", 420, -1));
 
@@ -117,7 +128,7 @@ class EvaluacionAlImportarIT {
         assertThat(filas).extracting(f -> ((Number) f.get("puesto")).intValue()).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
         assertThat(filas).allSatisfy(f -> {
             assertThat((BigDecimal) f.get("nota")).isBetween(BigDecimal.ZERO, BigDecimal.TEN);
-            assertThat(f.get("codigo")).isEqualTo("v1");
+            assertThat(f.get("codigo")).isEqualTo("v2");
         });
         // El que más hizo (9 kills) queda 1°, el que menos (0 kills) queda 10°.
         assertThat(((Number) filas.getFirst().get("asesinatos")).intValue()).isEqualTo(9);
@@ -157,7 +168,7 @@ class EvaluacionAlImportarIT {
                 SELECT d.metrica_codigo, d.valor, d.referencia, d.clasificacion, x.abandono, v.codigo
                   FROM desglose d JOIN participante x ON x.id = d.participante_id
                   JOIN partida p ON p.id = x.partida_id JOIN formula_version v ON v.id = d.formula_version_id
-                 WHERE p.riot_id = ?""", partidaId);
+                 WHERE p.riot_id = ? AND v.vigente""", partidaId);
     }
 
     @Test
@@ -168,15 +179,15 @@ class EvaluacionAlImportarIT {
 
         assertThat(filas).hasSize(70).allSatisfy(f -> {
             assertThat(f.get("clasificacion")).isNull();
-            assertThat(f.get("codigo")).isEqualTo("v1");
+            assertThat(f.get("codigo")).isEqualTo("v2");
         });
         assertThat(filas).extracting(f -> f.get("metrica_codigo")).containsOnly("KDA", "PARTICIPACION_KILLS",
                 "PORCENTAJE_DANO", "ORO_POR_MINUTO", "CS_POR_MINUTO", "VISION", "OBJETIVOS");
         // Visión del jugador 9 (10 + 27 = 37) contra la de los otros 9: (10 + 13 + ... + 34) / 9 = 22.
         assertThat(jdbc.queryForObject("""
                 SELECT d.referencia FROM desglose d JOIN participante x ON x.id = d.participante_id
-                  JOIN partida p ON p.id = x.partida_id
-                 WHERE p.riot_id = 'LA2_66000' AND x.asesinatos = 9 AND d.metrica_codigo = 'VISION'""",
+                  JOIN partida p ON p.id = x.partida_id JOIN formula_version v ON v.id = d.formula_version_id
+                 WHERE p.riot_id = 'LA2_66000' AND x.asesinatos = 9 AND d.metrica_codigo = 'VISION' AND v.vigente""",
                 BigDecimal.class)).isEqualByComparingTo("22");
     }
 

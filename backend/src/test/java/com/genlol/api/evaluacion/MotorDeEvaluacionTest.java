@@ -26,7 +26,10 @@ class MotorDeEvaluacionTest {
             "JUNGLE", pesos(15, 20, 10, 7.5, 7.5, 10, 30),
             "MIDDLE", pesos(15, 15, 25, 12.5, 12.5, 5, 15),
             "BOTTOM", pesos(15, 10, 30, 15, 15, 5, 10),
-            "UTILITY", pesos(15, 25, 5, 2.5, 2.5, 35, 15)));
+            "UTILITY", pesos(15, 25, 5, 2.5, 2.5, 35, 15)), Curva.LINEAL);
+
+    /** v2 (KAN-67, migración V16): los pesos de v1 con la curva suave. */
+    static final Formula V2 = new Formula((short) 2, "v2", V1.pesosPorRol(), Curva.SUAVE);
 
     private static Map<Metrica, Double> pesos(double... valores) {
         Map<Metrica, Double> m = new EnumMap<>(Metrica.class);
@@ -179,6 +182,41 @@ class MotorDeEvaluacionTest {
         var segunda = MotorDeEvaluacion.evaluar(partida(jugadores), V1);
 
         assertThat(porId(segunda)).isEqualTo(porId(primera));
+    }
+
+    // --- Fórmula v2: curva suave (KAN-67) -------------------------------------
+
+    @Test
+    void conLaCurvaSuaveCadaNotaEsLaDeV1PasadaPorLaCurvaYLosPuestosNoCambian() {
+        Random azar = new Random(67);
+        int empatesNuevos = 0;
+        for (int vuelta = 0; vuelta < 300; vuelta++) {
+            List<DatosPartida.Participante> jugadores = new ArrayList<>();
+            for (long id = 1; id <= 10; id++) {
+                // Dos jugadores muy por encima del resto: Notas altas, donde la curva más aprieta.
+                int factor = id <= 2 ? 10 : 1;
+                jugadores.add(new DatosPartida.Participante(id, (short) (id <= 5 ? 100 : 200), ROLES[azar.nextInt(5)],
+                        azar.nextInt(12) == 0, null, azar.nextInt(1, 10) * factor, azar.nextInt(1, 10), azar.nextInt(1, 10) * factor,
+                        azar.nextInt(50, 200) * factor, azar.nextInt(5000, 12000) * factor, azar.nextInt(5000, 20000) * factor,
+                        azar.nextInt(10, 40) * factor, azar.nextInt(1000, 9000) * factor));
+            }
+            var v1 = MotorDeEvaluacion.evaluar(partida(jugadores), V1);
+            var v2 = MotorDeEvaluacion.evaluar(partida(jugadores), V2);
+
+            assertThat(v2).extracting(MotorDeEvaluacion.Evaluacion::participanteId)
+                    .isEqualTo(v1.stream().map(MotorDeEvaluacion.Evaluacion::participanteId).toList());
+            for (int i = 0; i < v1.size(); i++) {
+                assertThat(v2.get(i).puesto()).isEqualTo(v1.get(i).puesto());
+                assertThat(v2.get(i).desglose()).isEqualTo(v1.get(i).desglose());
+                BigDecimal nota = v1.get(i).nota();
+                assertThat(v2.get(i).nota()).isEqualTo(nota == null ? null : Curva.SUAVE.aplicar(nota));
+                if (i > 0 && nota != null && !nota.equals(v1.get(i - 1).nota()) && v2.get(i).nota().equals(v2.get(i - 1).nota())) {
+                    empatesNuevos++;
+                }
+            }
+        }
+        // El caso que importa ocurrió: Notas distintas en v1 que la curva muestra iguales.
+        assertThat(empatesNuevos).isPositive();
     }
 
     // --- casos sin Nota -----------------------------------------------------
