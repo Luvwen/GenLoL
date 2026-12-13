@@ -279,7 +279,7 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Origen**: las runas salen del detalle que ya se pedía. Las compras y las habilidades salen de la cronología (`/timeline`), una llamada más por Partida nueva.
 - **Si la cronología falla**, la Partida se guarda igual, sin orden y con `build_revisada_en` nulo. Con Riot caído o la cuota agotada no se piden más cronologías en esa importación. Si Riot rechaza la key, la importación se corta en la Partida siguiente, como siempre. Una respuesta de más de 8 MB se descarta sin terminar de leerla.
 - **Nulo no es vacío**: una lista nula es "sin dato"; una vacía, "no hubo". Un valor inválido deja nula solo su lista, porque con un hueco el orden sería falso.
-- **Deshacer**: un `ITEM_UNDO` quita la última compra de `beforeId` o, si es 0, la última venta de `afterId`. Riot no documenta estos campos: la regla sale de proyectos públicos que los usan.
+- **Deshacer**: un `ITEM_UNDO` quita la última compra de `beforeId` o, si es 0, la última venta de `afterId`. Si Riot no dice qué ítem fue (los dos en 0) o no está, quita el último movimiento. Riot no documenta estos campos: la regla se comprobó con 5 Partidas reales, donde los 49 casos deshacen el último movimiento.
 - **Partidas viejas**: quedan sin fila hasta correr `docs/backfill-build.md`.
 
 ## Duos probables (KAN-46)

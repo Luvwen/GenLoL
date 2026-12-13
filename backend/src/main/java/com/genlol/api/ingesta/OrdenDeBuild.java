@@ -118,24 +118,31 @@ record OrdenDeBuild(List<EventoItem> compras, List<Integer> habilidades) {
             }
         }
 
-        /** Quita la última compra o venta de ese ítem: en la Partida no llegó a pasar. */
+        /**
+         * Quita la última compra o venta de ese ítem: en la Partida no llegó a pasar. Riot a veces no
+         * dice cuál fue (los dos ids en 0) o nombra uno que no está, como al cambiar de baratija. Ahí se
+         * quita el último movimiento: el juego deshace siempre en ese orden.
+         */
         private void deshacer(CronologiaRiot.Evento e) {
             if (compras == null) {
                 return;
             }
-            Integer comprado = entero(e.beforeId(), 1, ITEM_MAXIMO);
-            Integer vendido = entero(e.afterId(), 1, ITEM_MAXIMO);
-            if (comprado == null && vendido == null) {
-                compras = null;                 // se deshizo algo y no se sabe qué
+            Integer comprado = entero(e.beforeId(), 0, ITEM_MAXIMO);
+            Integer vendido = entero(e.afterId(), 0, ITEM_MAXIMO);
+            if (comprado == null || vendido == null) {
+                compras = null;                 // dato ilegible: el orden podría ser falso
                 return;
             }
-            boolean venta = comprado == null;
+            boolean venta = comprado == 0;
             int item = venta ? vendido : comprado;
             for (int i = compras.size() - 1; i >= 0; i--) {
                 if (compras.get(i).itemId() == item && compras.get(i).venta() == venta) {
                     compras.remove(i);
                     return;
                 }
+            }
+            if (!compras.isEmpty()) {
+                compras.removeLast();
             }
         }
 
