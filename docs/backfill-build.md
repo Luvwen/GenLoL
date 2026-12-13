@@ -12,14 +12,15 @@ sin el orden porque Riot falló en ese momento.
 - **Solo agrega**: si un Participante ya tiene su fila en `participante_build`, completa lo que falta y no
   pisa nada. No borra.
 - Marca cada Partida revisada. Si Riot ya no tiene la Partida, queda sin build. Si solo falta la
-  cronología, o es inválida, queda con las runas. Los dos casos cuentan como **omitidas** y no se vuelven
+  cronología, o es inválida o Riot la rechaza, queda con las runas. Los dos casos cuentan como **omitidas** y no se vuelven
   a pedir.
 - Si ningún PUUID de Riot coincide con los guardados (por ejemplo, cifrados con otra key), no completa
   nada y **no la marca**: cuenta como error.
 - Es **reanudable e idempotente**: si se corta, al relanzarlo sigue con las que faltan.
 - **Cuida la cuota**: un pedido cada `60 s / genlol.backfill-build.presupuesto-por-minuto` (30 por
-  defecto, o sea 15 Partidas por minuto). Si Riot no está disponible o rechaza la key, **se detiene** y se
-  puede relanzar.
+  defecto, o sea 15 Partidas por minuto). Si Riot rechaza la key o no responde por tres Partidas
+  seguidas, **se detiene** y se puede relanzar. Un fallo suelto cuenta como error, queda pendiente y sigue
+  con la próxima.
 - Comparte el bloqueo con el backfill de ítems: gastan la misma cuota y no corren a la vez.
 - Logs solo con contadores e ids internos de Partida: nunca PUUID, Riot ID, URL ni la key.
 

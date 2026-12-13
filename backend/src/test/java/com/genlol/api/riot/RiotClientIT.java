@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Duration;
 import java.util.List;
 
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 
@@ -140,6 +142,49 @@ class RiotClientIT {
                 .satisfies(e -> assertThat(e.itemId().intValue()).isEqualTo(1055));
         assertThatThrownBy(() -> cliente().cronologia("../otra", Plataforma.LA2)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> cliente().cronologia("LA2_70", Plataforma.LA2)).isInstanceOf(RiotException.NoEncontrado.class);
+    }
+
+    @Test
+    void unaRespuestaQuePasaElTopeOQueNoSeEntiendeEsInvalidaSinReintentar() {
+        String enorme = "{\"metadata\":{\"matchId\":\"LA2_71\"},\"relleno\":\"" + "x".repeat((int) RiotClient.MAXIMO_BYTES) + "\"}";
+        String grande = "{\"metadata\":{\"matchId\":\"LA2_72\"},\"relleno\":\"" + "x".repeat((int) RiotClient.MAXIMO_BYTES - 100) + "\"}";
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_71/timeline")).willReturn(okJson(enorme)));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_72/timeline")).willReturn(okJson(grande)));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_73/timeline")).willReturn(okJson("{\"info\":{\"frames\":{}}}")));
+
+        for (String id : List.of("LA2_71", "LA2_73")) {
+            assertThatThrownBy(() -> cliente().cronologia(id, Plataforma.LA2))
+                    .isInstanceOf(RiotException.RespuestaInvalida.class);
+            riot.verify(1, getRequestedFor(urlEqualTo("/lol/match/v5/matches/" + id + "/timeline")));
+        }
+        assertThat(cliente().cronologia("LA2_72", Plataforma.LA2).metadata().matchId()).isEqualTo("LA2_72");
+    }
+
+    @Test
+    void siLaConexionSeCortaMientrasLlegaElCuerpoSeReintenta() {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_74/timeline"))
+                .willReturn(aResponse().withStatus(200).withFault(Fault.MALFORMED_RESPONSE_CHUNK)));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_75/timeline"))
+                .willReturn(okJson("{\"metadata\":{\"matchId\":\"LA2_75\"}}").withChunkedDribbleDelay(5, 6000)));
+
+        for (String id : List.of("LA2_74", "LA2_75")) {
+            assertThatThrownBy(() -> cliente().cronologia(id, Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class)
+                    .isNotInstanceOf(RiotException.RespuestaInvalida.class);
+            riot.verify(4, getRequestedFor(urlEqualTo("/lol/match/v5/matches/" + id + "/timeline")));
+        }
+    }
+
+    @Test
+    void unRetryAfterDemasiadoLargoBloqueaLosPedidosSiguientes() {
+        riot.stubFor(get(urlPathMatching("/lol/match/v5/matches/LA2_7[67]"))
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "600")));
+        RiotClient cliente = cliente();
+
+        for (String id : List.of("LA2_76", "LA2_77", "LA2_76")) {
+            assertThatThrownBy(() -> cliente.partida(id, Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        }
+
+        riot.verify(1, getRequestedFor(urlPathMatching("/lol/match/v5/matches/LA2_7[67]")));
     }
 
     @Test

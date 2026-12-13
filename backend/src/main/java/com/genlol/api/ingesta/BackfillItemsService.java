@@ -85,7 +85,7 @@ public class BackfillItemsService {
         try (BackfillItemsRepositorio.Bloqueo b = bloqueo.get()) {
             return Optional.of(new RecorridoBackfill("Backfill de ítems", repositorio::contarPendientes,
                     repositorio::pendientes, this::completar, Duration.ofMillis(60_000L / props.presupuestoPorMinuto()),
-                    props.lote(), dormidor).recorrer(opciones));
+                    props.lote(), 1, dormidor).recorrer(opciones));
         }
     }
 

@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -144,17 +143,37 @@ class ImportacionServiceTest {
     }
 
     @Test
-    void sinCuotaOConLaKeyRechazadaNoSePidenMasCronologiasYLasPartidasSeGuardanIgual() {
+    void sinCuotaNoSePidenMasCronologiasYLasPartidasSeGuardanIgual() {
         dosPartidas();
-        for (RiotException fallo : List.of(new RiotException.NoDisponible("HTTP 429", null), new RiotException.ClaveInvalida(403))) {
-            clearInvocations(riot, repositorio);
-            doThrow(fallo).when(riot).cronologia(any(), any());
+        when(riot.cronologia(any(), any())).thenThrow(new RiotException.NoDisponible("HTTP 429", null));
 
-            assertThat(servicio.importarPrimeraVez(id(), Plataforma.LA2).partidasNuevas()).isEqualTo(2);
+        assertThat(servicio.importarPrimeraVez(id(), Plataforma.LA2).partidasNuevas()).isEqualTo(2);
 
-            verify(riot, times(1)).cronologia(any(), any());
-            verify(repositorio, times(2)).guardarPartida(argThat(p -> p.ordenes().isEmpty()));
-        }
+        verify(riot, times(1)).cronologia(any(), any());
+        verify(repositorio, times(2)).guardarPartida(argThat(p -> p.ordenes().isEmpty()));
+    }
+
+    @Test
+    void siLaKeySeRechazaEnUnaCronologiaEsaPartidaSeGuardaYLaImportacionQuedaParaReintentar() {
+        dosPartidas();
+        when(riot.cronologia(any(), any())).thenThrow(new RiotException.ClaveInvalida(403));
+        // El cliente real abre el circuito al rechazarse la key: el pedido siguiente falla.
+        when(riot.partida(eq("LA2_2"), any())).thenThrow(new RiotException.NoDisponible("circuito abierto", null));
+
+        assertThatThrownBy(() -> servicio.importarPrimeraVez(id(), Plataforma.LA2))
+                .isInstanceOf(IngestaException.Reintentable.class);
+
+        verify(repositorio, times(1)).guardarPartida(argThat(p -> p.riotId().equals("LA2_1") && p.ordenes().isEmpty()));
+    }
+
+    @Test
+    void unaCronologiaIlegibleNoCortaLasDemas() {
+        dosPartidas();
+        when(riot.cronologia(any(), any())).thenThrow(new RiotException.RespuestaInvalida());
+
+        assertThat(servicio.importarPrimeraVez(id(), Plataforma.LA2).partidasNuevas()).isEqualTo(2);
+
+        verify(riot, times(2)).cronologia(any(), any());
     }
 
     @Test

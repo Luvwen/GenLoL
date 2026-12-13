@@ -278,7 +278,8 @@ public class ImportacionService {
                     ordenes = ordenes(id, plataforma);
                 } catch (RiotException.NoDisponible | RiotException.ClaveInvalida e) {
                     // Cuota agotada o Riot caído: lo que quede se usa para las Partidas. Las que entren
-                    // sin orden quedan pendientes para el backfill.
+                    // sin orden quedan pendientes para el backfill. Con la key rechazada se guarda esta,
+                    // y la siguiente Partida corta la importación.
                     log.warn("Cronología no disponible ({}): las Partidas que faltan se guardan sin orden de compra",
                             e.getClass().getSimpleName());
                     conCronologia = false;
@@ -302,8 +303,8 @@ public class ImportacionService {
         CronologiaRiot cronologia;
         try {
             cronologia = riot.cronologia(id, plataforma);
-        } catch (RiotException.NoEncontrado | RiotException.SolicitudRechazada e) {
-            log.info("Partida {} sin orden de compra: Riot no tiene la cronología", id);
+        } catch (RiotException.NoEncontrado | RiotException.SolicitudRechazada | RiotException.RespuestaInvalida e) {
+            log.info("Partida {} sin orden de compra: Riot no tiene la cronología o no sirve", id);
             return Map.of();
         }
         Map<String, OrdenDeBuild> ordenes = OrdenDeBuild.de(id, cronologia);

@@ -20,15 +20,18 @@ import org.slf4j.LoggerFactory;
  * @param tandas    siguiente tanda en orden de id
  * @param completar una Partida; nunca lanza por un fallo de Riot o de la base
  * @param pausa     entre una Partida y otra, para cuidar la cuota
+ * @param fallosParaDetener Partidas seguidas con {@code NO_DISPONIBLE} que cortan el recorrido
  */
 record RecorridoBackfill(String nombre, LongSupplier contar, Tandas tandas,
         Function<BackfillItemsRepositorio.Pendiente, Desenlace> completar, Duration pausa, int lote,
-        Dormidor dormidor) {
+        int fallosParaDetener, Dormidor dormidor) {
 
     private static final Logger log = LoggerFactory.getLogger(RecorridoBackfill.class);
 
     enum Desenlace {
-        COMPLETADA, OMITIDA, ERROR, DETENER
+        COMPLETADA, OMITIDA, ERROR,
+        /** Error porque Riot no respondió: varios seguidos detienen el recorrido. */
+        NO_DISPONIBLE, DETENER
     }
 
     @FunctionalInterface
@@ -49,6 +52,7 @@ record RecorridoBackfill(String nombre, LongSupplier contar, Tandas tandas,
         int omitidas = 0;
         int errores = 0;
         int procesadas = 0;
+        int fallosSeguidos = 0;
         boolean detenido = false;
         long ultima = 0;
         tandas:
@@ -63,10 +67,19 @@ record RecorridoBackfill(String nombre, LongSupplier contar, Tandas tandas,
                 if (procesadas > 1) {
                     dormidor.dormir(pausa);
                 }
-                switch (completar.apply(p)) {
+                Desenlace desenlace = completar.apply(p);
+                fallosSeguidos = desenlace == Desenlace.NO_DISPONIBLE ? fallosSeguidos + 1 : 0;
+                switch (desenlace) {
                     case COMPLETADA -> completadas++;
                     case OMITIDA -> omitidas++;
                     case ERROR -> errores++;
+                    case NO_DISPONIBLE -> {
+                        errores++;
+                        if (fallosSeguidos >= fallosParaDetener) {
+                            detenido = true;
+                            break tandas;
+                        }
+                    }
                     case DETENER -> {
                         errores++;
                         detenido = true;

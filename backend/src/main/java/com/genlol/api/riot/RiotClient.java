@@ -2,6 +2,7 @@ package com.genlol.api.riot;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,6 +38,12 @@ public class RiotClient {
     static final String CRONOLOGIA = "/lol/match/v5/matches/{id}/timeline";
     static final String RANGOS = "/lol/league/v4/entries/by-puuid/{puuid}";
     static final String INVOCADOR = "/lol/summoner/v4/summoners/by-puuid/{puuid}";
+
+    /** Tope de cada respuesta. La más grande es la cronología, de un par de MB. */
+    static final long MAXIMO_BYTES = 8L * 1024 * 1024;
+
+    /** Tope del bloqueo por un Retry-After muy largo. */
+    private static final Duration BLOQUEO_MAXIMO = Duration.ofHours(1);
 
     private static final Pattern PUUID = Pattern.compile("^[A-Za-z0-9_-]{1,78}$");
     private static final Pattern ID_PARTIDA = Pattern.compile("^[A-Z0-9]{2,5}_[0-9]{1,20}$");
@@ -88,6 +95,7 @@ public class RiotClient {
         this.http = RestClient.builder()
                 .requestFactory(fabrica)
                 .uriBuilderFactory(uris)
+                .requestInterceptor((pedido, cuerpo, red) -> new CuerpoAcotado(red.execute(pedido, cuerpo), MAXIMO_BYTES))
                 .defaultHeader("X-Riot-Token", apiKey)
                 .defaultHeader("Accept", MediaType.APPLICATION_JSON_VALUE)
                 .build();
@@ -170,9 +178,13 @@ public class RiotClient {
                 // Timeout o conexión fallida: se trata como 5xx (reintentable).
                 respuesta = new Respuesta<>(-1, null, null);
             } catch (RestClientException e) {
-                // Cuerpo que no se pudo leer: error genérico, sin reflejar lo que mandó Riot.
-                circuito.falla();
-                throw new RiotException.NoDisponible("respuesta inválida de Riot", null);
+                if (!esCorteDeRed(e)) {
+                    // JSON ilegible o fuera del tope: error genérico, sin reflejar lo que mandó Riot.
+                    circuito.falla();
+                    throw new RiotException.RespuestaInvalida();
+                }
+                // Se cortó mientras llegaba el cuerpo: reintentable, como una conexión fallida.
+                respuesta = new Respuesta<>(-1, null, null);
             }
 
             int estado = respuesta.estado();
@@ -206,6 +218,8 @@ public class RiotClient {
                 espera = reintentos.espera429(respuesta.retryAfter(), intento);
                 if (espera.compareTo(props.esperaMaxima()) > 0) {
                     circuito.falla();
+                    // Los pedidos siguientes fallan sin salir a la red hasta que pase el plazo.
+                    limitador.bloquear(host, reloj.instant().plus(espera.compareTo(BLOQUEO_MAXIMO) > 0 ? BLOQUEO_MAXIMO : espera));
                     throw new RiotException.NoDisponible("Riot pidió esperar más de lo permitido", null);
                 }
                 limitador.bloquear(host, reloj.instant().plus(espera));
@@ -216,6 +230,15 @@ public class RiotClient {
             log.warn("Riot respondió {} en {} {}; reintento {} de {} en {} ms", estado == -1 ? "error de red" : estado,
                     host, plantilla, intento + 1, props.maxReintentos(), espera.toMillis());
         }
+    }
+
+    private static boolean esCorteDeRed(Throwable e) {
+        for (Throwable causa = e.getCause(); causa != null; causa = causa.getCause()) {
+            if (causa instanceof IOException) {
+                return !(causa instanceof CuerpoAcotado.DemasiadoGrande);
+            }
+        }
+        return false;
     }
 
     private static void validar(Pattern patron, String valor, String nombre) {

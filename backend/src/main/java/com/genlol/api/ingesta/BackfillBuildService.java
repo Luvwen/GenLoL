@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * Backfill de la build (KAN-69): runas completas, orden de compra y habilidades de las Partidas
  * guardadas sin ellos. Lo lanza solo {@link BackfillComando} (perfil "backfill"): no hay ruta HTTP.
  * Mismas garantías que {@link BackfillItemsService}: una transacción por Partida, reanudable,
- * idempotente, solo agrega, y se detiene si Riot no está disponible o rechaza la key. Comparte su
+ * idempotente, solo agrega, y se detiene si Riot rechaza la key o no responde varias veces seguidas. Comparte su
  * bloqueo: los dos gastan la misma cuota y no corren a la vez.
  *
  * <p>Son dos pedidos por Partida (detalle y cronología), los dos dentro del presupuesto.
@@ -31,6 +31,8 @@ public class BackfillBuildService {
 
     private static final Logger log = LoggerFactory.getLogger(BackfillBuildService.class);
     private static final String NOMBRE = "Backfill de la build";
+    /** Partidas seguidas con Riot sin responder antes de cortar: una sola con problemas no traba al resto. */
+    private static final int FALLOS_PARA_DETENER = 3;
 
     private final BackfillBuildRepositorio repositorio;
     private final BackfillItemsRepositorio bloqueos;
@@ -64,7 +66,7 @@ public class BackfillBuildService {
         }
         try (BackfillItemsRepositorio.Bloqueo b = bloqueo.get()) {
             return Optional.of(new RecorridoBackfill(NOMBRE, repositorio::contarPendientes, repositorio::pendientes,
-                    this::completar, pausa(), props.lote(), dormidor).recorrer(opciones));
+                    this::completar, pausa(), props.lote(), FALLOS_PARA_DETENER, dormidor).recorrer(opciones));
         }
     }
 
@@ -92,7 +94,13 @@ public class BackfillBuildService {
         } catch (RiotException.NoEncontrado e) {
             log.info("{}: Riot ya no tiene la Partida {}, se omite", NOMBRE, p.id());
             return omitir(p);
-        } catch (RiotException.NoDisponible | RiotException.ClaveInvalida e) {
+        } catch (RiotException.RespuestaInvalida e) {
+            log.warn("{}: respuesta de Riot inválida para la Partida {}, queda para otra corrida", NOMBRE, p.id());
+            return Desenlace.ERROR;
+        } catch (RiotException.NoDisponible e) {
+            log.warn("{}: Riot no respondió por la Partida {}, queda para otra corrida", NOMBRE, p.id());
+            return Desenlace.NO_DISPONIBLE;
+        } catch (RiotException.ClaveInvalida e) {
             log.warn("{}: se detiene en la Partida {}: {}", NOMBRE, p.id(), e.getClass().getSimpleName());
             return Desenlace.DETENER;
         } catch (RiotException | IllegalArgumentException e) {
@@ -107,7 +115,7 @@ public class BackfillBuildService {
     private Map<String, OrdenDeBuild> ordenes(BackfillItemsRepositorio.Pendiente p, Plataforma plataforma) {
         try {
             return OrdenDeBuild.de(p.riotId(), riot.cronologia(p.riotId(), plataforma));
-        } catch (RiotException.NoEncontrado e) {
+        } catch (RiotException.NoEncontrado | RiotException.SolicitudRechazada | RiotException.RespuestaInvalida e) {
             return Map.of();
         }
     }

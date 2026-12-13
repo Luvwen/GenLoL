@@ -18,6 +18,7 @@ import com.genlol.api.TestcontainersConfiguration;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotId;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -280,18 +281,52 @@ class BuildIT {
 
     @Test
     void conRiotCaidoElBackfillSeDetieneYAlReanudarSigueDondeQuedo() {
-        List<String> ids = viejas("6914", 3);
-        cronologia(ids.get(1), aResponse().withStatus(503));
+        List<String> ids = viejas("6914", 5);
+        ids.subList(1, 4).forEach(id -> cronologia(id, aResponse().withStatus(503)));
 
         BackfillItemsService.Resultado cortada = backfill.correr(TODAS).orElseThrow();
 
-        assertThat(cortada).isEqualTo(new BackfillItemsService.Resultado(3, 1, 0, 1, 2, true));
+        // Tres seguidas sin respuesta: no llega a pedir la quinta.
+        assertThat(cortada).isEqualTo(new BackfillItemsService.Resultado(5, 1, 0, 3, 4, true));
         assertThat(conBuild(ids.get(1))).isZero();
+        riot.verify(0, getRequestedFor(urlPathMatching("/lol/match/v5/matches/" + ids.get(4) + ".*")));
 
-        cronologia(ids.get(1), conEventos(ids.get(1)));
+        ids.subList(1, 4).forEach(id -> cronologia(id, conEventos(id)));
         riot.resetRequests();
-        assertThat(backfill.correr(TODAS).orElseThrow().completadas()).isEqualTo(2);
+        assertThat(backfill.correr(TODAS).orElseThrow().completadas()).isEqualTo(4);
         riot.verify(0, getRequestedFor(urlPathMatching("/lol/match/v5/matches/" + ids.get(0) + ".*")));
+    }
+
+    @Test
+    void unaPartidaConProblemasNoTrabaElBackfillDeLasDemas() {
+        List<String> ids = viejas("6917", 5);
+        cronologia(ids.get(0), aResponse().withStatus(503));
+        cronologia(ids.get(1), okJson("{\"info\":{\"frames\":{}}}"));
+        cronologia(ids.get(2), aResponse().withStatus(400));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + ids.get(3))).willReturn(okJson("no es json")));
+
+        BackfillItemsService.Resultado r = backfill.correr(TODAS).orElseThrow();
+
+        assertThat(r).isEqualTo(new BackfillItemsService.Resultado(5, 1, 2, 2, 2, false));
+        // Ilegible o rechazada: quedan las runas. Sin respuesta, o sin detalle: pendientes.
+        for (String id : ids.subList(1, 3)) {
+            assertThat(conBuild(id)).isEqualTo(10);
+            assertThat(conOrden(id)).isZero();
+            assertThat(revisada(id)).isTrue();
+        }
+        assertThat(revisada(ids.get(0))).isFalse();
+        assertThat(revisada(ids.get(3))).isFalse();
+        verificarCompleta(ids.get(4));
+    }
+
+    @Test
+    void siSeCortaLaDescargaDeUnaCronologiaLaPartidaQuedaPendiente() {
+        List<String> ids = viejas("6918", 2);
+        cronologia(ids.get(0), aResponse().withStatus(200).withFault(Fault.MALFORMED_RESPONSE_CHUNK));
+
+        assertThat(backfill.correr(TODAS).orElseThrow()).isEqualTo(new BackfillItemsService.Resultado(2, 1, 0, 1, 1, false));
+
+        assertThat(revisada(ids.get(0))).isFalse();
     }
 
     @Test

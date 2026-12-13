@@ -27,9 +27,19 @@ public sealed class RiotException extends RuntimeException
     }
 
     /** 429/5xx/red tras agotar los reintentos, o circuito abierto. */
-    public static final class NoDisponible extends RiotException {
+    public static sealed class NoDisponible extends RiotException {
         public NoDisponible(String detalle, Throwable causa) {
             super("Riot no está disponible: " + detalle, causa);
+        }
+    }
+
+    /**
+     * Riot respondió 200, pero el cuerpo no se entiende o pasa el tope de tamaño. Es un problema de ese
+     * pedido: quien recorre varios puede seguir con el siguiente.
+     */
+    public static final class RespuestaInvalida extends NoDisponible {
+        public RespuestaInvalida() {
+            super("respuesta inválida de Riot", null);
         }
     }
 
