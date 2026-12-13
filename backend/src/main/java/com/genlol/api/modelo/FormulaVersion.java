@@ -23,6 +23,10 @@ public class FormulaVersion {
     @Column(nullable = false)
     private boolean vigente;
 
+    /** Curva de la Nota (KAN-67): LINEAL o SUAVE. */
+    @Column(nullable = false, length = 16)
+    private String curva;
+
     @Column(name = "creada_en", nullable = false, insertable = false, updatable = false)
     private Instant creadaEn;
 
@@ -39,6 +43,10 @@ public class FormulaVersion {
 
     public boolean isVigente() {
         return vigente;
+    }
+
+    public String getCurva() {
+        return curva;
     }
 
     public Instant getCreadaEn() {
