@@ -91,14 +91,13 @@ describe('fila del historial', () => {
 
   it('una Partida evaluable muestra Nota y Puesto, y nada del Desglose', () => {
     fila()
-    const enlace = screen.getByRole('link')
-    expect(enlace).toHaveAttribute('href', '/partida/LA2_1')
-    expect(within(enlace).getByText('7,9')).toBeInTheDocument()
-    expect(within(enlace).getByText('Puesto 2')).toBeInTheDocument()
-    expect(within(enlace).getByText('Victoria')).toBeInTheDocument()
-    expect(within(enlace).getByText('8 / 2 / 11')).toBeInTheDocument()
+    const tarjeta = screen.getByRole('listitem')
+    expect(within(tarjeta).getByText('7,9')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Puesto 2')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Victoria')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('8 / 2 / 11')).toBeInTheDocument()
     // Nada del Desglose: ni oro ni visión ni las referencias.
-    expect(enlace).not.toHaveTextContent(/oro|visión|referencia/i)
+    expect(tarjeta).not.toHaveTextContent(/oro|visión|referencia/i)
   })
 
   it('ARAM, Arena y modos rotativos se muestran sin Nota', () => {
@@ -117,7 +116,7 @@ describe('fila del historial', () => {
     fila(partida({ marcada: true }))
     const explicacion = /Partida con un Abandono/
     expect(screen.getByTitle(explicacion)).toBeInTheDocument()
-    expect(screen.getByRole('link')).toHaveAccessibleName(explicacion)
+    expect(screen.getByRole('listitem')).toHaveTextContent(explicacion)
   })
 
   it('si el usuario abandonó, se ve Abandono y no hay Nota', () => {
@@ -211,7 +210,7 @@ const verFinal = () => act(() => [...ObservadorFalso.activos].forEach((o) => o.a
 const conCentinela = () => vi.waitFor(() => expect(ObservadorFalso.activos.size).toBe(1))
 
 const lote = (desde: number, n: number) =>
-  Array.from({ length: n }, (_, i) => partida({ id: `LA2_${desde + i}`, gano: (desde + i) % 2 === 0, nota: 6, puesto: 4 }))
+  Array.from({ length: n }, (_, i) => partida({ id: `LA2_${desde + i}`, gano: (desde + i) % 2 === 0, nota: 6, puesto: 4, duracionSegundos: 1000 + desde + i }))
 
 const pagina = (items: ReturnType<typeof lote>, numero: number, hayMas: boolean) => ({ items, pagina: numero, tamano: 20, hayMas })
 const filas = () => document.querySelectorAll('.historial > li')
@@ -258,7 +257,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Resumen de las 40 Partidas' })).toBeInTheDocument()
     expect(filas()).toHaveLength(40)
-    expect(new Set([...filas()].map((li) => li.querySelector('a')!.getAttribute('href'))).size).toBe(40)
+    expect(new Set([...filas()].map((li) => li.querySelector('.fila-partida__duracion')!.textContent)).size).toBe(40)
 
     await conCentinela()
     verFinal()

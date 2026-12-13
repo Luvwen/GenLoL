@@ -148,8 +148,8 @@ describe('enlace del historial al personaje', () => {
 
     const enlace = screen.getByRole('link', { name: 'Tu estilo con Campeón 62' })
     expect(enlace).toHaveAttribute('href', '/perfil/la2/Jugador%20Uno-LAS/personaje/62')
-    // No va dentro del enlace de la fila: dos enlaces hermanos.
-    expect(screen.getByRole('link', { name: /Puesto/ })).not.toContainElement(enlace)
+    // Ni el enlace dentro del botón que despliega la fila ni al revés.
+    expect(screen.getByRole('button', { name: /^Detalle de la Partida/ })).not.toContainElement(enlace)
     enlace.focus()
     expect(enlace).toHaveFocus()
   })

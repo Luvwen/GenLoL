@@ -2,19 +2,22 @@ package com.genlol.api.evaluacion;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 
 /**
- * Una versión de la Fórmula: peso (en %) de cada Métrica por Rol. Cada Rol suma 100.
+ * Una versión de la Fórmula: peso (en %) de cada Métrica por Rol (cada Rol suma 100) y la curva que
+ * lleva el resultado a la escala final.
  * Un Participante sin Rol usa el promedio de los pesos de todos los Roles.
  */
-public record Formula(short versionId, String codigo, Map<String, Map<Metrica, Double>> pesosPorRol) {
+public record Formula(short versionId, String codigo, Map<String, Map<Metrica, Double>> pesosPorRol, Curva curva) {
 
     public Formula {
         pesosPorRol = Map.copyOf(pesosPorRol);
         if (pesosPorRol.isEmpty()) {
             throw new IllegalArgumentException("La Fórmula no tiene pesos");
         }
+        Objects.requireNonNull(curva, "La Fórmula no tiene curva");
     }
 
     Map<Metrica, Double> pesos(String rol) {

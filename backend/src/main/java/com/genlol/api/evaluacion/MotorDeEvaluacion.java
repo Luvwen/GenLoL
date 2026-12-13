@@ -17,9 +17,10 @@ import java.util.Map;
  * <p><b>Nota</b>: cada Métrica se compara contra el promedio de los Participantes evaluados (los
  * que no abandonaron): {@code puntaje = min(valor / promedio, 2) / 2}. El promedio vale 0,5, el
  * doble o más vale 1 y 0 vale 0. Si el promedio es 0 (nadie sumó en esa Métrica), vale 0,5 para
- * todos. La Nota es {@code 10 × Σ peso × puntaje}, redondeada a 2 decimales.
+ * todos. La Nota es {@code 10 × Σ peso × puntaje}, redondeada a 2 decimales, pasada por la
+ * {@link Curva} de la Fórmula (KAN-67).
  *
- * <p><b>Puesto</b>: los evaluados por Nota descendente (desempate: mayor % de daño, luego menor id
+ * <p><b>Puesto</b>: los evaluados por Nota descendente, antes de la curva (desempate: mayor % de daño, luego menor id
  * de Participante); después los Abandonos, sin Nota, y entre ellos quien se fue antes queda más
  * abajo (sin dato de salida, último).
  *
@@ -103,7 +104,9 @@ public final class MotorDeEvaluacion {
         for (int i = 0; i < orden.size(); i++) {
             DatosPartida.Participante p = orden.get(i);
             Map<Metrica, Desglose> desglose = p.abandono() ? Map.of() : desglose(valores.get(p.id()), sumas, evaluados.size());
-            resultado.add(new Evaluacion(p.id(), notas.get(p.id()), i + 1, desglose));
+            // La curva va después del orden: dos Notas que redondea a lo mismo conservan su Puesto.
+            BigDecimal nota = p.abandono() ? null : formula.curva().aplicar(notas.get(p.id()));
+            resultado.add(new Evaluacion(p.id(), nota, i + 1, desglose));
         }
         return List.copyOf(resultado);
     }

@@ -230,6 +230,16 @@ class ModeloDatosIT {
     }
 
     @Test
+    void laCurvaDeUnaVersionEsLinealPorDefectoYSoloDeLaLista() {
+        short version = formulaVersion("t-curva", false);
+
+        assertThat(jdbc.queryForObject("SELECT curva FROM formula_version WHERE id = ?", String.class, version))
+                .isEqualTo("LINEAL");
+        assertThatThrownBy(() -> jdbc.update("UPDATE formula_version SET curva = 'OTRA' WHERE id = ?", version))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void unaPartidaConAbandonoQuedaMarcada() {
         long conAbandono = partidaConParticipantesSinCantidadFija();
         participante(conAbandono, perfil(), true);
