@@ -154,12 +154,17 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
 
 - **Fórmula v1** (V6): pesos por Rol validados por el usuario; cada Rol suma 100. "Oro/CS" reparte
   su peso 50/50 entre oro/min y CS/min. Un Participante sin Rol usa el promedio de los 5 Roles.
+- **Fórmula v2** (V16, KAN-67): los pesos de v1 con la curva `SUAVE` (`formula_version.curva`; v1 es
+  `LINEAL`). Con `x` = Nota que sale de los pesos: hasta 7,6 vale `x × 9,7 / 7,6`; de ahí en más,
+  `9,7 + (x − 7,6) × 0,125`. Ejemplos: 5 → 6,38; 7 → 8,93; 7,6 → 9,70; 8,8 → 9,85; 10 → 10. No es la
+  etapa v2 de evaluación (contra pares, ADR 0001): se sigue comparando contra la Partida.
 - **Métricas**: KDA = (K + A) / máx(muertes, 1); participación en kills = (K + A) / kills del
   equipo; % de daño = daño / daño del equipo; oro/min y CS/min; visión; objetivos = daño a
   objetivos. Ninguna división da NaN (denominador 0 → 0).
 - **Normalización vs promedio acotado** (decisión 2026-12-06): cada Métrica se divide por el
   promedio de los Participantes evaluados. El promedio vale 0,5, el doble o más vale 1 y 0 vale
-  0; si el promedio es 0, vale 0,5 para todos. Nota = 10 × Σ peso × puntaje, a 2 decimales.
+  0; si el promedio es 0, vale 0,5 para todos. Nota = 10 × Σ peso × puntaje, a 2 decimales, pasada
+  por la curva de la Fórmula.
 - **Sin Nota**: Remake y colas no evaluables no tienen Evaluación. Quien abandonó tiene
   Evaluación sin Nota (solo Puesto) y no cuenta en el promedio; la Partida queda marcada
   (`partida_estado`).
@@ -169,7 +174,8 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
   Los valores se acotan a lo que entra en `numeric(12,4)`. La columna `clasificacion` (V1) queda
   sin uso: las Fortalezas y Puntos débiles pasaron a ser rasgos de estilo de juego, comparados
   con la media del personaje y Rol y desligados de la Nota (épica de rasgos, 2026-12-06).
-- **Puesto**: por Nota descendente; empate → mayor % de daño, luego menor id de Participante.
+- **Puesto**: por Nota descendente, antes de la curva (dos Notas altas que la curva redondea a lo
+  mismo conservan su Puesto); empate → mayor % de daño, luego menor id de Participante.
   Después los Abandonos: quien se fue antes queda más abajo (sin dato de salida, último).
 
 ### Recálculo al cambiar la Fórmula (KAN-19)
@@ -199,6 +205,16 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
     Partidas evaluadas solo con la versión que tenía cacheada (hasta 1 minuto). Si no tienen la
     nueva, el reintento por pasadas las completa. Si no tienen la de lectura, se leen sin Nota
     hasta que el recálculo termine.
+  - El código anterior a KAN-67 no conoce la curva: si ve v2 vigente, guarda con v2 la Nota sin
+    curva, y el recálculo no la rehace porque esa Partida ya tiene v2. Puede pasar en la convivencia
+    de ese despliegue, y también si se vuelve a la imagen anterior desde Render. Por eso **volver
+    atrás es con una migración, nunca con el rollback de imagen**.
+    - Detectarlo: Partidas con Evaluaciones de v2 cuyo `calculada_en` cae entre que corrió V16
+      (`creada_en` de v2) y que se apagó la instancia vieja. Si la Partida también tiene v1, se
+      confirma porque las dos Notas son iguales (salvo en los extremos, la curva siempre la sube).
+    - Repararlo: borrar las Evaluaciones de v2 de esas Partidas, de los 10 Participantes (el Desglose
+      cae en cascada), y reiniciar la API, que las recalcula. Es un borrado: copia de seguridad y OK
+      del usuario antes.
   - Hoy cada Evaluación y fila de Desglose es un INSERT suelto: antes de recalcular un volumen
     grande conviene pasarlos a batch.
 

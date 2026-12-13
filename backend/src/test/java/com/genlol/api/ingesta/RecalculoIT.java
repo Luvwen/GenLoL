@@ -6,6 +6,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.genlol.api.TestcontainersConfiguration;
+import com.genlol.api.evaluacion.Curva;
 import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.evaluacion.Formula;
 import com.genlol.api.evaluacion.Metrica;
@@ -189,14 +191,16 @@ class RecalculoIT {
     private Formula formula(String codigo) {
         var pesos = new HashMap<String, Map<Metrica, Double>>();
         short[] id = new short[1];
+        String[] curva = new String[1];
         jdbc.query("""
-                SELECT v.id, p.rol, p.metrica_codigo, p.peso FROM formula_peso p
+                SELECT v.id, v.curva, p.rol, p.metrica_codigo, p.peso FROM formula_peso p
                   JOIN formula_version v ON v.id = p.formula_version_id WHERE v.codigo = ?""", rs -> {
             id[0] = rs.getShort("id");
+            curva[0] = rs.getString("curva");
             pesos.computeIfAbsent(rs.getString("rol"), r -> new EnumMap<>(Metrica.class))
                     .put(Metrica.valueOf(rs.getString("metrica_codigo")), rs.getBigDecimal("peso").doubleValue());
         }, codigo);
-        return new Formula(id[0], codigo, pesos);
+        return new Formula(id[0], codigo, pesos, Curva.valueOf(curva[0]));
     }
 
     private Timestamp calculadaEn(long partidaId, String version) {
@@ -247,6 +251,33 @@ class RecalculoIT {
         assertThat(versionDeLectura()).isEqualTo("v1");
         assertThat(notas("LA2_75001", "v1")).hasSize(10);
         assertThat(notas("LA2_75000", "v2-test")).hasSize(10);
+    }
+
+    /** La v2 real (V16, KAN-67): sube las Notas, conserva los Puestos y se puede volver a v1. */
+    @Test
+    void laV2SubeLasNotasSinCambiarLosPuestosYSePuedeVolverAV1() {
+        importar(partida("LA2_76000", 420, -1), partida("LA2_76001", 420, 4));
+        var v1 = notas("LA2_76000", "v1");
+        cambiarVigenteA("v2");
+        assertThat(versionDeLectura()).isEqualTo("v1");
+
+        assertThat(recalculo.recalcular().orElseThrow().completo()).isTrue();
+
+        assertThat(versionDeLectura()).isEqualTo("v2");
+        var v2 = notas("LA2_76000", "v2");
+        assertThat(v2).extracting(f -> f.get("puesto")).isEqualTo(v1.stream().map(f -> f.get("puesto")).toList());
+        for (int i = 0; i < v1.size(); i++) {
+            assertThat((BigDecimal) v2.get(i).get("nota")).isGreaterThan((BigDecimal) v1.get(i).get("nota"));
+        }
+        assertThat(filas("desglose", "LA2_76001", "v2")).isEqualTo(63);
+
+        // Reversión: v1 vuelve a ser la de lectura, con sus Notas intactas y sin borrar las de v2.
+        jdbc.update("UPDATE formula_version SET vigente = false WHERE vigente");
+        jdbc.update("UPDATE formula_version SET vigente = true WHERE codigo = 'v1'");
+        assertThat(recalculo.recalcular().orElseThrow().completo()).isTrue();
+        assertThat(versionDeLectura()).isEqualTo("v1");
+        assertThat(notas("LA2_76000", "v1")).isEqualTo(v1);
+        assertThat(notas("LA2_76000", "v2")).isEqualTo(v2);
     }
 
     @Test

@@ -20,7 +20,7 @@ import org.springframework.dao.QueryTimeoutException;
 
 class RecalculoServiceTest {
 
-    private static final Formula V2 = new Formula((short) 2, "v2", MotorDeEvaluacionTest.V1.pesosPorRol());
+    private static final Formula V2 = new Formula((short) 2, "v2", MotorDeEvaluacionTest.V1.pesosPorRol(), Curva.SUAVE);
 
     private final EvaluacionRepositorio repositorio = mock(EvaluacionRepositorio.class);
     private final EvaluacionService evaluacion = mock(EvaluacionService.class);
