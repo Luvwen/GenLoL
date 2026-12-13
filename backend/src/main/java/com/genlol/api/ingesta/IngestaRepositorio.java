@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -221,6 +223,10 @@ class IngestaRepositorio {
                     .param("nivelCampeon", eq.nivelCampeon(), Types.SMALLINT)
                     .query(Long.class).single();
             guardarItems(participanteId, eq);
+            guardarBuild(participanteId, eq.runas(), p.ordenes().get(j.puuid()));
+        }
+        if (!p.ordenes().isEmpty()) {
+            marcarBuildRevisada(partidaId.get());
         }
         for (ObjetivosEquipo e : p.equipos()) {
             jdbc.sql("""
@@ -258,6 +264,61 @@ class IngestaRepositorio {
                     + " ON CONFLICT (participante_id, slot) DO NOTHING")
                     .params(parametros).update();
         }
+    }
+
+    /**
+     * Runas completas, compras y habilidades de un Participante (KAN-69). Solo agrega: si la fila ya
+     * existe completa lo que falta y no pisa nada (lo usa también su backfill). Sin ningún dato, no
+     * hay fila.
+     *
+     * @param orden null si no se obtuvo la cronología
+     */
+    void guardarBuild(long participanteId, Runas runas, OrdenDeBuild orden) {
+        List<OrdenDeBuild.EventoItem> compras = orden == null ? null : orden.compras();
+        List<Integer> habilidades = orden == null ? null : orden.habilidades();
+        if (runas.vacias() && compras == null && habilidades == null) {
+            return;
+        }
+        jdbc.sql("""
+                        INSERT INTO participante_build AS b (participante_id, estilo_principal, runas_principales,
+                            runas_secundarias, fragmentos, habilidades, evento_segundos, evento_items, evento_ventas)
+                        VALUES (:participante, :estilo, CAST(:principales AS integer[]), CAST(:secundarias AS integer[]),
+                            CAST(:fragmentos AS integer[]), CAST(:habilidades AS smallint[]),
+                            CAST(:segundos AS integer[]), CAST(:items AS integer[]), CAST(:ventas AS boolean[]))
+                        ON CONFLICT (participante_id) DO UPDATE
+                           SET estilo_principal = COALESCE(b.estilo_principal, EXCLUDED.estilo_principal),
+                               runas_principales = COALESCE(b.runas_principales, EXCLUDED.runas_principales),
+                               runas_secundarias = COALESCE(b.runas_secundarias, EXCLUDED.runas_secundarias),
+                               fragmentos = COALESCE(b.fragmentos, EXCLUDED.fragmentos),
+                               habilidades = COALESCE(b.habilidades, EXCLUDED.habilidades),
+                               evento_segundos = COALESCE(b.evento_segundos, EXCLUDED.evento_segundos),
+                               evento_items = COALESCE(b.evento_items, EXCLUDED.evento_items),
+                               evento_ventas = COALESCE(b.evento_ventas, EXCLUDED.evento_ventas)""")
+                .param("participante", participanteId).param("estilo", runas.estiloPrincipal(), Types.INTEGER)
+                .param("principales", arreglo(runas.principales()), Types.VARCHAR)
+                .param("secundarias", arreglo(runas.secundarias()), Types.VARCHAR)
+                .param("fragmentos", arreglo(runas.fragmentos()), Types.VARCHAR)
+                .param("habilidades", arreglo(habilidades), Types.VARCHAR)
+                .param("segundos", arreglo(compras, OrdenDeBuild.EventoItem::segundo), Types.VARCHAR)
+                .param("items", arreglo(compras, OrdenDeBuild.EventoItem::itemId), Types.VARCHAR)
+                .param("ventas", arreglo(compras, OrdenDeBuild.EventoItem::venta), Types.VARCHAR)
+                .update();
+    }
+
+    /** La cronología ya se obtuvo (o el backfill comprobó que Riot no la tiene): no vuelve a pedirse. */
+    void marcarBuildRevisada(long partidaId) {
+        jdbc.sql("UPDATE partida SET build_revisada_en = now() WHERE id = :id AND build_revisada_en IS NULL")
+                .param("id", partidaId).update();
+    }
+
+    private static String arreglo(List<Integer> valores) {
+        return arreglo(valores, v -> v);
+    }
+
+    /** Literal de array de Postgres. Solo para números y booleanos: no escapa texto. */
+    private static <T> String arreglo(List<T> valores, Function<T, Object> campo) {
+        return valores == null ? null
+                : valores.stream().map(v -> String.valueOf(campo.apply(v))).collect(Collectors.joining(",", "{", "}"));
     }
 
     /**

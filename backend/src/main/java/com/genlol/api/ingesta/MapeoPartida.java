@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -89,7 +90,7 @@ final class MapeoPartida {
         }
         return Optional.of(new PartidaImportada(idPedido, plataforma.codigo(), info.queueId(),
                 Instant.ofEpochMilli(info.gameStartTimestamp()), duracion, recortar(info.gameVersion(), 32),
-                remake, List.copyOf(jugadores), ObjetivosEquipo.de(info.teams())));
+                remake, List.copyOf(jugadores), ObjetivosEquipo.de(info.teams()), Map.of()));
     }
 
     /** Ids de Riot (de la más nueva a la más vieja) que todavía no están guardados, en el mismo orden. */

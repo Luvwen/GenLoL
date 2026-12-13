@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import javax.sql.DataSource;
@@ -21,11 +22,12 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Comando manual de una sola vez para el backfill de ítems, runas y hechizos (KAN-60). Existe solo
- * con el perfil de Spring {@code backfill} (apagado por defecto) y no abre ninguna ruta HTTP:
+ * Comando manual de los backfills de Partidas: {@code items} (ítems, runas y hechizos, KAN-60) y
+ * {@code build} (runas completas, orden de compra y habilidades, KAN-69). Existe solo con el perfil de Spring {@code backfill} (apagado por defecto) y no abre ninguna ruta HTTP:
  * {@code application-backfill.yml} arranca la app sin servidor web.
  *
  * <pre>
+ * --comando=items|build  qué backfill corre (obligatorio: no hay uno por defecto)
  * --dry-run              solo cuenta las Partidas pendientes: no escribe ni llama a Riot
  * --max=N                procesa como mucho N Partidas
  * --backup=RUTA          copia de seguridad de scripts/backup-db.sh (obligatoria para escribir)
@@ -36,24 +38,32 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Profile("backfill")
-class BackfillItemsComando implements ApplicationRunner {
+class BackfillComando implements ApplicationRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(BackfillItemsComando.class);
+    private static final Logger log = LoggerFactory.getLogger(BackfillComando.class);
 
     /** Una copia más vieja no protege lo de hoy. */
     static final Duration ANTIGUEDAD_MAXIMA_BACKUP = Duration.ofHours(24);
     static final int MAXIMO_PERMITIDO = 100_000;
 
-    private final BackfillItemsService backfill;
+    /** Los backfills disponibles; el nombre es el valor de --comando. */
+    enum Comando {
+        ITEMS, BUILD
+    }
+
+    private final BackfillItemsService items;
+    private final BackfillBuildService build;
     private final DataSource dataSource;
 
-    BackfillItemsComando(BackfillItemsService backfill, DataSource dataSource) {
-        this.backfill = backfill;
+    BackfillComando(BackfillItemsService items, BackfillBuildService build, DataSource dataSource) {
+        this.items = items;
+        this.build = build;
         this.dataSource = dataSource;
     }
 
     @Override
     public void run(ApplicationArguments args) {
+        Comando comando = comando(args);
         // El host de la conexión real (no de la configuración): es la base que se va a tocar.
         String host;
         try (Connection conexion = dataSource.getConnection()) {
@@ -62,13 +72,25 @@ class BackfillItemsComando implements ApplicationRunner {
             throw new IllegalStateException("No se pudo conectar a la base", e);
         }
         BackfillItemsService.Opciones opciones = opciones(args, host, Instant.now());
-        log.info("Backfill de ítems contra la base en {}{}", host,
+        log.info("Backfill {} contra la base en {}{}", comando.name().toLowerCase(Locale.ROOT), host,
                 opciones.maximo() == null ? "" : " (máximo " + opciones.maximo() + " Partidas)");
-        BackfillItemsService.Resultado r = backfill.correr(opciones)
+        Optional<BackfillItemsService.Resultado> resultado = switch (comando) {
+            case ITEMS -> items.correr(opciones);
+            case BUILD -> build.correr(opciones);
+        };
+        BackfillItemsService.Resultado r = resultado
                 .orElseThrow(() -> new IllegalStateException("Ya hay otra corrida del backfill en curso"));
         if (r.detenido()) {
             throw new IllegalStateException("El backfill se detuvo: Riot no está disponible. Se puede relanzar");
         }
+    }
+
+    static Comando comando(ApplicationArguments args) {
+        return switch (unico(args, "comando").orElse("")) {
+            case "items" -> Comando.ITEMS;
+            case "build" -> Comando.BUILD;
+            default -> throw new IllegalArgumentException("Falta --comando=items o --comando=build");
+        };
     }
 
     /** Valida los argumentos. Cualquier problema corta el arranque, antes de tocar la base. */

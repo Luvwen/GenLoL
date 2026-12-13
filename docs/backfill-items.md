@@ -30,14 +30,15 @@ en toda Partida nueva, y la métrica `genlol.partidas.sin_items` avisa si vuelve
 
 No hay ruta HTTP. Es la misma app con el perfil de Spring `backfill`, que arranca **sin servidor web**,
 sin el recálculo de Notas y **sin migraciones de Flyway** (no toca el esquema antes de validar los
-argumentos), corre el comando y termina. Necesita la V15 aplicada: la aplica el despliegue de la API. Usa las mismas variables de entorno que la API
+argumentos), corre el comando y termina. `--comando=items` es obligatorio: el mismo perfil corre también el backfill
+de la build (`backfill-build.md`). Necesita la V15 aplicada: la aplica el despliegue de la API. Usa las mismas variables de entorno que la API
 (`.env`, ver `setup.md`), incluida `RIOT_API_KEY`.
 
 1. **Contar (solo lectura)**: no escribe ni llama a Riot.
 
    ```bash
    cd backend
-   ./mvnw spring-boot:run -Dspring-boot.run.profiles=backfill -Dspring-boot.run.arguments="--dry-run"
+   ./mvnw spring-boot:run -Dspring-boot.run.profiles=backfill -Dspring-boot.run.arguments="--comando=items --dry-run"
    ```
 
 2. **Copia de seguridad**: `scripts/backup-db.sh` y confirmar el `Backup OK`.
@@ -48,7 +49,7 @@ argumentos), corre el comando y termina. Necesita la V15 aplicada: la aplica el 
 
    ```bash
    ./mvnw spring-boot:run -Dspring-boot.run.profiles=backfill \
-     -Dspring-boot.run.arguments="--backup=$HOME/GenLoL-backups/<archivo>.dump --confirmar=<host> --max=20"
+     -Dspring-boot.run.arguments="--comando=items --backup=$HOME/GenLoL-backups/<archivo>.dump --confirmar=<host> --max=20"
    ```
 
 4. Repetir sin `--max` hasta que el conteo del paso 1 dé 0, salvo las omitidas.

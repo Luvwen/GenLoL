@@ -24,6 +24,11 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 - **Detalle de Partida** (KAN-47):
   - `equipos`: uno por equipo, en orden (100, 200). Cada uno trae `equipo`, `gano` y `asesinatos` (salen de sus Participantes) y los objetivos `torres`, `inhibidores`, `dragones`, `heraldos` y `barones`. Los objetivos vienen en null en Partidas guardadas antes de KAN-45 o si Riot no los mandó.
   - Cada Participante suma `items` (7 slots, null = vacío), `hechizo1`, `hechizo2`, `runaPrincipal`, `estiloSecundario`, `nivelCampeon` y `duo`, con la misma regla que el historial. En Partidas viejas, el equipamiento viene en null.
+  - Cada Participante suma `build` (KAN-69), o null si no hay ningún dato. Trae:
+    - `estiloPrincipal`, `runasPrincipales` (la primera es la runa clave), `runasSecundarias` y `fragmentos` (ofensivo, flexible y defensivo). Son ids; los de fragmentos no están en `runesReforged.json` de Data Dragon.
+    - `compras`: compras y ventas en orden, cada una con `segundo` de la Partida, `itemId` y `venta`. Lo que el jugador deshizo no aparece.
+    - `habilidades`: una por nivel, en orden: 1 = Q, 2 = W, 3 = E, 4 = R. Sin evoluciones.
+    - Cada campo es null si falta el dato (Partida vieja o Riot no mandó la cronología). Una lista vacía significa que no hubo.
   - Los rasgos se calculan para los 10 Participantes, solo con datos de la Partida y la media de su personaje y Rol: sin PUUID, sin historial cruzado y sin rango.
   - Un id con formato inválido da 400. Un id válido que no existe da 404 `PARTIDA_NO_ENCONTRADA`.
 - **Filtros del historial** (KAN-46): `cola` (400, 420, 440, 450 o 490), `campeon` (entero positivo) y `rol` (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM` o `UTILITY`). Sin filtros, todas. Un valor inválido da 400. Sin resultados, `items` vacío y `hayMas` false.

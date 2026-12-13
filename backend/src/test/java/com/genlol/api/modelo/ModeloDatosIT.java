@@ -488,4 +488,59 @@ class ModeloDatosIT {
             assertThat(jdbc.queryForObject("SELECT current_schema()", String.class)).isEqualTo("public");
         }
     }
+
+    @Test
+    void laMigracionDeBuildSeAplicaSobreUnaBaseConDatosYSusRestriccionesSeCumplen() throws Exception {
+        String esquema = "kan69_migracion";
+        java.sql.Connection fisica = dataSource.getConnection();
+        var conexion = new org.springframework.jdbc.datasource.SingleConnectionDataSource(fisica, true);
+        try {
+            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
+                    .schemas(esquema).defaultSchema(esquema).target("15").load().migrate();
+            JdbcTemplate datos = new JdbcTemplate(conexion);
+            datos.execute("SET search_path TO " + esquema);
+            datos.update("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) "
+                    + "SELECT 'mig-' || n, 'la2', 'Mig' || n, 'LAS' FROM generate_series(0, 9) n");
+            datos.update("""
+                    WITH p AS (
+                        INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, version_juego)
+                        VALUES ('LA2_MIG69', 'la2', 420, now(), 1800, '16.1') RETURNING id)
+                    INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, asesinatos, muertes,
+                        asistencias, cs, oro, dano_campeones, puntaje_vision, dano_objetivos, torres, dragones, barones)
+                    SELECT p.id, f.id, 100, 'TOP', 1, true, 3, 2, 1, 150, 9000, 12000, 20, 3000, 1, 0, 0
+                      FROM p CROSS JOIN perfil f""");
+
+            Flyway.configure().configuration(flyway.getConfiguration()).dataSource(conexion)
+                    .schemas(esquema).defaultSchema(esquema).target("17").load().migrate();
+
+            datos.execute("SET search_path TO " + esquema);
+            assertThat(datos.queryForObject("SELECT count(*) FROM participante WHERE asesinatos = 3 AND cs = 150",
+                    Integer.class)).isEqualTo(10);
+            assertThat(datos.queryForObject("SELECT count(*) FROM partida WHERE build_revisada_en IS NULL", Integer.class))
+                    .isEqualTo(1);
+            assertThat(datos.queryForObject("SELECT count(*) FROM participante_build", Integer.class)).isZero();
+
+            long id = datos.queryForObject("SELECT min(id) FROM participante", Long.class);
+            String eventos = "evento_segundos, evento_items, evento_ventas) VALUES (?, ";
+            for (String mala : new String[] {"runas_principales) VALUES (?, '{}'", "runas_principales) VALUES (?, '{1,NULL}'",
+                    "runas_secundarias) VALUES (?, '{1,2,3,4,5,6,7}'", "fragmentos) VALUES (?, '{5001,5002}'",
+                    "habilidades) VALUES (?, '{1,5}'", "habilidades) VALUES (?, array_fill(1, ARRAY[31])::smallint[]",
+                    "evento_segundos) VALUES (?, '{1}'", eventos + "'{1,2}', '{1055}', '{f}'",
+                    eventos + "'{-1}', '{1055}', '{f}'", eventos + "'{1}', '{0}', '{f}'",
+                    eventos + "array_fill(1, ARRAY[301]), array_fill(1, ARRAY[301]), array_fill(false, ARRAY[301])"}) {
+                assertThatThrownBy(() -> datos.update("INSERT INTO participante_build (participante_id, " + mala + ")", id))
+                        .as(mala).isInstanceOf(DataIntegrityViolationException.class);
+            }
+            assertThat(datos.update("INSERT INTO participante_build (participante_id, habilidades, evento_segundos, "
+                    + "evento_items, evento_ventas) VALUES (?, '{}', '{}', '{}', '{}')", id)).isEqualTo(1);
+        } finally {
+            new JdbcTemplate(conexion).execute("RESET search_path");
+            // V3, al migrar el otro esquema, vuelve a dar permisos sobre todo public: se quita el del historial.
+            jdbc.execute("REVOKE ALL ON TABLE public.flyway_schema_history FROM genlol_test_app");
+            dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).evictConnection(fisica);
+        }
+        for (int i = 0; i < 12; i++) {
+            assertThat(jdbc.queryForObject("SELECT current_schema()", String.class)).isEqualTo("public");
+        }
+    }
 }
