@@ -33,7 +33,8 @@ public record CronologiaRiot(Metadata metadata, Info info) {
     /**
      * @param timestamp   milisegundos desde el inicio de la Partida
      * @param beforeId    en ITEM_UNDO, el ítem cuya compra se deshace (0 si se deshace una venta)
-     * @param afterId     en ITEM_UNDO, el ítem cuya venta se deshace (0 si se deshace una compra)
+     * @param afterId     en ITEM_UNDO, el ítem cuya venta se deshace (0 si se deshace una compra).
+     *                    A veces los dos vienen en 0
      * @param levelUpType en SKILL_LEVEL_UP: NORMAL o EVOLVE
      */
     @JsonIgnoreProperties(ignoreUnknown = true)

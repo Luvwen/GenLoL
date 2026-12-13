@@ -67,9 +67,18 @@ class OrdenDeBuildTest {
     }
 
     @Test
-    void deshacerAlgoQueNoEstaNoCambiaNadaYSinDecirQueSeDeshizoElOrdenQuedaNulo() {
-        assertThat(orden(item("ITEM_PURCHASED", 1000, 1055), deshacer(3031, 0)).compras()).hasSize(1);
-        assertThat(orden(item("ITEM_PURCHASED", 1000, 1055), deshacer(0, 0)).compras()).isNull();
+    void siRiotNoDiceQueSeDeshizoSeQuitaElUltimoMovimiento() {
+        // Secuencia real: cambia la baratija y deshace eso, un ítem que Riot no nombra y dos libros.
+        OrdenDeBuild o = orden(item("ITEM_PURCHASED", 1000, 3916), item("ITEM_PURCHASED", 2000, 1052),
+                item("ITEM_PURCHASED", 2100, 1052), item("ITEM_PURCHASED", 3000, 2055),
+                item("ITEM_PURCHASED", 4000, 3363), deshacer(0, 3363), deshacer(0, 0), deshacer(1052, 0), deshacer(1052, 0));
+
+        assertThat(o.compras()).containsExactly(new EventoItem(1, 3916, false));
+        assertThat(orden(deshacer(0, 0)).compras()).isEmpty();
+    }
+
+    @Test
+    void siNoSeEntiendeQueSeDeshizoElOrdenQuedaNulo() {
         assertThat(orden(item("ITEM_PURCHASED", 1000, 1055), deshacer("\"x\"", "null")).compras()).isNull();
     }
 
