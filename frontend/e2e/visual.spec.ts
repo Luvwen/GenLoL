@@ -118,7 +118,7 @@ const PANTALLAS = [
   },
   {
     nombre: 'detalle-rasgos',
-    url: '/partida/LA2_1?jugador=Jugador%20Uno-LAS',
+    url: '/partida/LA2_1?jugador=Jugador%20Uno-LAS&vista=rasgos',
     listo: (p: Page) => p.getByRole('heading', { name: 'Jugador Uno#LAS' }),
   },
   { nombre: 'privacidad', url: '/privacidad', listo: (p: Page) => p.getByRole('heading', { level: 1, name: 'Política de privacidad' }) },

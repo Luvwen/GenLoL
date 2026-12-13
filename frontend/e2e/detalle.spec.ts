@@ -131,7 +131,12 @@ test('flujo completo: buscar, abrir el Perfil y ver el detalle con Nota, Puesto 
   await page.getByLabel('Riot ID').fill('Jugador Uno#LAS')
   await page.getByRole('button', { name: 'Buscar' }).click()
 
-  await page.getByRole('link').filter({ hasText: 'Puesto 1' }).click()
+  // La fila se despliega en el historial (KAN-68); "Ver Partida" lleva a la página completa.
+  await page.locator('.fila-partida').filter({ hasText: 'Puesto 1' }).click()
+  await expect(page.locator('.participante')).toHaveCount(10)
+  await page.getByRole('link', { name: 'Ver Partida' }).click()
+  await expect(page.getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'Nota y rasgos' }).click()
 
   const tarjeta = page.getByRole('region', { name: 'Jugador Uno#LAS' })
   await expect(tarjeta.getByText('Puesto 1 de 10')).toBeVisible()
@@ -141,7 +146,7 @@ test('flujo completo: buscar, abrir el Perfil y ver el detalle con Nota, Puesto 
   const estilo = tarjeta.getByRole('region', { name: 'Estilo de juego' })
   await expect(estilo.getByText('CS a los 10 minutos')).toBeVisible()
   await expect(estilo.getByText('muere un 92 % más que la media')).toBeVisible()
-  await page.getByRole('tab', { name: 'Equipos' }).click()
+  await page.getByRole('tab', { name: 'Resumen' }).click()
   await expect(page.locator('.participante')).toHaveCount(10)
 
   // Volver al Perfil: el historial sigue ahí.
@@ -155,11 +160,11 @@ test('una Partida con Abandono se ve marcada y el que abandonó queda último si
     participante(1, { abandono: true, estado: 'ABANDONO', nota: null, puesto: 10, desglose: [] }),
   ]
   await simularApi(page, partida({ marcada: true, participantes }))
-  await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS')
+  await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS&vista=rasgos')
 
   await expect(page.getByText(/Partida con un Abandono/).first()).toBeVisible()
   await expect(page.getByRole('region', { name: 'Jugador Uno#LAS' })).toContainText('abandonó la Partida')
-  await page.getByRole('tab', { name: 'Equipos' }).click()
+  await page.getByRole('tab', { name: 'Resumen' }).click()
   await expect(page.getByRole('region', { name: /^Equipo azul/ }).getByRole('listitem').last()).toContainText('Abandono')
 })
 
@@ -201,7 +206,7 @@ for (const ancho of [360, 1440]) {
     page.on('console', (m) => {
       if (/Content Security Policy/i.test(m.text())) violacionesCsp.push(m.text())
     })
-    await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS')
+    await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS&vista=rasgos')
     await expect(page.getByText('Desglose de la Nota')).toBeVisible()
     expect((await new AxeBuilder({ page }).analyze()).violations, 'axe en rasgos').toEqual([])
 
@@ -238,7 +243,7 @@ test('el historial y el detalle muestran nombre e imagen del campeón desde Data
   })
   await page.goto('/perfil/la2/Jugador%20Uno-LAS')
 
-  const fila = page.getByRole('link').filter({ hasText: 'Puesto 1' })
+  const fila = page.locator('.fila-partida').filter({ hasText: 'Puesto 1' })
   await expect(fila.getByRole('img', { name: 'Ahri' })).toBeVisible()
   // Ítems: el bueno con su imagen; los de rutas maliciosas quedan como marcador y nunca se piden.
   await expect(fila.getByRole('img', { name: 'Sombrero' })).toHaveAttribute('src', /\/cdn\/26\.23\.1\/img\/item\/3089\.png$/)
@@ -249,7 +254,6 @@ test('el historial y el detalle muestran nombre e imagen del campeón desde Data
   expect(violacionesCsp).toEqual([])
   await fila.click()
 
-  await page.getByRole('tab', { name: 'Equipos' }).click()
   const filaAhri = page.locator('.participante').filter({ hasText: 'Jugador Uno' })
   await expect(filaAhri.getByRole('img', { name: 'Ahri' })).toHaveAttribute('src', /\/cdn\/26\.23\.1\/img\/champion\/Ahri\.png$/)
   await expect(page.locator('.participante').filter({ hasText: 'Jugador 2' }).getByRole('img', { name: 'Annie' })).toBeVisible()
@@ -270,7 +274,7 @@ test('el historial y el detalle muestran nombre e imagen del campeón desde Data
 test('con Data Dragon caído se ve "Campeón {id}" y la pantalla funciona', async ({ page }) => {
   await simularApi(page)
   await simularDataDragon(page, false)
-  await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS')
+  await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS&vista=rasgos')
 
   await expect(page.getByText('Desglose de la Nota')).toBeVisible()
   await expect(page.getByRole('img', { name: 'Campeón 101' })).toBeVisible()

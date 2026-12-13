@@ -1,7 +1,8 @@
 import { screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Catalogo, Recursos } from '../api/dataDragon'
-import { partida } from '../test-datos'
+import { detalle, partida } from '../test-datos'
 import { renderizar } from '../test-utils'
 import { ProveedorCampeones } from './Campeon'
 import { FilaPartida } from './FilaPartida'
@@ -54,19 +55,19 @@ function fila(p = completa) {
 describe('fila del historial v2 (KAN-48)', () => {
   it('muestra los bloques: juego, campeón con nivel, hechizos, runas, ítems y métricas', async () => {
     fila()
-    const enlace = screen.getAllByRole('link')[0]
-    expect(await within(enlace).findByRole('img', { name: 'Ahri' })).toBeInTheDocument()
-    expect(within(enlace).getByText('Nivel')).toBeInTheDocument()
-    expect(enlace).toHaveTextContent('16')
-    expect(within(enlace).getByRole('img', { name: 'Destello' })).toBeInTheDocument()
-    expect(within(enlace).getByRole('img', { name: 'Electrocutar' })).toBeInTheDocument()
-    expect(within(enlace).getByRole('img', { name: 'Sombrero' })).toBeInTheDocument()
-    expect(within(enlace).getByText('7,4')).toBeInTheDocument()
-    expect(within(enlace).getByText('63 %')).toBeInTheDocument()
-    expect(within(enlace).getByText('24.510')).toBeInTheDocument()
+    const tarjeta = document.querySelector<HTMLElement>('.fila-partida')!
+    expect(await within(tarjeta).findByRole('img', { name: 'Ahri' })).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Nivel')).toBeInTheDocument()
+    expect(tarjeta).toHaveTextContent('16')
+    expect(within(tarjeta).getByRole('img', { name: 'Destello' })).toBeInTheDocument()
+    expect(within(tarjeta).getByRole('img', { name: 'Electrocutar' })).toBeInTheDocument()
+    expect(within(tarjeta).getByRole('img', { name: 'Sombrero' })).toBeInTheDocument()
+    expect(within(tarjeta).getByText('7,4')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('63 %')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('24.510')).toBeInTheDocument()
     // (8 + 11) / 2
-    expect(within(enlace).getByText('9,50')).toBeInTheDocument()
-    expect(within(enlace).getByText('Clasificatoria Solo/Dúo')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('9,50')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Clasificatoria Solo/Dúo')).toBeInTheDocument()
   })
 
   it('la Nota lleva el color de su nivel (8,7 → 7) y el Puesto se ve al lado', () => {
@@ -96,8 +97,6 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(within(equipos).getByRole('img', { name: 'Campeón 207, J7#LAS' })).toBeInTheDocument()
     expect(equipos.querySelectorAll('.mini--duo')).toHaveLength(2)
     expect(equipos.querySelector('.mini--jugador')).toContainElement(await within(equipos).findByRole('img', { name: /Jugador Uno#LAS/ }))
-    // Los equipos van fuera del enlace de la fila.
-    expect(screen.getAllByRole('link')[0]).not.toContainElement(equipos)
   })
 
   it('una Partida vieja, sin los campos nuevos, se ve con espacios vacíos y sin romper', () => {
@@ -108,5 +107,127 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(screen.getAllByText('–')).toHaveLength(3)
     expect(document.querySelector('.equipos-mini--vacio')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByText('7,9')).toBeInTheDocument()
+  })
+})
+
+/** API simulada: responde cada pedido con lo que diga `responder`, y guarda URL y señal. */
+function api(responder: (n: number) => Response | Promise<Response> = () => new Response(JSON.stringify(detalle()))) {
+  const pedidos: { url: string; signal?: AbortSignal | null }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      pedidos.push({ url, signal: init?.signal })
+      return responder(pedidos.length)
+    }),
+  )
+  return pedidos
+}
+
+const flecha = () => screen.getByRole('button', { name: /^Detalle de la Partida/ })
+const panel = () => document.getElementById(flecha().getAttribute('aria-controls')!)!
+
+describe('fila desplegable (KAN-68)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('cerrada no pide nada; un click en la cabecera despliega el Resumen y otro la cierra', async () => {
+    const pedidos = api()
+    fila()
+    expect(flecha()).toHaveAttribute('aria-expanded', 'false')
+    expect(flecha()).toHaveAccessibleName(/Victoria.*Clasificatoria Solo\/Dúo/)
+    expect(panel()).not.toBeVisible()
+    expect(pedidos).toHaveLength(0)
+
+    await userEvent.click(screen.getByText('8 / 2 / 11'))
+    expect(flecha()).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(panel()).getByRole('group', { name: 'Equipo azul Victoria' })).toBeVisible()
+    expect(within(panel()).getByRole('link', { name: 'Ver Partida' })).toHaveAttribute(
+      'href',
+      '/partida/LA2_1?jugador=Jugador%20Uno-LAS',
+    )
+
+    await userEvent.click(screen.getByText('8 / 2 / 11'))
+    expect(flecha()).toHaveAttribute('aria-expanded', 'false')
+    expect(panel()).not.toBeVisible()
+  })
+
+  it('la flecha abre y cierra con Enter y Espacio', async () => {
+    api()
+    fila()
+    flecha().focus()
+    await userEvent.keyboard('{Enter}')
+    expect(flecha()).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard(' ')
+    expect(flecha()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('"Tu estilo con…" y los clicks dentro del detalle no abren ni cierran', async () => {
+    const pedidos = api()
+    fila()
+    await userEvent.click(screen.getByRole('link', { name: /Tu estilo/ }))
+    expect(flecha()).toHaveAttribute('aria-expanded', 'false')
+    expect(pedidos).toHaveLength(0)
+
+    await userEvent.click(flecha())
+    await userEvent.click(await screen.findByRole('tab', { name: 'Nota y rasgos' }))
+    expect(flecha()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('Nota y rasgos empieza en el jugador del Perfil; reabrir conserva la pestaña y no repite el pedido', async () => {
+    const pedidos = api()
+    fila()
+    await userEvent.click(flecha())
+    await userEvent.click(await screen.findByRole('tab', { name: 'Nota y rasgos' }))
+    expect(screen.getByRole('group', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
+
+    await userEvent.click(flecha())
+    await userEvent.click(flecha())
+    expect(screen.getByRole('tab', { name: 'Nota y rasgos' })).toHaveAttribute('aria-selected', 'true')
+    expect(pedidos.map((p) => new URL(p.url).pathname)).toEqual(['/partidas/LA2_1'])
+  })
+
+  it('muestra la carga; si falla, el error con Reintentar y sin reintento automático', async () => {
+    const pedidos = api((n) => (n === 1 ? new Response('{"codigo":"LIMITE"}', { status: 429 }) : new Response(JSON.stringify(detalle()))))
+    fila()
+    await userEvent.click(flecha())
+    const boton = await screen.findByRole('button', { name: 'Reintentar' })
+    expect(panel()).not.toHaveTextContent('LIMITE')
+    expect(pedidos).toHaveLength(1)
+
+    await userEvent.click(boton)
+    // El botón desaparece: el foco queda en el detalle y no se pierde.
+    expect(panel()).toContainElement(document.activeElement as HTMLElement)
+    expect(await screen.findByRole('tab', { name: 'Resumen' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(pedidos).toHaveLength(2)
+  })
+
+  it('al desmontar la fila se cancela el pedido en curso', async () => {
+    const pedidos = api(() => new Promise<Response>(() => {}))
+    const { unmount } = fila()
+    await userEvent.click(flecha())
+    expect(within(panel()).getByRole('status')).toHaveTextContent('Cargando')
+    expect(pedidos[0].signal?.aborted).toBe(false)
+    unmount()
+    expect(pedidos[0].signal?.aborted).toBe(true)
+  })
+
+  it('dos Partidas abiertas a la vez no repiten ids y cada una tiene su pestaña', async () => {
+    api()
+    renderizar(
+      <ol>
+        <FilaPartida partida={partida()} jugador={{ nombre: 'Jugador Uno', etiqueta: 'LAS' }} region="la2" />
+        <FilaPartida partida={partida({ id: 'LA2_2' })} jugador={{ nombre: 'Jugador Uno', etiqueta: 'LAS' }} region="la2" />
+      </ol>,
+    )
+    for (const boton of screen.getAllByRole('button', { name: /^Detalle de la Partida/ })) await userEvent.click(boton)
+    const rasgos = await screen.findAllByRole('tab', { name: 'Nota y rasgos' })
+    expect(rasgos).toHaveLength(2)
+    await userEvent.click(rasgos[0])
+
+    const resumenes = screen.getAllByRole('tab', { name: 'Resumen' })
+    expect(resumenes.map((r) => r.getAttribute('aria-selected'))).toEqual(['false', 'true'])
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 })
