@@ -10,6 +10,11 @@ public final class PartidasDePruebaPublicas {
         return PartidasDePrueba.jsonVariado(id, puuidBuscado, cola, abandona);
     }
 
+    /** Cronología de {@link #jsonCompleto}: compras, una venta, una compra deshecha y dos habilidades (KAN-69). */
+    public static String cronologia(String id, String puuidBuscado) {
+        return PartidasDePrueba.cronologia(id, puuidBuscado, PartidasDePrueba.EVENTOS);
+    }
+
     /** Partida de diez con ítems, hechizos, runas, nivel e info.teams (KAN-45). */
     public static String jsonCompleto(String id, String puuidBuscado) {
         return PartidasDePrueba.jsonCompleto(id, puuidBuscado, null, PartidasDePrueba.EQUIPOS);

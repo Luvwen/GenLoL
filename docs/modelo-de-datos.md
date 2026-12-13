@@ -32,9 +32,10 @@ erDiagram
 | `cola` | Colas de Riot; `evaluable` dice si llevan Nota, `jugadores` la cantidad fija | `id` (queueId) |
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
 | `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de Summoner-v4 (`icono_id`, `nivel_invocador`) con la fecha de su última consulta (`invocador_consultado_en`, KAN-56) | `puuid` |
-| `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) | `riot_id` |
+| `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) y desde cuándo no hay que pedir su build (`build_revisada_en`, KAN-69) | `riot_id` |
 | `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12) | `(partida_id, perfil_id)` |
 | `participante_item` | Ítems de un Participante, uno por slot ocupado (0-5 ítems, 6 baratija; KAN-45) | `(participante_id, slot)` |
+| `participante_build` | Build de un Participante: runas completas, compras y ventas con su segundo, y habilidades por nivel (KAN-69) | `participante_id` |
 | `equipo_partida` | Objetivos de cada equipo en una Partida: torres, inhibidores, dragones, heraldos y barones (KAN-45) | `(partida_id, equipo)` |
 | `formula_version` | Versiones de la Fórmula; a lo sumo una vigente | `codigo` |
 | `formula_peso` | Peso de cada Métrica por Rol en una versión | `(versión, rol, métrica)` |
@@ -113,8 +114,8 @@ erDiagram
   importación sigue (si no, el Perfil quedaría reintentando para siempre).
 - **Bots y colas nuevas**: los bots (Coop vs IA) no se guardan. Una cola que el catálogo no
   conoce se agrega como no evaluable.
-- **Cuota**: una importación son ~21 llamadas a Riot. Con la development key (100 cada 2 min)
-  entran ~4 Perfiles nuevos cada 2 minutos; hay como mucho 2 importaciones en paralelo y los
+- **Cuota**: una importación son ~43 llamadas a Riot (dos por Partida desde KAN-69). Con la development key (100 cada 2 min)
+  entran ~2 Perfiles nuevos cada 2 minutos; hay como mucho 2 importaciones en paralelo y los
   Riot ID inexistentes se recuerdan 5 minutos. El cupo y la deduplicación son por instancia de la
   API (en dev hay una). Los límites por IP van en KAN-25.
 
@@ -270,6 +271,16 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Borrado**: `participante_item` se borra con su Participante y `equipo_partida` con su Partida (`ON DELETE CASCADE`), así que borrar una Partida o los Participantes de un Perfil arrastra sus ítems. Todo borrado real se hace con OK del usuario.
 - **Limitación conocida (Arena)**: los ítems de Arena (cola 1700) usan ids de 6 cifras y quedan fuera del tope de 99999, así que esas Partidas se guardan sin ítems. Arena no es evaluable y el historial v2 no la muestra; si hiciera falta, una migración nueva sube el tope en el código y en el `CHECK`.
 - **Volumen**: una Partida suma hasta 70 filas en `participante_item` (10 jugadores por 7 slots) y 2 en `equipo_partida`. Son filas de pocos bytes: unos 5 KB por Partida con índices, frente a los ~0,5 GB de Neon Free. Conviene revisarlo con `pg_total_relation_size` cuando la base crezca.
+
+## Build (KAN-69)
+
+- **Excepción a la 1FN, a propósito**: `participante_build` tiene una fila por Participante y guarda las listas como arrays. Con una fila por evento serían unas 600 filas por Partida y la base es gratuita ([ADR 0004](adr/0004-infraestructura-sin-costo.md)). Los arrays se leen y escriben siempre enteros y ningún evento se consulta suelto. Los `CHECK` limitan tamaños y valores, y exigen que los tres arrays de eventos midan lo mismo.
+- **Redundancia conocida**: la primera de `runas_principales` es la misma que `participante.runa_principal`, que usa el historial. El estilo secundario no se repite.
+- **Origen**: las runas salen del detalle que ya se pedía. Las compras y las habilidades salen de la cronología (`/timeline`), una llamada más por Partida nueva.
+- **Si la cronología falla**, la Partida se guarda igual, sin orden y con `build_revisada_en` nulo. Con Riot caído o la cuota agotada no se piden más cronologías en esa importación. Si Riot rechaza la key, la importación se corta en la Partida siguiente, como siempre. Una respuesta de más de 8 MB se descarta sin terminar de leerla.
+- **Nulo no es vacío**: una lista nula es "sin dato"; una vacía, "no hubo". Un valor inválido deja nula solo su lista, porque con un hueco el orden sería falso.
+- **Deshacer**: un `ITEM_UNDO` quita la última compra de `beforeId` o, si es 0, la última venta de `afterId`. Riot no documenta estos campos: la regla sale de proyectos públicos que los usan.
+- **Partidas viejas**: quedan sin fila hasta correr `docs/backfill-build.md`.
 
 ## Duos probables (KAN-46)
 

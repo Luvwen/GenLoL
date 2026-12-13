@@ -148,6 +148,22 @@ class MapeoPartidaTest {
     }
 
     @Test
+    void tomaLaPaginaDeRunasCompletaConLosFragmentosEnSuOrden() {
+        assertThat(completa(null, EQUIPOS).jugadores().getFirst().equipamiento().runas())
+                .isEqualTo(new Runas(8000, List.of(8005, 9111), List.of(8139), List.of(5005, 5008, 5001)));
+        assertThat(completa(null, EQUIPOS).ordenes()).isEmpty();          // el orden no viene en el detalle
+    }
+
+    @Test
+    void unaRunaInvalidaAnulaSoloSuLista() {
+        Runas r = delPrimero("\"perks\":{\"statPerks\":{\"offense\":5005,\"flex\":-1,\"defense\":5001},\"styles\":["
+                + "{\"description\":\"primaryStyle\",\"style\":8000,\"selections\":[{\"perk\":8005},{\"perk\":\"x\"}]},"
+                + "{\"description\":\"subStyle\",\"style\":8100,\"selections\":[{\"perk\":8139}]}]}").runas();
+
+        assertThat(r).isEqualTo(new Runas(8000, null, List.of(8139), null));
+    }
+
+    @Test
     void tomaElNivelDeCampeonYLosObjetivosDeCadaEquipo() {
         PartidaImportada p = completa(null, EQUIPOS);
 

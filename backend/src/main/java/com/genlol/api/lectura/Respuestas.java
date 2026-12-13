@@ -93,25 +93,42 @@ final class Respuestas {
     /**
      * Un Participante del detalle. Desde KAN-47 suma ítems (7 slots, null = vacío), hechizos, runa
      * principal, estilo secundario y nivel de campeón (nulos en Partidas anteriores a KAN-45) y su
-     * duo probable (misma regla que el historial).
+     * duo probable (misma regla que el historial). Desde KAN-69 suma la build, nula si no hay datos.
      */
     record Participante(String nombre, String etiqueta, int equipo, String rol, int campeonId, boolean gano,
             boolean abandono, int asesinatos, int muertes, int asistencias, int cs, int oro, int danoCampeones,
             int puntajeVision, int danoObjetivos, BigDecimal nota, Integer puesto, EstadoNota estado,
             List<MetricaDesglose> desglose, Rasgos rasgos, List<Integer> items, Integer hechizo1, Integer hechizo2,
-            Integer runaPrincipal, Integer estiloSecundario, Integer nivelCampeon, boolean duo) {
+            Integer runaPrincipal, Integer estiloSecundario, Integer nivelCampeon, boolean duo, Build build) {
 
         Participante conRasgos(Rasgos otros) {
             return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
                     asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
-                    otros, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, duo);
+                    otros, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, duo, build);
         }
 
         Participante conDuo(boolean esDuo) {
             return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
                     asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
-                    rasgos, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, esDuo);
+                    rasgos, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, esDuo, build);
         }
+    }
+
+    /**
+     * Runas completas, compras y habilidades de un Participante (KAN-69). Cada parte es nula si no hay
+     * dato; una lista vacía es "no hubo".
+     *
+     * @param runasPrincipales del árbol principal; la primera es la runa clave
+     * @param fragmentos       ofensivo, flexible y defensivo
+     * @param compras          compras y ventas en orden, sin las deshechas
+     * @param habilidades      una por nivel: 1 = Q, 2 = W, 3 = E, 4 = R
+     */
+    record Build(Integer estiloPrincipal, List<Integer> runasPrincipales, List<Integer> runasSecundarias,
+            List<Integer> fragmentos, List<EventoItem> compras, List<Integer> habilidades) {
+    }
+
+    /** Un ítem comprado o vendido, con el segundo de la Partida. */
+    record EventoItem(int segundo, int itemId, boolean venta) {
     }
 
     /**

@@ -82,6 +82,10 @@ genlol:
     # Por debajo de los 100 pedidos cada 2 minutos de la development key: deja margen a los usuarios.
     presupuesto-por-minuto: 30
     lote: 50
+  # Backfill de la build (KAN-69): dos pedidos por Partida, los dos dentro de este presupuesto.
+  backfill-build:
+    presupuesto-por-minuto: 30
+    lote: 50
   evaluacion:
     recalculo:
       al-iniciar: true

@@ -166,7 +166,7 @@ class BackfillItemsTest {
     private static final Instant AHORA = Instant.parse("2026-12-07T23:00:00Z");
 
     private static BackfillItemsService.Opciones opciones(String... args) {
-        return BackfillItemsComando.opciones(new DefaultApplicationArguments(args), "db.ejemplo", AHORA);
+        return BackfillComando.opciones(new DefaultApplicationArguments(args), "db.ejemplo", AHORA);
     }
 
     private static Path backup(Path carpeta, Instant modificada, String contenido) throws IOException {
@@ -212,9 +212,9 @@ class BackfillItemsTest {
 
     @Test
     void elHostSaleDeLaUrlJdbc() {
-        assertThat(BackfillItemsComando.hostDe("jdbc:postgresql://ep-x.neon.tech:5432/neondb?sslmode=require"))
+        assertThat(BackfillComando.hostDe("jdbc:postgresql://ep-x.neon.tech:5432/neondb?sslmode=require"))
                 .isEqualTo("ep-x.neon.tech");
-        assertThatThrownBy(() -> BackfillItemsComando.hostDe("jdbc:postgresql:///solo-base"))
+        assertThatThrownBy(() -> BackfillComando.hostDe("jdbc:postgresql:///solo-base"))
                 .isInstanceOf(IllegalStateException.class);
     }
 

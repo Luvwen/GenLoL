@@ -2,6 +2,7 @@ package com.genlol.api.ingesta;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /** Una Partida de Riot ya validada y traducida al modelo de GenLoL, lista para guardar. */
 record PartidaImportada(
@@ -14,7 +15,14 @@ record PartidaImportada(
         boolean esRemake,
         List<Jugador> jugadores,
         /** Objetivos por equipo (KAN-45); vacía si Riot no los manda. */
-        List<ObjetivosEquipo> equipos) {
+        List<ObjetivosEquipo> equipos,
+        /** Orden de compra y habilidades por PUUID (KAN-69); vacío si no se obtuvo la cronología. */
+        Map<String, OrdenDeBuild> ordenes) {
+
+    PartidaImportada conOrdenes(Map<String, OrdenDeBuild> otros) {
+        return new PartidaImportada(riotId, regionCodigo, colaId, inicio, duracionSegundos, versionJuego, esRemake,
+                jugadores, equipos, otros);
+    }
 
     record Jugador(
             String puuid,
@@ -38,7 +46,7 @@ record PartidaImportada(
             short dragones,
             short barones,
             EstiloDeJuego estilo,
-            /** Ítems, hechizos, runas y nivel de campeón (KAN-45); nulos si faltan. */
+            /** Ítems, hechizos, nivel de campeón (KAN-45) y runas (KAN-69); nulos si faltan. */
             Equipamiento equipamiento) {
     }
 }

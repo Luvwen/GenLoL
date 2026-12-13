@@ -3,6 +3,7 @@ package com.genlol.api.ingesta;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.genlol.api.riot.CronologiaRiot;
 import com.genlol.api.riot.PartidaRiot;
 
 /** Partidas de Riot armadas para tests (objeto y JSON). */
@@ -94,7 +95,7 @@ final class PartidasDePrueba {
     /** Ítems, hechizos, runas y nivel de un jugador como en Match-v5 (slots 2, 4 y 5 vacíos). */
     static final String EQUIPAMIENTO = "\"item0\":3006,\"item1\":3031,\"item2\":0,\"item3\":6672,\"item4\":0,"
             + "\"item5\":0,\"item6\":3340,\"summoner1Id\":4,\"summoner2Id\":14,\"champLevel\":16,"
-            + "\"perks\":{\"statPerks\":{\"defense\":5001},\"styles\":["
+            + "\"perks\":{\"statPerks\":{\"defense\":5001,\"flex\":5008,\"offense\":5005},\"styles\":["
             + "{\"description\":\"primaryStyle\",\"style\":8000,\"selections\":[{\"perk\":8005,\"var1\":1},{\"perk\":9111}]},"
             + "{\"description\":\"subStyle\",\"style\":8100,\"selections\":[{\"perk\":8139}]}]}";
 
@@ -129,6 +130,36 @@ final class PartidasDePrueba {
         String completo = sb.toString();
         return equipos == null ? completo
                 : completo.substring(0, completo.length() - 2) + ",\"teams\":" + equipos + "}}";
+    }
+
+    /**
+     * Cronología de Match-v5 de una Partida de {@link #json}: los diez jugadores en orden y, en un solo
+     * cuadro, los eventos dados (objetos JSON separados por coma).
+     */
+    static String cronologia(String id, String puuidBuscado, String eventos) {
+        StringBuilder sb = new StringBuilder("{\"metadata\":{\"dataVersion\":\"2\",\"matchId\":\"").append(id)
+                .append("\"},\"info\":{\"frameInterval\":60000,\"participants\":[");
+        for (int i = 0; i < 10; i++) {
+            String puuid = i == 0 ? puuidBuscado : id.toLowerCase().replace('_', '-') + "-j" + i;
+            sb.append(i == 0 ? "" : ",").append("{\"participantId\":").append(i + 1).append(",\"puuid\":\"")
+                    .append(puuid).append("\"}");
+        }
+        return sb.append("],\"frames\":[{\"timestamp\":0,\"participantFrames\":{\"1\":{\"totalGold\":500}},\"events\":[")
+                .append(eventos).append("]}]}}").toString();
+    }
+
+    /** Del primer jugador: compra 1055 y 2003, sube Q y W, y vende 2003. Del segundo: compra y deshace 1001. */
+    static final String EVENTOS = "{\"type\":\"PAUSE_END\",\"timestamp\":0,\"realTimestamp\":1767225600000},"
+            + "{\"type\":\"ITEM_PURCHASED\",\"timestamp\":5400,\"participantId\":1,\"itemId\":1055},"
+            + "{\"type\":\"ITEM_PURCHASED\",\"timestamp\":6100,\"participantId\":1,\"itemId\":2003},"
+            + "{\"type\":\"ITEM_PURCHASED\",\"timestamp\":7000,\"participantId\":2,\"itemId\":1001},"
+            + "{\"type\":\"ITEM_UNDO\",\"timestamp\":8000,\"participantId\":2,\"beforeId\":1001,\"afterId\":0,\"goldGain\":300},"
+            + "{\"type\":\"SKILL_LEVEL_UP\",\"timestamp\":30000,\"participantId\":1,\"skillSlot\":1,\"levelUpType\":\"NORMAL\"},"
+            + "{\"type\":\"SKILL_LEVEL_UP\",\"timestamp\":95000,\"participantId\":1,\"skillSlot\":2,\"levelUpType\":\"NORMAL\"},"
+            + "{\"type\":\"ITEM_SOLD\",\"timestamp\":600999,\"participantId\":1,\"itemId\":2003}";
+
+    static CronologiaRiot leerCronologia(String json) {
+        return tools.jackson.databind.json.JsonMapper.builder().build().readValue(json, CronologiaRiot.class);
     }
 
     static PartidaRiot leer(String json) {

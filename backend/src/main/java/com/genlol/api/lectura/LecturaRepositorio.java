@@ -261,6 +261,7 @@ class LecturaRepositorio {
                 })
                 .list();
         Map<Long, Integer[]> items = itemsDePartida(partidaId);
+        Map<Long, Respuestas.Build> builds = buildsDePartida(partidaId);
         List<Duos.Jugador> claves = new ArrayList<>();
         List<Respuestas.Participante> leidos = jdbc.sql("""
                         SELECT x.id, x.perfil_id, f.nombre_juego, f.etiqueta, x.equipo, x.rol, x.campeon_id, x.gano,
@@ -289,7 +290,7 @@ class LecturaRepositorio {
                         List.copyOf(desglose.getOrDefault(id, List.of())), null,
                         slots(items.get(id)), (Integer) rs.getObject("hechizo1"), (Integer) rs.getObject("hechizo2"),
                         (Integer) rs.getObject("runa_principal"), (Integer) rs.getObject("estilo_secundario"),
-                        entero(rs, "nivel_campeon"), false);
+                        entero(rs, "nivel_campeon"), false, builds.get(id));
                 })
                 .list();
         var duos = Duos.marcar(claves, paresJuntos(List.of(partidaId)));
@@ -313,6 +314,44 @@ class LecturaRepositorio {
                             [rs.getInt("slot")] = rs.getInt("item_id");
                 });
         return items;
+    }
+
+    /** Build de los Participantes de una Partida que la tienen, por id de Participante (KAN-69). */
+    private Map<Long, Respuestas.Build> buildsDePartida(long partidaId) {
+        Map<Long, Respuestas.Build> builds = new HashMap<>();
+        jdbc.sql("""
+                        SELECT b.participante_id, b.estilo_principal, b.runas_principales, b.runas_secundarias, b.fragmentos,
+                               b.habilidades, b.evento_segundos, b.evento_items, b.evento_ventas
+                          FROM participante_build b JOIN participante x ON x.id = b.participante_id
+                         WHERE x.partida_id = :partida""")
+                .param("partida", partidaId)
+                .query(rs -> {
+                    builds.put(rs.getLong("participante_id"), new Respuestas.Build(entero(rs, "estilo_principal"),
+                            enteros(rs, "runas_principales"), enteros(rs, "runas_secundarias"), enteros(rs, "fragmentos"),
+                            compras(rs), enteros(rs, "habilidades")));
+                });
+        return builds;
+    }
+
+    private static List<Respuestas.EventoItem> compras(ResultSet rs) throws SQLException {
+        List<Integer> segundos = enteros(rs, "evento_segundos");
+        List<Integer> items = enteros(rs, "evento_items");
+        if (segundos == null || items == null) {
+            return null;
+        }
+        Object[] ventas = (Object[]) rs.getArray("evento_ventas").getArray();
+        List<Respuestas.EventoItem> compras = new ArrayList<>(segundos.size());
+        for (int i = 0; i < segundos.size(); i++) {
+            compras.add(new Respuestas.EventoItem(segundos.get(i), items.get(i), (Boolean) ventas[i]));
+        }
+        return List.copyOf(compras);
+    }
+
+    /** Array de enteros de cualquier tamaño (smallint o integer), o null si la columna es nula. */
+    private static List<Integer> enteros(ResultSet rs, String columna) throws SQLException {
+        java.sql.Array valores = rs.getArray(columna);
+        return valores == null ? null
+                : Arrays.stream((Object[]) valores.getArray()).map(v -> ((Number) v).intValue()).toList();
     }
 
     /** Siete slots, null = vacío (también en Partidas anteriores a KAN-45). */
