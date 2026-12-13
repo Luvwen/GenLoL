@@ -40,6 +40,25 @@ const participante = (n: number, cambios: Record<string, unknown> = {}) => ({
   ...cambios,
 })
 
+/** Build de KAN-69: runas completas, compras con una venta y habilidades por nivel. */
+const BUILD = {
+  estiloPrincipal: 8100,
+  runasPrincipales: [8112, 8139, 8138, 8135],
+  runasSecundarias: [8304, 8345],
+  fragmentos: [5008, 5010, 5013],
+  compras: [
+    { segundo: 12, itemId: 1055, venta: false },
+    { segundo: 14, itemId: 2003, venta: false },
+    ...[250, 420, 610, 790, 980, 1150, 1400, 1620].flatMap((segundo) => [
+      { segundo, itemId: 1001, venta: false },
+      { segundo: segundo + 2, itemId: 1052, venta: false },
+      { segundo: segundo + 3, itemId: 3089, venta: false },
+    ]),
+    { segundo: 1410, itemId: 1055, venta: true },
+  ],
+  habilidades: [1, 3, 2, 1, 1, 4, 1, 3, 1, 3, 4, 3, 3, 2, 2, 4],
+}
+
 const partida = (cambios: Record<string, unknown> = {}) => ({
   id: 'LA2_1',
   cola: { id: 420, nombre: 'Clasificatoria Solo/Dúo', evaluable: true },
@@ -183,6 +202,7 @@ const partidaV2 = () =>
         runaPrincipal: 8112,
         estiloSecundario: 8300,
         nivelCampeon: 16,
+        build: BUILD,
         danoCampeones: 8000 + i * 3000,
         duo: i === 5 || i === 6,
         ...(i === 6
@@ -228,9 +248,40 @@ for (const ancho of [360, 1440]) {
     const tarjeta = page.getByRole('region', { name: 'Jugador 7#LAS' })
     await expect(tarjeta.getByText('Visión negada')).toBeVisible()
     await expect(page).toHaveURL(/jugador=Jugador(\+|%20)7-LAS/)
+
+    // Build (KAN-70): sigue el elegido, a la vista en la lista aunque sea del segundo equipo.
+    await page.getByRole('tab', { name: 'Build' }).click()
+    const build = page.getByRole('region', { name: 'Jugador 7#LAS' })
+    await expect(build.getByText('Fuerza adaptable')).toBeVisible()
+    await expect(build.getByText('Venta')).toHaveCount(1)
+    await expect(build.getByRole('table')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Jugador 7#LAS/ })).toBeInViewport({ ratio: 1 })
+    const sinDesborde = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(await sinDesborde(), `desborde en Build a ${ancho}px`).toBeLessThanOrEqual(0)
+    // La grilla y la lista se desplazan dentro de su recuadro.
+    const seDesplaza = (s: string) => page.locator(s).evaluate((e) => e.scrollWidth > e.clientWidth)
+    expect(await seDesplaza('.build__grilla')).toBe(ancho === 360)
+    expect(await seDesplaza('.personajes')).toBe(ancho === 360)
+    expect((await new AxeBuilder({ page }).analyze()).violations, 'axe en Build').toEqual([])
+
+    await page.getByRole('button', { name: /Jugador 2#LAS/ }).click()
+    await page.getByRole('tab', { name: 'Nota y rasgos' }).click()
+    await expect(page.getByRole('region', { name: 'Jugador 2#LAS' }).getByText('Puesto 2 de 10')).toBeVisible()
+    expect(await sinDesborde(), `desborde en Nota y rasgos a ${ancho}px`).toBeLessThanOrEqual(0)
     expect(violacionesCsp).toEqual([])
   })
 }
+
+test('una Partida vieja, sin build, muestra lo guardado y el aviso (KAN-70)', async ({ page }) => {
+  await simularApi(page, partida({ participantes: partidaV2().participantes.map((p) => ({ ...p, build: null })) }))
+  await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS&vista=build')
+
+  const build = page.getByRole('region', { name: 'Jugador Uno#LAS' })
+  await expect(build.getByText(/faltan las runas completas/)).toBeVisible()
+  await expect(build.getByRole('img', { name: 'Objeto 3089' })).toBeVisible()
+  await expect(build.getByText('Runa 8112')).toBeVisible()
+  await expect(build.getByRole('table')).toHaveCount(0)
+})
 
 test('el historial y el detalle muestran nombre e imagen del campeón desde Data Dragon, sin Referer', async ({ page }) => {
   await simularApi(page)
@@ -277,6 +328,6 @@ test('con Data Dragon caído se ve "Campeón {id}" y la pantalla funciona', asyn
   await page.goto('/partida/LA2_1?jugador=Jugador%20Uno-LAS&vista=rasgos')
 
   await expect(page.getByText('Desglose de la Nota')).toBeVisible()
-  await expect(page.getByRole('img', { name: 'Campeón 101' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Campeón 101', exact: true })).toBeVisible()
   await expect(page.locator('img')).toHaveCount(0)
 })

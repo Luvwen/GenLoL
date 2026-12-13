@@ -1919,8 +1919,210 @@
     gap: var(--espacio-4);
   }
 
-  .detalle__selector {
-    justify-self: start;
+  /* Personajes de la Partida en una línea (KAN-70): si no entran, se desplaza la lista. */
+  .personajes {
+    position: relative;
+    display: flex;
+    gap: var(--espacio-5);
+    min-width: 0;
+    padding-bottom: var(--espacio-1);
+    overflow-x: auto;
+  }
+
+  .personajes__equipo {
+    display: grid;
+    flex: none;
+    gap: var(--espacio-1);
+  }
+
+  .personajes__titulo {
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
+  }
+
+  .personajes__lista {
+    display: flex;
+    gap: var(--espacio-1);
+    padding: var(--espacio-1);
+    border: 1px solid var(--borde);
+    border-bottom: 2px solid var(--acento);
+    border-radius: var(--radio-medio);
+    background: var(--superficie);
+  }
+
+  .personajes__equipo--rojo .personajes__lista {
+    border-bottom-color: var(--peligro);
+  }
+
+  .personajes__boton {
+    display: grid;
+    padding: 4px;
+    border: 2px solid transparent;
+    border-radius: var(--radio-medio);
+    background: none;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--superficie-alta);
+    }
+
+    /* Hacia adentro: el recuadro de la lista recorta lo que sobresale. */
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+
+    &[aria-pressed='true'] {
+      border-color: var(--texto);
+      background: var(--superficie-alta);
+    }
+  }
+
+  /* Build de un Participante (KAN-70) */
+  .build {
+    gap: var(--espacio-5);
+    min-width: 0;
+  }
+
+  .build__final,
+  .build__runas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--espacio-4) var(--espacio-6);
+  }
+
+  .build__seccion {
+    display: grid;
+    align-content: start;
+    gap: var(--espacio-2);
+    min-width: 0;
+  }
+
+  .build__iconos,
+  .build__lista,
+  .build__compras {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .build__iconos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--espacio-1);
+  }
+
+  .build__arbol {
+    display: grid;
+    align-content: start;
+    gap: var(--espacio-2);
+    min-width: 10rem;
+    font-size: var(--texto-sm);
+  }
+
+  .build__etiqueta {
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
+  }
+
+  .build__estilo {
+    font-weight: 600;
+  }
+
+  .build__lista {
+    display: grid;
+    gap: var(--espacio-1);
+  }
+
+  .recurso {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--espacio-2);
+  }
+
+  .build__compras {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--espacio-2);
+  }
+
+  .build__minuto {
+    display: grid;
+    align-content: start;
+    gap: var(--espacio-1);
+    padding: var(--espacio-2);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-medio);
+  }
+
+  .build__evento {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 2px;
+  }
+
+  .build__evento--venta .icono {
+    outline: 2px solid var(--peligro);
+    outline-offset: -2px;
+    filter: grayscale(0.7);
+  }
+
+  .build__venta {
+    color: var(--peligro);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .build__grilla {
+    position: relative;
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .habilidades {
+    border-spacing: 2px;
+    border-collapse: separate;
+    font-size: var(--texto-xs);
+    text-align: center;
+
+    & th {
+      color: var(--texto-suave);
+      font-weight: 600;
+    }
+
+    & td,
+    & th {
+      min-width: 1.75rem;
+      height: 1.75rem;
+      padding: 0;
+    }
+
+    & td {
+      border-radius: 4px;
+      background: var(--superficie-alta);
+    }
+
+    /* La letra queda a la vista al desplazar la grilla. */
+    & th:first-child {
+      position: sticky;
+      left: 0;
+      background: var(--superficie);
+    }
+
+    & tbody th {
+      color: var(--texto);
+    }
+
+    & .habilidades__subida {
+      background: var(--acento);
+      color: var(--texto-sobre-acento);
+      font-weight: 700;
+    }
+
+    & .habilidades__definitiva .habilidades__subida {
+      background: var(--alerta);
+    }
   }
 
   .jugador__quien {
@@ -2175,6 +2377,11 @@
   }
 
   .retrato--32 {
+    width: 32px;
+    height: 32px;
+  }
+
+  .icono--32 {
     width: 32px;
     height: 32px;
   }

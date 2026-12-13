@@ -4,17 +4,19 @@ import { equiposDe, VISTAS, type Vista } from '../detalle'
 import { formatoNota } from '../formato'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
-import { RetratoCampeon } from './Campeon'
+import { BuildPartida } from './BuildPartida'
 import { Desglose } from './Desglose'
 import { EquipoPartida } from './EquipoPartida'
 import { Vacio } from './Estados'
 import { Pestanas } from './Pestanas'
+import { QuienJugador } from './QuienJugador'
 import { RasgosEstilo } from './RasgosEstilo'
+import { SelectorPersonaje } from './SelectorPersonaje'
 import { Tarjeta } from './Tarjeta'
 
 /**
- * Contenido de una Partida (KAN-68): avisos, pestaña Resumen (los dos equipos) y pestaña de Nota y
- * rasgos de cualquier Participante. Lo usan la página de la Partida, que guarda vista y elegido en la
+ * Contenido de una Partida (KAN-68): avisos y pestañas Resumen (los dos equipos), Nota y rasgos, y
+ * Build (KAN-70) de cualquier Participante. Lo usan la página de la Partida, que guarda vista y elegido en la
  * URL, y la fila desplegada del historial, que los guarda en su estado. Los ids salen de useId: puede
  * haber varias Partidas abiertas en la misma pantalla. Necesita un ProveedorRecursos por encima.
  */
@@ -43,8 +45,8 @@ export function ContenidoPartida({
   const idPanel = `${id}-panel`
   const idPestana = (v: Vista) => `${id}-vista-${v}`
   const { participantes } = partida
-  // Sin jugador elegido, la pestaña de rasgos muestra al primero por Puesto.
-  const enRasgos = elegido ?? participantes[0]
+  // Sin jugador elegido, Nota y rasgos y Build muestran al primero por Puesto.
+  const mostrado = elegido ?? participantes[0]
   const equipos = equiposDe(partida)
   const maximoDano = Math.max(0, ...participantes.map((p) => (Number.isFinite(p.danoCampeones) ? p.danoCampeones : 0)))
 
@@ -89,29 +91,19 @@ export function ContenidoPartida({
               </div>
             </>
           )
-        ) : enRasgos ? (
+        ) : mostrado ? (
           <>
-            <label className="selector detalle__selector">
-              <span className="selector__etiqueta">{t('detalle.participante')}</span>
-              <select
-                className="selector__control"
-                value={participantes.indexOf(enRasgos)}
-                onChange={(e) => onCambio('rasgos', participantes[Number(e.target.value)])}
-              >
-                {equipos.map((e) => (
-                  <optgroup key={e.equipo} label={t(e.equipo === 100 ? 'detalle.equipoAzul' : 'detalle.equipoRojo')}>
-                    {participantes.map((p, i) =>
-                      p.equipo === e.equipo ? (
-                        <option key={i} value={i}>
-                          {`${p.nombre}#${p.etiqueta}`}
-                        </option>
-                      ) : null,
-                    )}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            <TarjetaJugador participante={enRasgos} partida={partida} nivel={nivel} />
+            <SelectorPersonaje
+              equipos={equipos}
+              participantes={participantes}
+              elegido={mostrado}
+              onElegir={(p) => onCambio(vista, p)}
+            />
+            {vista === 'build' ? (
+              <BuildPartida participante={mostrado} nivel={nivel} />
+            ) : (
+              <TarjetaJugador participante={mostrado} partida={partida} nivel={nivel} />
+            )}
           </>
         ) : (
           <Vacio texto={t('detalle.sinParticipantes')} />
@@ -140,20 +132,12 @@ function AvisoPartida({ partida }: { partida: Partida }) {
 function TarjetaJugador({ participante: p, partida, nivel }: { participante: Participante; partida: Partida; nivel: 2 | 3 }) {
   const { t, idioma } = useIdioma()
   const id = useId()
-  const Titulo = `h${nivel}` as const
   const rol = nivel === 3 ? 'group' : undefined
   const Subtitulo = nivel === 2 ? 'h3' : 'h4'
   return (
     <Tarjeta className="jugador" role={rol} aria-labelledby={`${id}-jugador`}>
       <div className="jugador__cabecera">
-        {/* El retrato va fuera del título: el nombre de la región sigue siendo solo el Riot ID. */}
-        <div className="jugador__quien">
-          <RetratoCampeon id={p.campeonId} tamano={32} />
-          <Titulo id={`${id}-jugador`} className="jugador__nombre">
-            {p.nombre}
-            <span className="perfil__etiqueta">#{p.etiqueta}</span>
-          </Titulo>
-        </div>
+        <QuienJugador participante={p} id={`${id}-jugador`} nivel={nivel} />
         {p.estado === 'EVALUADA' && p.nota !== null && p.puesto !== null && (
           <div className="jugador__calificacion">
             <span className="jugador__nota">

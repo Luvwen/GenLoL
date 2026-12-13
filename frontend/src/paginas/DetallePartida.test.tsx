@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
-import { detalle, participante } from '../test-datos'
+import { build, detalle, participante } from '../test-datos'
 import { renderizar } from '../test-utils'
 import { DetallePartida, rutaDatosPartida } from './DetallePartida'
 
@@ -112,7 +112,8 @@ describe('detalle de Partida', () => {
 
     expect(screen.getByRole('tab', { name: 'Nota y rasgos' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('region', { name: 'Jugador 3#LAS' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Participante' })).toHaveDisplayValue('Jugador 3#LAS')
+    expect(screen.getByRole('button', { name: /Jugador 3#LAS/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
 
   it('con un jugador en la URL también abre en Resumen, con su fila marcada; ?vista=equipos sigue valiendo (KAN-68)', async () => {
@@ -127,7 +128,7 @@ describe('detalle de Partida', () => {
     }
   })
 
-  it('en la pestaña de rasgos se puede cambiar de participante con el selector', async () => {
+  it('en la pestaña de rasgos se puede cambiar de participante con la lista de personajes', async () => {
     const participantes = detalle().participantes.map((p, i) =>
       i === 7
         ? participante(8, {
@@ -143,11 +144,25 @@ describe('detalle de Partida', () => {
     renderizar(rutas, { ruta: URL_RASGOS })
     await screen.findByRole('region', { name: 'Jugador Uno#LAS' })
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Participante' }), 'Jugador 8#LAS')
+    await userEvent.click(screen.getByRole('button', { name: /Jugador 8#LAS/ }))
 
     const tarjeta = screen.getByRole('region', { name: 'Jugador 8#LAS' })
     expect(within(tarjeta).getByText('Visión negada')).toBeInTheDocument()
     expect(within(tarjeta).getByText('Puesto 8 de 10')).toBeInTheDocument()
+  })
+
+  it('el personaje elegido se conserva entre Build, Nota y rasgos y Resumen (KAN-70)', async () => {
+    responder(200, detalle({ participantes: detalle().participantes.map((p) => ({ ...p, build: build() })) }))
+    renderizar(rutas, { ruta: `${URL_DETALLE}&vista=build` })
+    expect(await screen.findByRole('region', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Build' })).toHaveAttribute('aria-selected', 'true')
+
+    await userEvent.click(screen.getByRole('button', { name: /Jugador 8#LAS/ }))
+    expect(within(screen.getByRole('region', { name: 'Jugador 8#LAS' })).getByRole('table')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Nota y rasgos' }))
+    expect(within(screen.getByRole('region', { name: 'Jugador 8#LAS' })).getByText('Puesto 8 de 10')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Resumen' }))
+    expect(screen.getByRole('button', { name: 'Jugador 8#LAS' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('las pestañas del detalle se recorren con el teclado', async () => {
@@ -163,6 +178,10 @@ describe('detalle de Partida', () => {
     expect(screen.getByRole('tab', { name: 'Resumen' })).toHaveFocus()
     expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Resumen')
     expect(screen.getAllByRole('region', { name: /^Equipo / })).toHaveLength(2)
+
+    await userEvent.keyboard('{End}')
+    expect(screen.getByRole('tab', { name: 'Build' })).toHaveFocus()
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Build')
   })
 
   it('con un Abandono: último de su equipo, sin Nota y con el aviso de Partida marcada', async () => {
@@ -215,13 +234,15 @@ describe('detalle de Partida', () => {
     expect(screen.queryByRole('term')).not.toBeInTheDocument()
   })
 
-  it('una Partida sin participantes muestra el estado vacío en las dos pestañas', async () => {
+  it('una Partida sin participantes muestra el estado vacío en las tres pestañas', async () => {
     responder(200, { ...detalle(), participantes: [] })
     renderizar(rutas, { ruta: '/partida/LA2_1' })
 
     expect(await screen.findByText('Esta Partida no tiene participantes guardados.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('tab', { name: 'Nota y rasgos' }))
-    expect(await screen.findByText('Esta Partida no tiene participantes guardados.')).toBeInTheDocument()
+    for (const name of ['Nota y rasgos', 'Build']) {
+      await userEvent.click(screen.getByRole('tab', { name }))
+      expect(await screen.findByText('Esta Partida no tiene participantes guardados.')).toBeInTheDocument()
+    }
   })
 
   it('si el jugador de la URL no está en la Partida, lo avisa', async () => {
@@ -229,7 +250,7 @@ describe('detalle de Partida', () => {
     renderizar(rutas, { ruta: '/partida/LA2_1?jugador=Otro-XYZ&vista=rasgos' })
 
     expect(await screen.findByText(/no está en esta Partida/)).toBeInTheDocument()
-    // En rasgos, al no estar, se ve el primero por Puesto (elegible con el selector).
+    // En rasgos, al no estar, se ve el primero por Puesto (elegible en la lista).
     expect(screen.getByRole('region', { name: 'Jugador Uno#LAS' })).toBeInTheDocument()
   })
 

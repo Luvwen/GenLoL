@@ -46,7 +46,18 @@ const ETIQUETA: Record<Tipo, Clave> = { items: 'recurso.item', hechizos: 'recurs
  * Ícono de un ítem, hechizo o runa. null = slot vacío (sin texto); un id desconocido o una imagen
  * rota = marcador del mismo tamaño con texto para lectores, así la fila no se desalinea.
  */
-export function IconoRecurso({ tipo, id, tamano = 22 }: { tipo: Tipo; id: number | null | undefined; tamano?: number }) {
+export function IconoRecurso({
+  tipo,
+  id,
+  tamano = 22,
+  decorativo = false,
+}: {
+  tipo: Tipo
+  id: number | null | undefined
+  tamano?: number
+  /** El nombre ya está escrito al lado. */
+  decorativo?: boolean
+}) {
   const { t } = useIdioma()
   const recursos = useContext(ContextoRecursos)
   const recurso: Recurso | undefined = id == null ? undefined : recursos?.[tipo].get(id)
@@ -55,6 +66,7 @@ export function IconoRecurso({ tipo, id, tamano = 22 }: { tipo: Tipo; id: number
 
   if (id == null) return <span className={`${clase} icono--vacio`} aria-hidden="true" />
   if (!recurso || rota === recurso.imagen) {
+    if (decorativo) return <span className={`${clase} icono--marcador`} aria-hidden="true" />
     const texto = t(ETIQUETA[tipo]).replace('{id}', String(id))
     return <span className={`${clase} icono--marcador`} role="img" aria-label={texto} title={texto} data-testid="icono-marcador" />
   }
@@ -62,13 +74,25 @@ export function IconoRecurso({ tipo, id, tamano = 22 }: { tipo: Tipo; id: number
     <img
       className={clase}
       src={recurso.imagen}
-      alt={recurso.nombre}
-      title={recurso.nombre}
+      alt={decorativo ? '' : recurso.nombre}
+      title={decorativo ? undefined : recurso.nombre}
       width={tamano}
       height={tamano}
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => setRota(recurso.imagen)}
     />
+  )
+}
+
+/** Ícono con su nombre escrito al lado (KAN-70). Sin catálogo, el nombre es "Runa {id}" o similar. */
+export function RecursoConNombre({ tipo, id, tamano = 22 }: { tipo: Tipo; id: number; tamano?: number }) {
+  const { t } = useIdioma()
+  const nombre = useContext(ContextoRecursos)?.[tipo].get(id)?.nombre ?? t(ETIQUETA[tipo]).replace('{id}', String(id))
+  return (
+    <span className="recurso">
+      <IconoRecurso tipo={tipo} id={id} tamano={tamano} decorativo />
+      <span>{nombre}</span>
+    </span>
   )
 }

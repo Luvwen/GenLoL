@@ -7,7 +7,7 @@ import type { RiotId } from './riotId'
  */
 
 /** Pestañas del contenido de una Partida. `equipos` se ve como "Resumen"; el valor queda para no romper enlaces. */
-export const VISTAS = ['equipos', 'rasgos'] as const
+export const VISTAS = ['equipos', 'rasgos', 'build'] as const
 export type Vista = (typeof VISTAS)[number]
 export const esVista = (v: string | null): v is Vista => VISTAS.some((vista) => vista === v)
 

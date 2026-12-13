@@ -19,6 +19,22 @@ export type Rasgo = { rasgo: string; valor: number; media: number; diferenciaPor
 /** CLASIFICADO: hubo con qué comparar (las listas pueden venir vacías). SIN_DATOS: no hay con qué comparar. */
 export type Rasgos = { estado: 'CLASIFICADO' | 'SIN_DATOS'; fortalezas: Rasgo[]; puntosDebiles: Rasgo[] }
 
+/** Un ítem comprado o vendido, con el segundo de la Partida. */
+export type EventoItem = { segundo: number; itemId: number; venta: boolean }
+
+/** Runas, compras y habilidades de un Participante (KAN-69); cada parte es null si no hay dato. */
+export type Build = {
+  estiloPrincipal: number | null
+  /** La clave primero. */
+  runasPrincipales: number[] | null
+  runasSecundarias: number[] | null
+  /** Ofensivo, flexible y defensivo. */
+  fragmentos: number[] | null
+  compras: EventoItem[] | null
+  /** Por nivel: 1 = Q, 2 = W, 3 = E, 4 = R. */
+  habilidades: number[] | null
+}
+
 export type Participante = {
   nombre: string
   etiqueta: string
@@ -49,6 +65,8 @@ export type Participante = {
   estiloSecundario?: number | null
   nivelCampeon?: number | null
   duo?: boolean
+  /** Desde KAN-69; null o ausente en Partidas guardadas antes. */
+  build?: Build | null
 }
 
 /** Un equipo de la Partida (KAN-47): resultado y kills salen de sus Participantes; objetivos null si no hay dato. */
