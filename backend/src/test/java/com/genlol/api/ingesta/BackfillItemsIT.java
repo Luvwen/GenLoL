@@ -331,6 +331,6 @@ class BackfillItemsIT {
         assertThat(logs).contains("Backfill de ítems");
         assertThat(logs).doesNotContain("puuid-la2_611").doesNotContain("LA2_611").doesNotContain("test-key");
         // El comando existe solo con el perfil "backfill".
-        assertThat(contexto.getBeanNamesForType(BackfillItemsComando.class)).isEmpty();
+        assertThat(contexto.getBeanNamesForType(BackfillComando.class)).isEmpty();
     }
 }

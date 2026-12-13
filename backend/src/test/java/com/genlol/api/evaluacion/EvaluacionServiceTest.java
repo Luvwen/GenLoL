@@ -67,7 +67,7 @@ class EvaluacionServiceTest {
             LongStream.rangeClosed(1, 10).mapToObj(id -> new DatosPartida.Participante(id,
                     (short) (id <= 5 ? 100 : 200), "TOP", false, null, 3, 3, 6, 150, 9000, 15000, 20, 5000)).toList());
 
-    private static final Formula V2 = new Formula((short) 2, "v2", MotorDeEvaluacionTest.V1.pesosPorRol());
+    private static final Formula V2 = new Formula((short) 2, "v2", MotorDeEvaluacionTest.V1.pesosPorRol(), Curva.SUAVE);
 
     @Test
     void duranteUnRecalculoEvaluaTambienConLaVersionDeLectura() {

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { Equipo, Participante } from '../api/partidas'
 import { anchoDano } from '../detalle'
 import { formatoNota, formatoNumero } from '../formato'
@@ -19,6 +20,7 @@ export function EquipoPartida({
   participantes,
   maximoDano,
   elegido,
+  nivel = 2,
   onElegir,
 }: {
   equipo: Equipo
@@ -26,20 +28,29 @@ export function EquipoPartida({
   /** El mayor daño a campeones de la Partida: la barra es relativa a él. */
   maximoDano: number
   elegido: Participante | undefined
+  /** Nivel del título: 2 en la página de la Partida, 3 dentro de una fila del historial. */
+  nivel?: 2 | 3
   onElegir: (p: Participante) => void
 }) {
   const { t, idioma } = useIdioma()
   const color = equipo.equipo === 100 ? 'azul' : 'rojo'
-  const idTitulo = `equipo-${equipo.equipo}`
+  // Con varias Partidas abiertas en el historial, un id fijo se repetiría.
+  const idTitulo = useId()
+  const Titulo = `h${nivel}` as const
   return (
-    <section className={`equipo-partida equipo-partida--${color}`} aria-labelledby={idTitulo}>
+    // En el historial es un grupo: con varias Partidas abiertas, las regiones repetirían su nombre.
+    <section
+      className={`equipo-partida equipo-partida--${color}`}
+      role={nivel === 3 ? 'group' : undefined}
+      aria-labelledby={idTitulo}
+    >
       <header className="equipo-partida__cabecera">
-        <h2 id={idTitulo} className="equipo-partida__titulo">
+        <Titulo id={idTitulo} className="equipo-partida__titulo">
           {t(color === 'azul' ? 'detalle.equipoAzul' : 'detalle.equipoRojo')}{' '}
           <span className={`equipo-partida__resultado equipo-partida__resultado--${equipo.gano ? 'victoria' : 'derrota'}`}>
             {t(equipo.gano ? 'partida.victoria' : 'partida.derrota')}
           </span>
-        </h2>
+        </Titulo>
         <dl className="equipo-partida__objetivos">
           <div>
             <dt>{t('detalle.kills')}</dt>

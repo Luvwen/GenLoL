@@ -48,7 +48,7 @@ async function simularApi(page: Page) {
   )
 }
 
-test('el Perfil carga el historial y una fila lleva al detalle', async ({ page }) => {
+test('el Perfil carga el historial y "Ver Partida", en la fila desplegada, lleva al detalle', async ({ page }) => {
   await simularApi(page)
   await page.goto('/perfil/la2/Jugador%20Uno-LAS')
 
@@ -56,7 +56,8 @@ test('el Perfil carga el historial y una fila lleva al detalle', async ({ page }
   await expect(page.locator('.historial > li')).toHaveCount(4)
   await expect(page.getByText('Sin Nota')).toBeVisible()
 
-  await page.getByRole('link').filter({ hasText: 'Puesto 2' }).first().click()
+  await page.locator('.fila-partida').first().click()
+  await page.getByRole('link', { name: 'Ver Partida' }).click()
   await expect(page).toHaveURL(/\/partida\/LA2_1\?jugador=Jugador%20Uno-LAS$/)
 })
 
@@ -394,7 +395,7 @@ test('filtro de campeón buscable: top 5 de la cola, búsqueda sin tildes, tecla
   }
 })
 
-test('tarjetas del historial compactas: tinte por resultado, glow y excelencia; ~60 px a 1440 y ~120 px a 360; axe (KAN-59)', async ({ page }) => {
+test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~96 px a 1440 y ~150 px a 360; axe (KAN-59, KAN-68)', async ({ page }) => {
   const violacionesCsp: string[] = []
   await page.exposeFunction('reportarCsp', (v: string) => violacionesCsp.push(v))
   await page.addInitScript(() => {
@@ -404,12 +405,15 @@ test('tarjetas del historial compactas: tinte por resultado, glow y excelencia; 
   await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
   const items = [
     filaV2(2, { nota: 7.2 }),
-    filaV2(3, { nota: 5.1 }),
+    filaV2(3, { nota: 5.1, marcada: true, dano: 124510 }),
     filaV2(4, { nota: 8.6 }),
     filaV2(6, { nota: 9.7, puesto: 1 }),
-    filaV2(7, { estado: 'ABANDONO', nota: 9.8, puesto: 10 }),
+    // Como en la API: si el jugador abandonó, la Partida siempre viene marcada.
+    filaV2(7, { estado: 'ABANDONO', nota: 9.8, puesto: 10, marcada: true }),
     // Peor caso de contraste: Nota de nivel 1 sobre el tinte de derrota.
     filaV2(9, { nota: 2.4, puesto: 10 }),
+    // La Nota más ancha junto a la marca.
+    filaV2(10, { nota: 10, puesto: 1, marcada: true }),
   ]
   await page.route('**/perfiles/la2/**', (r) =>
     r.fulfill({
@@ -427,16 +431,37 @@ test('tarjetas del historial compactas: tinte por resultado, glow y excelencia; 
   await page.route(/\/perfiles\/la2\/[^/]+\/resumen(\?.*)?$/, (r) => r.fulfill({ json: { campeones: [], jugasteCon: [] } }))
 
   for (const [ancho, alto] of [
-    [1440, 60],
-    [360, 120],
+    [1440, 96],
+    [360, 150],
   ]) {
     await page.setViewportSize({ width: ancho, height: 900 })
     await page.goto('/perfil/la2/Jugador%20Uno-LAS')
     const filas = page.locator('.historial > li')
-    await expect(filas).toHaveCount(6)
+    await expect(filas).toHaveCount(7)
 
     const medidas = await filas.evaluateAll((lis) => lis.map((li) => Math.round(li.getBoundingClientRect().height)))
     for (const h of medidas) expect(Math.abs(h - alto), `alto ${h} a ${ancho}px`).toBeLessThanOrEqual(4)
+
+    // Nada se encima: el contenido entra en la fila y no llega a los jugadores, el enlace ni la flecha.
+    const encimados = () => filas.evaluateAll((lis) =>
+      lis.flatMap((li, i) => {
+        const partes = ['.fila-partida__juego > *', '.fila-partida__build > *', '.fila-partida__metricas > *', '.fila-partida__nota > *', '.mini', '.historial__personaje', '.historial__flecha']
+          .flatMap((s) => [...li.querySelectorAll(s)].map((e) => ({ s, r: e.getBoundingClientRect() })))
+          .filter(({ r }) => r.width > 1)
+        return partes.flatMap((a, j) =>
+          partes
+            .slice(j + 1)
+            .filter((b) => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1)
+            .map((b) => `${i}: ${a.s} con ${b.s}`),
+        )
+      }),
+    )
+    expect(await encimados(), `elementos encimados a ${ancho}px`).toEqual([])
+    // En inglés los textos son más largos ("Left the game", "KDA ratio").
+    await page.getByRole('button', { name: 'EN · English' }).click()
+    await expect(filas.nth(4)).toContainText('Left the game')
+    expect(await encimados(), `elementos encimados en inglés a ${ancho}px`).toEqual([])
+    await page.getByRole('button', { name: 'ES · Español' }).click()
 
     const fondo = (i: number) => filas.nth(i).evaluate((li) => getComputedStyle(li).backgroundColor)
     expect(await fondo(0)).not.toBe(await fondo(1))
@@ -471,6 +496,129 @@ test('tarjetas del historial compactas: tinte por resultado, glow y excelencia; 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   expect(await page.locator('.historial > li').nth(3).evaluate((li) => getComputedStyle(li).animationName)).toBe('girar-excelencia')
 
-  await page.locator('.historial > li').first().getByRole('link').filter({ hasText: 'Puesto 2' }).click()
-  await expect(page).toHaveURL(/\/partida\/LA2_2\?jugador=/)
+  await page.locator('.historial > li').first().getByRole('link', { name: /Tu estilo con/ }).click()
+  await expect(page).toHaveURL(/\/personaje\/103$/)
 })
+
+/** Detalle mínimo de una Partida para las filas desplegadas. */
+const detalle = (id: string) => ({
+  id,
+  cola: { id: 420, nombre: 'Clasificatoria Solo/Dúo', evaluable: true },
+  inicio: '2026-12-01T20:00:00Z',
+  duracionSegundos: 1835,
+  versionJuego: '26.23.1',
+  remake: false,
+  marcada: false,
+  versionFormula: 'v2',
+  participantes: Array.from({ length: 10 }, (_, i) => ({
+    nombre: i === 0 ? 'Jugador Uno' : `Un nombre largo ${i}`,
+    etiqueta: 'LAS',
+    equipo: i < 5 ? 100 : 200,
+    rol: 'MIDDLE',
+    campeonId: 100 + i,
+    gano: i < 5,
+    abandono: false,
+    asesinatos: 12,
+    muertes: 10,
+    asistencias: 17,
+    cs: 210,
+    oro: 11000,
+    danoCampeones: 24510 + i * 1000,
+    puntajeVision: 20,
+    danoObjetivos: 5000,
+    nota: 9.7 - i * 0.5,
+    puesto: i + 1,
+    estado: 'EVALUADA',
+    desglose: [{ metrica: 'KDA', valor: 9.5, referencia: 3.2 }],
+    rasgos: { estado: 'SIN_DATOS', fortalezas: [], puntosDebiles: [] },
+    items: [3089, null, 3020, null, null, null, 3340],
+    hechizo1: 4,
+    hechizo2: 14,
+    runaPrincipal: 8112,
+    estiloSecundario: 8300,
+    nivelCampeon: 16,
+    build: {
+      estiloPrincipal: 8100,
+      runasPrincipales: [8112, 8139, 8138, 8135],
+      runasSecundarias: [8304, 8345],
+      fragmentos: [5008, 5010, 5013],
+      compras: [60, 300, 600, 900, 1200, 1500].flatMap((segundo) => [
+        { segundo, itemId: 1001, venta: false },
+        { segundo: segundo + 2, itemId: 3089, venta: segundo === 1500 },
+      ]),
+      habilidades: [1, 3, 2, 1, 1, 4, 1, 3, 1, 3, 4, 3, 3, 2, 2, 4, 2, 2],
+    },
+  })),
+})
+
+for (const ancho of [1440, 360]) {
+  test(`filas desplegables a ${ancho}px: click y teclado, dos abiertas, un pedido por Partida, sin desborde, CSP ni axe (KAN-68)`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    const violacionesCsp: string[] = []
+    page.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) violacionesCsp.push(m.text())
+    })
+    await simularApi(page)
+    const pedidos: string[] = []
+    await page.route('**/partidas/LA2_*', (r) => {
+      const id = new URL(r.request().url()).pathname.split('/').pop()!
+      pedidos.push(id)
+      return r.fulfill({ json: detalle(id) })
+    })
+    await page.goto('/perfil/la2/Jugador%20Uno-LAS')
+    const filas = page.locator('.historial > li')
+    const flecha = (i: number) => filas.nth(i).getByRole('button', { name: /^Detalle de la Partida/ })
+
+    await filas.nth(0).locator('.fila-partida__kda').click()
+    await expect(flecha(0)).toHaveAttribute('aria-expanded', 'true')
+    await flecha(1).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.participante')).toHaveCount(20)
+    await expect(filas.nth(0).getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true')
+
+    const repetidos = await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id)
+      return ids.filter((id, i) => ids.indexOf(id) !== i)
+    })
+    expect(repetidos).toEqual([])
+    const sinDesborde = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(await sinDesborde()).toBeLessThanOrEqual(0)
+    // Nada del detalle se sale de su fila.
+    expect(await filas.nth(0).evaluate((li) => [...li.querySelectorAll('.historial__detalle *:not(.solo-lector)')].filter((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right).length)).toBe(0)
+    const { default: AxeBuilder } = await import('@axe-core/playwright')
+    const axe = async () => (await new AxeBuilder({ page }).analyze()).violations
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
+    expect(await axe(), 'axe en Resumen').toEqual([])
+
+    await filas.nth(0).getByRole('tab', { name: 'Nota y rasgos' }).click()
+    await expect(filas.nth(0).getByRole('group', { name: 'Jugador Uno#LAS' })).toBeVisible()
+    await expect(filas.nth(1).getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true')
+    expect(await sinDesborde()).toBeLessThanOrEqual(0)
+    expect(await axe(), 'axe en Nota y rasgos').toEqual([])
+
+    // Build (KAN-70) en las dos filas a la vez: mismo contenido que en la página, sin ids repetidos.
+    for (const i of [0, 1]) await filas.nth(i).getByRole('tab', { name: 'Build' }).click()
+    await filas.nth(0).getByRole('button', { name: /Un nombre largo 7#LAS/ }).click()
+    await expect(filas.nth(0).getByRole('group', { name: 'Un nombre largo 7#LAS' }).getByRole('table')).toBeVisible()
+    await expect(filas.nth(1).getByRole('group', { name: 'Jugador Uno#LAS' })).toBeVisible()
+    expect(await sinDesborde()).toBeLessThanOrEqual(0)
+    expect(await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id)
+      return ids.filter((id, i) => ids.indexOf(id) !== i)
+    })).toEqual([])
+    expect(await axe(), 'axe en Build').toEqual([])
+    await filas.nth(0).getByRole('tab', { name: 'Nota y rasgos' }).click()
+    await expect(filas.nth(0).getByRole('group', { name: 'Un nombre largo 7#LAS' })).toBeVisible()
+
+    await flecha(0).click()
+    await expect(filas.nth(0).locator('.historial__detalle')).toBeHidden()
+    await flecha(0).click()
+    await expect(filas.nth(0).getByRole('tab', { name: 'Nota y rasgos' })).toHaveAttribute('aria-selected', 'true')
+    expect(pedidos.toSorted()).toEqual(['LA2_1', 'LA2_2'])
+    expect(violacionesCsp).toEqual([])
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await filas.nth(0).locator('.historial__detalle').evaluate((e) => getComputedStyle(e).animationName)).toBe('none')
+    expect(await flecha(0).locator('svg').evaluate((e) => getComputedStyle(e).transitionProperty)).toBe('none')
+  })
+}

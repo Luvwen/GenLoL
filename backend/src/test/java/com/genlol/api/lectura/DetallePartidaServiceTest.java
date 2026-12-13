@@ -25,6 +25,9 @@ import org.springframework.dao.QueryTimeoutException;
 /** El detalle de Partida con rasgos (KAN-31): cada Participante recibe los suyos y un fallo no tumba el detalle. */
 class DetallePartidaServiceTest {
 
+    private static final Respuestas.Build BUILD = new Respuestas.Build(8000, List.of(8005), null, null,
+            List.of(new Respuestas.EventoItem(5, 1055, false)), List.of(1));
+
     private final LecturaRepositorio repositorio = mock(LecturaRepositorio.class);
     private final RasgosService rasgos = mock(RasgosService.class);
     private final DetallePartidaService servicio = new DetallePartidaService(repositorio, rasgos);
@@ -32,7 +35,7 @@ class DetallePartidaServiceTest {
     private static Respuestas.Participante participante(String nombre) {
         return new Respuestas.Participante(nombre, "LAS", 100, "TOP", 1, true, false, 1, 2, 3, 100, 9000, 10000, 20,
                 2000, new BigDecimal("7.5"), 1, EstadoNota.EVALUADA, List.of(), null, Collections.nCopies(7, null),
-                null, null, null, null, null, false);
+                null, null, null, null, null, false, null);
     }
 
     private void leida() {
@@ -78,7 +81,7 @@ class DetallePartidaServiceTest {
             Respuestas.Participante p = participante("J" + i);
             diez.add(new Respuestas.Participante(p.nombre(), p.etiqueta(), i < 5 ? 100 : 200, p.rol(), p.campeonId(),
                     i < 5, false, 1, 2, 3, 100, 9000, 10000, 20, 2000, p.nota(), i + 1, p.estado(), List.of(), null,
-                    Arrays.asList(3006, null, null, null, null, null, 3340), 4, 14, 8005, 8100, 16, i == 0));
+                    Arrays.asList(3006, null, null, null, null, null, 3340), 4, 14, 8005, 8100, 16, i == 0, BUILD));
             ids.add(100L + i);
             porId.put(100L + i, new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO,
                     List.of(new RasgoClasificado(Rasgo.CS_10, 80, 50, 60, 30)), List.of()));
@@ -94,6 +97,7 @@ class DetallePartidaServiceTest {
             assertThat(x.rasgos().estado()).isEqualTo("CLASIFICADO");
             assertThat(x.items()).containsExactly(3006, null, null, null, null, null, 3340);
             assertThat(x.runaPrincipal()).isEqualTo(8005);
+            assertThat(x.build()).isEqualTo(BUILD);
         });
         assertThat(p.get(0).duo()).isTrue();
     }

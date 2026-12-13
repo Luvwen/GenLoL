@@ -1,9 +1,21 @@
-import type { Equipo, Partida } from './api/partidas'
+import type { Equipo, Participante, Partida } from './api/partidas'
+import type { RiotId } from './riotId'
 
 /*
  * Lógica pura del detalle v2 (KAN-49): equipos (de la API o armados con los Participantes en una
  * respuesta vieja) y el ancho acotado de la barra de daño.
  */
+
+/** Pestañas del contenido de una Partida. `equipos` se ve como "Resumen"; el valor queda para no romper enlaces. */
+export const VISTAS = ['equipos', 'rasgos', 'build'] as const
+export type Vista = (typeof VISTAS)[number]
+export const esVista = (v: string | null): v is Vista => VISTAS.some((vista) => vista === v)
+
+/** El Participante con ese Riot ID, sin distinguir mayúsculas. */
+export function participanteDe(partida: Partida, { nombre, etiqueta }: RiotId): Participante | undefined {
+  const igual = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0
+  return partida.participantes.find((p) => igual(p.nombre, nombre) && igual(p.etiqueta, etiqueta))
+}
 
 /** Los dos equipos en orden (100, 200). Sin `equipos` en la respuesta, resultado y kills salen de los Participantes. */
 export function equiposDe(partida: Partida): Equipo[] {

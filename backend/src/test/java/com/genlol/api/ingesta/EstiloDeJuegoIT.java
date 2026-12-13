@@ -94,10 +94,9 @@ class EstiloDeJuegoIT {
         assertThat((Double) r.get("rasgo_vision_colocada")).isEqualTo(1.0);      // (24 + 6) / 30 min
         assertThat((Double) r.get("rasgo_participacion_kills")).isEqualTo(0.5);
         assertThat((Double) r.get("rasgo_muertes")).isEqualTo(10 / 30.0);          // el buscado muere 10 veces
-        // Una sola llamada al detalle de la Partida: el estilo no pide nada más (ni timeline).
+        // Una sola llamada al detalle de la Partida: el estilo no pide nada más.
         assertThat(riot.findAll(getRequestedFor(urlPathMatching("/lol/match/v5/matches/LA2_81000"))).size() - antes)
                 .isEqualTo(1);
-        assertThat(riot.findAll(getRequestedFor(urlPathMatching(".*/timeline")))).isEmpty();
     }
 
     @Test
@@ -108,6 +107,7 @@ class EstiloDeJuegoIT {
 
         String notas = """
                 SELECT e.nota FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                  JOIN formula_version v ON v.id = e.formula_version_id AND v.vigente
                   JOIN partida p ON p.id = x.partida_id WHERE p.riot_id = ? ORDER BY e.puesto""";
         var conEstilo = jdbc.queryForList(notas, java.math.BigDecimal.class, "LA2_84000");
         assertThat(conEstilo).hasSize(10);
@@ -127,6 +127,7 @@ class EstiloDeJuegoIT {
         assertThat(r.get("rasgo_muertes")).isNotNull();             // sale de un campo base
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM evaluacion e JOIN participante x ON x.id = e.participante_id
+                  JOIN formula_version v ON v.id = e.formula_version_id AND v.vigente
                   JOIN partida p ON p.id = x.partida_id WHERE p.riot_id = 'LA2_82000'""", Integer.class)).isEqualTo(10);
     }
 

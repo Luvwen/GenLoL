@@ -65,15 +65,15 @@ class EvaluacionRepositorio {
     }
 
     private Optional<Formula> formula(short versionId) {
-        record Fila(short id, String codigo, String rol, String metrica, double peso) {
+        record Fila(short id, String codigo, String curva, String rol, String metrica, double peso) {
         }
         List<Fila> filas = jdbc.sql("""
-                        SELECT v.id, v.codigo, p.rol, p.metrica_codigo, p.peso
+                        SELECT v.id, v.codigo, v.curva, p.rol, p.metrica_codigo, p.peso
                           FROM formula_version v JOIN formula_peso p ON p.formula_version_id = v.id
                          WHERE v.id = :id""")
                 .param("id", versionId)
-                .query((rs, n) -> new Fila(rs.getShort("id"), rs.getString("codigo"), rs.getString("rol"),
-                        rs.getString("metrica_codigo"), rs.getDouble("peso")))
+                .query((rs, n) -> new Fila(rs.getShort("id"), rs.getString("codigo"), rs.getString("curva"),
+                        rs.getString("rol"), rs.getString("metrica_codigo"), rs.getDouble("peso")))
                 .list();
         if (filas.isEmpty()) {
             return Optional.empty();
@@ -82,7 +82,9 @@ class EvaluacionRepositorio {
         for (Fila f : filas) {
             pesos.computeIfAbsent(f.rol(), r -> new EnumMap<>(Metrica.class)).put(Metrica.valueOf(f.metrica()), f.peso());
         }
-        return Optional.of(new Formula(filas.getFirst().id(), filas.getFirst().codigo(), pesos));
+        // valueOf: una curva que este código no conoce falla al cargar, no da Notas equivocadas.
+        return Optional.of(new Formula(filas.getFirst().id(), filas.getFirst().codigo(), pesos,
+                Curva.valueOf(filas.getFirst().curva())));
     }
 
     Optional<DatosPartida> datosDePartida(long partidaId) {

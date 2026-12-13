@@ -32,9 +32,10 @@ erDiagram
 | `cola` | Colas de Riot; `evaluable` dice si llevan Nota, `jugadores` la cantidad fija | `id` (queueId) |
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
 | `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de Summoner-v4 (`icono_id`, `nivel_invocador`) con la fecha de su última consulta (`invocador_consultado_en`, KAN-56) | `puuid` |
-| `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) | `riot_id` |
+| `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) y desde cuándo no hay que pedir su build (`build_revisada_en`, KAN-69) | `riot_id` |
 | `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12) | `(partida_id, perfil_id)` |
 | `participante_item` | Ítems de un Participante, uno por slot ocupado (0-5 ítems, 6 baratija; KAN-45) | `(participante_id, slot)` |
+| `participante_build` | Build de un Participante: runas completas, compras y ventas con su segundo, y habilidades por nivel (KAN-69) | `participante_id` |
 | `equipo_partida` | Objetivos de cada equipo en una Partida: torres, inhibidores, dragones, heraldos y barones (KAN-45) | `(partida_id, equipo)` |
 | `formula_version` | Versiones de la Fórmula; a lo sumo una vigente | `codigo` |
 | `formula_peso` | Peso de cada Métrica por Rol en una versión | `(versión, rol, métrica)` |
@@ -113,8 +114,8 @@ erDiagram
   importación sigue (si no, el Perfil quedaría reintentando para siempre).
 - **Bots y colas nuevas**: los bots (Coop vs IA) no se guardan. Una cola que el catálogo no
   conoce se agrega como no evaluable.
-- **Cuota**: una importación son ~21 llamadas a Riot. Con la development key (100 cada 2 min)
-  entran ~4 Perfiles nuevos cada 2 minutos; hay como mucho 2 importaciones en paralelo y los
+- **Cuota**: una importación son ~43 llamadas a Riot (dos por Partida desde KAN-69). Con la development key (100 cada 2 min)
+  entran ~2 Perfiles nuevos cada 2 minutos; hay como mucho 2 importaciones en paralelo y los
   Riot ID inexistentes se recuerdan 5 minutos. El cupo y la deduplicación son por instancia de la
   API (en dev hay una). Los límites por IP van en KAN-25.
 
@@ -154,12 +155,17 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
 
 - **Fórmula v1** (V6): pesos por Rol validados por el usuario; cada Rol suma 100. "Oro/CS" reparte
   su peso 50/50 entre oro/min y CS/min. Un Participante sin Rol usa el promedio de los 5 Roles.
+- **Fórmula v2** (V16, KAN-67): los pesos de v1 con la curva `SUAVE` (`formula_version.curva`; v1 es
+  `LINEAL`). Con `x` = Nota que sale de los pesos: hasta 7,6 vale `x × 9,7 / 7,6`; de ahí en más,
+  `9,7 + (x − 7,6) × 0,125`. Ejemplos: 5 → 6,38; 7 → 8,93; 7,6 → 9,70; 8,8 → 9,85; 10 → 10. No es la
+  etapa v2 de evaluación (contra pares, ADR 0001): se sigue comparando contra la Partida.
 - **Métricas**: KDA = (K + A) / máx(muertes, 1); participación en kills = (K + A) / kills del
   equipo; % de daño = daño / daño del equipo; oro/min y CS/min; visión; objetivos = daño a
   objetivos. Ninguna división da NaN (denominador 0 → 0).
 - **Normalización vs promedio acotado** (decisión 2026-12-06): cada Métrica se divide por el
   promedio de los Participantes evaluados. El promedio vale 0,5, el doble o más vale 1 y 0 vale
-  0; si el promedio es 0, vale 0,5 para todos. Nota = 10 × Σ peso × puntaje, a 2 decimales.
+  0; si el promedio es 0, vale 0,5 para todos. Nota = 10 × Σ peso × puntaje, a 2 decimales, pasada
+  por la curva de la Fórmula.
 - **Sin Nota**: Remake y colas no evaluables no tienen Evaluación. Quien abandonó tiene
   Evaluación sin Nota (solo Puesto) y no cuenta en el promedio; la Partida queda marcada
   (`partida_estado`).
@@ -169,7 +175,8 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
   Los valores se acotan a lo que entra en `numeric(12,4)`. La columna `clasificacion` (V1) queda
   sin uso: las Fortalezas y Puntos débiles pasaron a ser rasgos de estilo de juego, comparados
   con la media del personaje y Rol y desligados de la Nota (épica de rasgos, 2026-12-06).
-- **Puesto**: por Nota descendente; empate → mayor % de daño, luego menor id de Participante.
+- **Puesto**: por Nota descendente, antes de la curva (dos Notas altas que la curva redondea a lo
+  mismo conservan su Puesto); empate → mayor % de daño, luego menor id de Participante.
   Después los Abandonos: quien se fue antes queda más abajo (sin dato de salida, último).
 
 ### Recálculo al cambiar la Fórmula (KAN-19)
@@ -199,6 +206,16 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
     Partidas evaluadas solo con la versión que tenía cacheada (hasta 1 minuto). Si no tienen la
     nueva, el reintento por pasadas las completa. Si no tienen la de lectura, se leen sin Nota
     hasta que el recálculo termine.
+  - El código anterior a KAN-67 no conoce la curva: si ve v2 vigente, guarda con v2 la Nota sin
+    curva, y el recálculo no la rehace porque esa Partida ya tiene v2. Puede pasar en la convivencia
+    de ese despliegue, y también si se vuelve a la imagen anterior desde Render. Por eso **volver
+    atrás es con una migración, nunca con el rollback de imagen**.
+    - Detectarlo: Partidas con Evaluaciones de v2 cuyo `calculada_en` cae entre que corrió V16
+      (`creada_en` de v2) y que se apagó la instancia vieja. Si la Partida también tiene v1, se
+      confirma porque las dos Notas son iguales (salvo en los extremos, la curva siempre la sube).
+    - Repararlo: borrar las Evaluaciones de v2 de esas Partidas, de los 10 Participantes (el Desglose
+      cae en cascada), y reiniciar la API, que las recalcula. Es un borrado: copia de seguridad y OK
+      del usuario antes.
   - Hoy cada Evaluación y fila de Desglose es un INSERT suelto: antes de recalcular un volumen
     grande conviene pasarlos a batch.
 
@@ -254,6 +271,16 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Borrado**: `participante_item` se borra con su Participante y `equipo_partida` con su Partida (`ON DELETE CASCADE`), así que borrar una Partida o los Participantes de un Perfil arrastra sus ítems. Todo borrado real se hace con OK del usuario.
 - **Limitación conocida (Arena)**: los ítems de Arena (cola 1700) usan ids de 6 cifras y quedan fuera del tope de 99999, así que esas Partidas se guardan sin ítems. Arena no es evaluable y el historial v2 no la muestra; si hiciera falta, una migración nueva sube el tope en el código y en el `CHECK`.
 - **Volumen**: una Partida suma hasta 70 filas en `participante_item` (10 jugadores por 7 slots) y 2 en `equipo_partida`. Son filas de pocos bytes: unos 5 KB por Partida con índices, frente a los ~0,5 GB de Neon Free. Conviene revisarlo con `pg_total_relation_size` cuando la base crezca.
+
+## Build (KAN-69)
+
+- **Excepción a la 1FN, a propósito**: `participante_build` tiene una fila por Participante y guarda las listas como arrays. Con una fila por evento serían unas 600 filas por Partida y la base es gratuita ([ADR 0004](adr/0004-infraestructura-sin-costo.md)). Los arrays se leen y escriben siempre enteros y ningún evento se consulta suelto. Los `CHECK` limitan tamaños y valores, y exigen que los tres arrays de eventos midan lo mismo.
+- **Redundancia conocida**: la primera de `runas_principales` es la misma que `participante.runa_principal`, que usa el historial. El estilo secundario no se repite.
+- **Origen**: las runas salen del detalle que ya se pedía. Las compras y las habilidades salen de la cronología (`/timeline`), una llamada más por Partida nueva.
+- **Si la cronología falla**, la Partida se guarda igual, sin orden y con `build_revisada_en` nulo. Con Riot caído o la cuota agotada no se piden más cronologías en esa importación. Si Riot rechaza la key, la importación se corta en la Partida siguiente, como siempre. Una respuesta de más de 8 MB se descarta sin terminar de leerla.
+- **Nulo no es vacío**: una lista nula es "sin dato"; una vacía, "no hubo". Un valor inválido deja nula solo su lista, porque con un hueco el orden sería falso.
+- **Deshacer**: un `ITEM_UNDO` quita la última compra de `beforeId` o, si es 0, la última venta de `afterId`. Si Riot no dice qué ítem fue (los dos en 0) o no está, quita el último movimiento. Riot no documenta estos campos: la regla se comprobó con 5 Partidas reales, donde los 49 casos deshacen el último movimiento.
+- **Partidas viejas**: quedan sin fila hasta correr `docs/backfill-build.md`.
 
 ## Duos probables (KAN-46)
 

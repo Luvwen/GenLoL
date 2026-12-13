@@ -40,6 +40,28 @@ const participante = (n: number) => ({
           puntosDebiles: [{ rasgo: 'MUERTES', valor: 0.4, media: 0.21, diferenciaPorcentual: -92, muestra: 40 }],
         }
       : { estado: 'SIN_DATOS', fortalezas: [], puntosDebiles: [] },
+  items: [3089, 3020, 3157, null, null, null, 3340],
+  hechizo1: 4,
+  hechizo2: 14,
+  runaPrincipal: 8112,
+  estiloSecundario: 8300,
+  build: {
+    estiloPrincipal: 8100,
+    runasPrincipales: [8112, 8139, 8138, 8135],
+    runasSecundarias: [8304, 8345],
+    fragmentos: [5008, 5010, 5013],
+    compras: [
+      { segundo: 12, itemId: 1055, venta: false },
+      { segundo: 14, itemId: 2003, venta: false },
+      ...[250, 420, 610, 790, 980, 1150, 1400, 1620].flatMap((segundo) => [
+        { segundo, itemId: 1001, venta: false },
+        { segundo: segundo + 2, itemId: 1052, venta: false },
+        { segundo: segundo + 3, itemId: 3089, venta: false },
+      ]),
+      { segundo: 1410, itemId: 1055, venta: true },
+    ],
+    habilidades: [1, 3, 2, 1, 1, 4, 1, 3, 1, 3, 4, 3, 3, 2, 2, 4],
+  },
 })
 
 const fila = (id: string, cambios: Record<string, unknown> = {}) => ({
@@ -118,7 +140,12 @@ const PANTALLAS = [
   },
   {
     nombre: 'detalle-rasgos',
-    url: '/partida/LA2_1?jugador=Jugador%20Uno-LAS',
+    url: '/partida/LA2_1?jugador=Jugador%20Uno-LAS&vista=rasgos',
+    listo: (p: Page) => p.getByRole('heading', { name: 'Jugador Uno#LAS' }),
+  },
+  {
+    nombre: 'detalle-build',
+    url: '/partida/LA2_1?jugador=Jugador%20Uno-LAS&vista=build',
     listo: (p: Page) => p.getByRole('heading', { name: 'Jugador Uno#LAS' }),
   },
   { nombre: 'privacidad', url: '/privacidad', listo: (p: Page) => p.getByRole('heading', { level: 1, name: 'Política de privacidad' }) },
