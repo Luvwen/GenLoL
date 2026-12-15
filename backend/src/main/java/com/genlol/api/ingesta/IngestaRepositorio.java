@@ -354,38 +354,43 @@ class IngestaRepositorio {
     }
 
     /** Un Participante de una Partida guardada, con lo necesario para pedir su rango (KAN-79). */
-    record ParticipanteDePartida(long perfilId, String puuid, String nombre, String etiqueta, String region,
-            Integer nivelInvocador) {
+    record ParticipanteDePartida(int posicion, long perfilId, String puuid, String nombre, String etiqueta,
+            String region, Integer nivelInvocador) {
     }
 
     /**
-     * Participantes de la Partida guardada con ese id de Riot, en el orden del detalle por equipo; vacío si
+     * Participantes de la Partida guardada con ese id de Riot, por id guardado (posición 0 a 9); vacío si
      * no existe. Los PUUID salen siempre de la base, nunca de la petición.
      */
     List<ParticipanteDePartida> participantesDePartida(String riotId) {
         return jdbc.sql("""
-                        SELECT x.perfil_id, f.puuid, f.nombre_juego, f.etiqueta, p.region_codigo, x.nivel_invocador
+                        SELECT (row_number() OVER (ORDER BY x.id) - 1) AS posicion, x.perfil_id, f.puuid, f.nombre_juego, f.etiqueta, p.region_codigo, x.nivel_invocador
                           FROM participante x JOIN perfil f ON f.id = x.perfil_id
                           JOIN partida p ON p.id = x.partida_id
                          WHERE p.riot_id = :riotId
-                         ORDER BY x.equipo, x.id""")
+                         ORDER BY x.id""")
                 .param("riotId", riotId)
-                .query((rs, n) -> new ParticipanteDePartida(rs.getLong("perfil_id"), rs.getString("puuid"),
+                .query((rs, n) -> new ParticipanteDePartida(rs.getInt("posicion"), rs.getLong("perfil_id"), rs.getString("puuid"),
                         rs.getString("nombre_juego"), rs.getString("etiqueta"), rs.getString("region_codigo"),
                         rs.getObject("nivel_invocador", Integer.class)))
                 .list();
     }
 
+    /** Último registro de rango de una cola con su fecha. */
+    record RangoGuardado(RangoImportado rango, Instant registradoEn) {
+    }
+
     /** Rango de una cola guardado hace menos de {@code maxima} (el último registro), si lo hay. */
-    Optional<RangoImportado> rangoReciente(long perfilId, int colaId, Duration maxima) {
+    Optional<RangoGuardado> rangoReciente(long perfilId, int colaId, Duration maxima) {
         return jdbc.sql("""
-                        SELECT tier_codigo, division, lp, victorias, derrotas FROM rango_registro
+                        SELECT tier_codigo, division, lp, victorias, derrotas, registrado_en FROM rango_registro
                          WHERE perfil_id = :perfil AND cola_id = :cola
                            AND registrado_en >= now() - make_interval(secs => :maxima)
                          ORDER BY registrado_en DESC, id DESC LIMIT 1""")
                 .param("perfil", perfilId).param("cola", colaId).param("maxima", maxima.toSeconds())
-                .query((rs, n) -> new RangoImportado(colaId, rs.getString("tier_codigo"), rs.getString("division"),
-                        rs.getInt("lp"), rs.getInt("victorias"), rs.getInt("derrotas")))
+                .query((rs, n) -> new RangoGuardado(new RangoImportado(colaId, rs.getString("tier_codigo"),
+                        rs.getString("division"), rs.getInt("lp"), rs.getInt("victorias"), rs.getInt("derrotas")),
+                        rs.getTimestamp("registrado_en").toInstant()))
                 .optional();
     }
 

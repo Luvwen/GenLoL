@@ -198,7 +198,13 @@ public class RiotClient {
      */
     private <T> T ejecutar(String host, String endpoint, String plantilla, Map<String, ?> variables,
             ParameterizedTypeReference<T> tipo, boolean bajaPrioridad) {
-        circuito.verificar();
+        if (bajaPrioridad) {
+            if (!circuito.cerrado()) {
+                throw new RiotException.NoDisponible("demasiadas fallas seguidas, reintentar más tarde", null);
+            }
+        } else {
+            circuito.verificar();
+        }
         String url = props.urlBase().replace("{host}", host) + plantilla;
 
         for (int intento = 0; ; intento++) {
@@ -223,7 +229,9 @@ public class RiotClient {
             } catch (RestClientException e) {
                 if (!esCorteDeRed(e)) {
                     // JSON ilegible o fuera del tope: error genérico, sin reflejar lo que mandó Riot.
-                    circuito.falla();
+                    if (!bajaPrioridad) {
+                        circuito.falla();
+                    }
                     throw new RiotException.RespuestaInvalida();
                 }
                 // Se cortó mientras llegaba el cuerpo: reintentable, como una conexión fallida.
@@ -234,12 +242,17 @@ public class RiotClient {
             // Uso de la cuota de Riot: cada intento cuenta, con su resultado (sin URL ni parámetros).
             metricas.counter("genlol.riot.solicitudes", "host", host, "endpoint", endpoint,
                     "resultado", resultadoMetrica(estado)).increment();
+            // Las de baja prioridad no informan al circuito: ni lo abren ni lo cierran (es de las búsquedas).
             if (estado >= 200 && estado < 300) {
-                circuito.exito();
+                if (!bajaPrioridad) {
+                    circuito.exito();
+                }
                 return respuesta.cuerpo();
             }
             if (estado == 404) {
-                circuito.exito();
+                if (!bajaPrioridad) {
+                    circuito.exito();
+                }
                 throw new RiotException.NoEncontrado();
             }
             if (estado == 401 || estado == 403) {
@@ -248,14 +261,18 @@ public class RiotClient {
             }
             boolean reintentable = estado == 429 || estado >= 500 || estado == -1;
             if (!reintentable) {
-                circuito.exito();      // Riot respondió: no es una caída
+                if (!bajaPrioridad) {
+                    circuito.exito();      // Riot respondió: no es una caída
+                }
                 throw new RiotException.SolicitudRechazada(estado);
             }
             if (intento >= props.maxReintentos() || bajaPrioridad) {
-                if (bajaPrioridad && estado == 429) {
-                    // Frena al host pero no abre el circuito: una consulta de baja prioridad no debe cortar las búsquedas.
-                    Duration pausa = reintentos.espera429(respuesta.retryAfter(), intento);
-                    limitador.bloquear(host, reloj.instant().plus(pausa.compareTo(BLOQUEO_MAXIMO) > 0 ? BLOQUEO_MAXIMO : pausa));
+                if (bajaPrioridad) {
+                    // Solo degrada a null: un 429 frena el host por su Retry-After; ningún error toca el circuito.
+                    if (estado == 429) {
+                        Duration pausa = reintentos.espera429(respuesta.retryAfter(), intento);
+                        limitador.bloquear(host, reloj.instant().plus(pausa.compareTo(BLOQUEO_MAXIMO) > 0 ? BLOQUEO_MAXIMO : pausa));
+                    }
                 } else {
                     circuito.falla();
                 }

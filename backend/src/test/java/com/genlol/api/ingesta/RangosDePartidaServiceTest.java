@@ -60,7 +60,7 @@ class RangosDePartidaServiceTest {
     }
 
     private static IngestaRepositorio.ParticipanteDePartida participante(int n) {
-        return new IngestaRepositorio.ParticipanteDePartida(n, "puuid-" + n, "J" + n, "LAS", "la2", 100 + n);
+        return new IngestaRepositorio.ParticipanteDePartida(n, n, "puuid-" + n, "J" + n, "LAS", "la2", 100 + n);
     }
 
     private void partidaDe(int cantidad) {
@@ -83,7 +83,8 @@ class RangosDePartidaServiceTest {
     void conUnRangoGuardadoDeHaceMenosDeUnaHoraNoLlamaARiot() {
         partidaDe(3);
         when(repositorio.rangoReciente(anyLong(), eq(420), eq(Duration.ofHours(1))))
-                .thenReturn(Optional.of(new RangoImportado(420, "EMERALD", "IV", 10, 5, 5)));
+                .thenReturn(Optional.of(new IngestaRepositorio.RangoGuardado(
+                        new RangoImportado(420, "EMERALD", "IV", 10, 5, 5), reloj.instant().minus(Duration.ofMinutes(40)))));
 
         var rangos = servicio.deLaPartida("LA2_1").orElseThrow();
 
@@ -93,7 +94,25 @@ class RangosDePartidaServiceTest {
             assertThat(r.lp()).isEqualTo(10);
         });
         assertThat(rangos.get(1).nivelInvocador()).isEqualTo(101);
+        assertThat(rangos).extracting(RangosDePartidaService.RangoParticipante::posicion).containsExactly(0, 1, 2);
         verify(riot, never()).rangosSiHayCupo(any(), any());
+    }
+
+    @Test
+    void elRangoDeLaBaseVenceUnaHoraDespuesDeSuRegistroNoDeSuLectura() {
+        partidaDe(1);
+        when(repositorio.rangoReciente(anyLong(), eq(420), any())).thenReturn(Optional.of(new IngestaRepositorio.RangoGuardado(
+                new RangoImportado(420, "EMERALD", "IV", 10, 5, 5), reloj.instant().minus(Duration.ofMinutes(40)))))
+                .thenReturn(Optional.empty());
+        when(riot.rangosSiHayCupo(any(), any())).thenReturn(Optional.of(List.of(SOLO)));
+
+        servicio.deLaPartida("LA2_1");
+        reloj.avanzar(Duration.ofMinutes(19));
+        assertThat(servicio.deLaPartida("LA2_1").orElseThrow().getFirst().tier()).isEqualTo("EMERALD");
+        verify(riot, never()).rangosSiHayCupo(any(), any());
+
+        reloj.avanzar(Duration.ofMinutes(2));       // pasó la hora desde el registro (no desde la lectura)
+        assertThat(servicio.deLaPartida("LA2_1").orElseThrow().getFirst().tier()).isEqualTo("GOLD");
     }
 
     @Test

@@ -15,7 +15,7 @@ class EquiposPartidaTest {
     private static Respuestas.Participante jugador(int equipo, boolean gano, int kills) {
         return new Respuestas.Participante("N", "T", equipo, "TOP", 1, gano, false, kills, 1, 1, 100, 9000, 10000, 20,
                 2000, null, null, EstadoNota.COLA_NO_EVALUABLE, List.of(), null, Collections.nCopies(7, null), null,
-                null, null, null, null, false, null, null, null, null, null, null);
+                null, null, null, null, false, null, null, null, null, null, null, 0);
     }
 
     private static List<Respuestas.Participante> diez() {

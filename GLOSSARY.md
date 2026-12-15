@@ -53,7 +53,7 @@ El escalón de Riot en ranked, de Hierro a Retador. De Hierro a Diamante se divi
 _Avoid_: liga, elo
 
 **Rango**:
-El Tier, la división y los LP de un Perfil buscado en una cola de ranked en un momento dado. El rango final de una Temporada es el último que se registró antes de que termine.
+El Tier, la división y los LP de un Perfil en una cola de ranked en un momento dado. Se registra para el Perfil buscado y, desde KAN-79, también bajo demanda para los demás Participantes de una Partida (pestaña Equipos). El rango final de una Temporada es el último que se registró antes de que termine.
 _Avoid_: elo, rank, MMR
 
 ### Evaluación

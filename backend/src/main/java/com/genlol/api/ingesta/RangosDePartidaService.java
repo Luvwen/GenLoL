@@ -58,13 +58,13 @@ public class RangosDePartidaService {
     static final Duration ESPERA_MAXIMA = Duration.ofSeconds(8);
 
     /** Un Participante con su rango Solo/Duo; tier, división y LP nulos si no se pudo obtener o no tiene. */
-    public record RangoParticipante(String nombre, String etiqueta, String tier, String division, Integer lp,
-            Integer nivelInvocador) {
+    public record RangoParticipante(int posicion, String nombre, String etiqueta, String tier, String division,
+            Integer lp, Integer nivelInvocador) {
     }
 
-    /** Rango de un PUUID: {@code conocido} = Riot (o la base) respondió; sin rango, {@code rango} nulo. */
-    record Resultado(boolean conocido, RangoImportado rango) {
-        static final Resultado DESCONOCIDO = new Resultado(false, null);
+    /** Rango de un PUUID; {@code rango} nulo = sin rango o no se pudo obtener. */
+    record Resultado(RangoImportado rango) {
+        static final Resultado DESCONOCIDO = new Resultado(null);
     }
 
     private record Entrada(Resultado resultado, Instant vence) {
@@ -125,7 +125,7 @@ public class RangosDePartidaService {
             IngestaRepositorio.ParticipanteDePartida p = participantes.get(i);
             Resultado r = esperar(tareas.get(i), limite);
             RangoImportado rango = r.rango();
-            respuesta.add(new RangoParticipante(p.nombre(), p.etiqueta(), rango == null ? null : rango.tier(),
+            respuesta.add(new RangoParticipante(p.posicion(), p.nombre(), p.etiqueta(), rango == null ? null : rango.tier(),
                     rango == null ? null : rango.division(), rango == null ? null : rango.lp(), p.nivelInvocador()));
         }
         return Optional.of(List.copyOf(respuesta));
@@ -175,9 +175,11 @@ public class RangosDePartidaService {
 
     private Resultado consultar(IngestaRepositorio.ParticipanteDePartida p, Plataforma plataforma) {
         try {
-            Optional<RangoImportado> reciente = repositorio.rangoReciente(p.perfilId(), COLA_SOLO_DUO, TTL);
+            Optional<IngestaRepositorio.RangoGuardado> reciente =
+                    repositorio.rangoReciente(p.perfilId(), COLA_SOLO_DUO, TTL);
             if (reciente.isPresent()) {
-                return guardar(p.puuid(), new Resultado(true, reciente.get()), TTL);
+                // Vence una hora después del registro, no una hora después de leerlo.
+                return guardar(p.puuid(), new Resultado(reciente.get().rango()), reciente.get().registradoEn().plus(TTL));
             }
         } catch (DataAccessException e) {
             log.warn("No se pudo leer el rango guardado de un Participante");
@@ -186,10 +188,10 @@ public class RangosDePartidaService {
         try {
             entradas = riot.rangosSiHayCupo(p.puuid(), plataforma);
         } catch (RiotException.NoEncontrado e) {
-            return guardar(p.puuid(), new Resultado(true, null), TTL);          // cuenta sin League: sin rango
+            return guardar(p.puuid(), new Resultado(null), reloj.instant().plus(TTL));          // cuenta sin League: sin rango
         } catch (RiotException e) {
             log.warn("Rango de un Participante no disponible: Riot falló");
-            return guardar(p.puuid(), Resultado.DESCONOCIDO, TTL_ERROR);
+            return guardar(p.puuid(), Resultado.DESCONOCIDO, reloj.instant().plus(TTL_ERROR));
         }
         if (entradas.isEmpty()) {
             return Resultado.DESCONOCIDO;       // sin cupo inmediato: no se cachea, se reintenta en la próxima
@@ -201,7 +203,7 @@ public class RangosDePartidaService {
             log.warn("No se pudo guardar el rango de un Participante");
         }
         RangoImportado soloDuo = mapeados.stream().filter(r -> r.colaId() == COLA_SOLO_DUO).findFirst().orElse(null);
-        return guardar(p.puuid(), new Resultado(true, soloDuo), TTL);
+        return guardar(p.puuid(), new Resultado(soloDuo), reloj.instant().plus(TTL));
     }
 
     private Resultado enCache(String puuid) {
@@ -216,8 +218,8 @@ public class RangosDePartidaService {
         return e.resultado();
     }
 
-    private Resultado guardar(String puuid, Resultado resultado, Duration ttl) {
-        cache.put(puuid, new Entrada(resultado, reloj.instant().plus(ttl)));
+    private Resultado guardar(String puuid, Resultado resultado, Instant vence) {
+        cache.put(puuid, new Entrada(resultado, vence));
         return resultado;
     }
 }

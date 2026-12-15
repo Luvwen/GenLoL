@@ -95,7 +95,8 @@ final class Respuestas {
      * principal, estilo secundario y nivel de campeón (nulos en Partidas anteriores a KAN-45) y su
      * duo probable (misma regla que el historial). Desde KAN-69 suma la build, nula si no hay datos. Desde
      * KAN-79 suma daño recibido, centinelas (colocadas, destruidas y de control) y nivel de invocador en
-     * esa Partida, nulos en Partidas anteriores. Sin PUUID.
+     * esa Partida, nulos en Partidas anteriores. {@code posicion} (0 a 9) es el orden del Participante en la
+     * Partida (por id guardado): clave estable, no sensible y única que comparte con {@code /partidas/{id}/rangos}. Sin PUUID.
      */
     record Participante(String nombre, String etiqueta, int equipo, String rol, int campeonId, boolean gano,
             boolean abandono, int asesinatos, int muertes, int asistencias, int cs, int oro, int danoCampeones,
@@ -103,20 +104,20 @@ final class Respuestas {
             List<MetricaDesglose> desglose, Rasgos rasgos, List<Integer> items, Integer hechizo1, Integer hechizo2,
             Integer runaPrincipal, Integer estiloSecundario, Integer nivelCampeon, boolean duo, Build build,
             Integer danoRecibido, Integer centinelasColocadas, Integer centinelasDestruidas,
-            Integer centinelasControl, Integer nivelInvocador) {
+            Integer centinelasControl, Integer nivelInvocador, int posicion) {
 
         Participante conRasgos(Rasgos otros) {
             return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
                     asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
                     otros, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, duo, build,
-                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador);
+                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador, posicion);
         }
 
         Participante conDuo(boolean esDuo) {
             return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
                     asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
                     rasgos, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, esDuo, build,
-                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador);
+                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador, posicion);
         }
     }
 
@@ -175,7 +176,8 @@ final class Respuestas {
 
     /**
      * Un equipo del detalle (KAN-47). {@code gano} y {@code asesinatos} salen de sus Participantes;
-     * {@code oro} es la suma del de sus Participantes (KAN-79); los objetivos, de KAN-45, son nulos en Partidas anteriores o si Riot no los mandó.
+     * {@code oro} es la suma del de sus Participantes (KAN-79); los objetivos, de KAN-45, son nulos en
+     * Partidas anteriores o si Riot no los mandó.
      */
     record Equipo(int equipo, boolean gano, int asesinatos, int oro, Integer torres, Integer inhibidores, Integer dragones,
             Integer heraldos, Integer barones) {

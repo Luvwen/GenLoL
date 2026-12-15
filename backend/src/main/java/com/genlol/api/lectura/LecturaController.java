@@ -44,11 +44,11 @@ class LecturaController {
 
     LecturaController(LecturaRepositorio repositorio, DetallePartidaService detalle, ImportacionService importacion,
             RasgosService rasgos, RangosDePartidaService rangos) {
-        this.rangos = rangos;
         this.repositorio = repositorio;
         this.detalle = detalle;
         this.importacion = importacion;
         this.rasgos = rasgos;
+        this.rangos = rangos;
     }
 
     /**

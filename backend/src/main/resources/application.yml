@@ -100,7 +100,7 @@ genlol:
     busqueda: 15
     actualizar: 5
     # Rangos de los 10 Participantes de una Partida (KAN-79): llama a Riot, por eso como la búsqueda.
-    rangos: 15
+    rangos: 5
     distintos: 30
     ventana-enumeracion: 10m
     bloqueo: 10m

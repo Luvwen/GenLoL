@@ -890,6 +890,34 @@ class LecturaIT {
     }
 
     @Test
+    void laPosicionIdentificaAlParticipanteEnElDetalleYEnLosRangosAunSinRiotId() throws Exception {
+        enRiot("Posicion", "puuid-posicion", partida("LA2_97300", 420, -1, false));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_97300"))
+                .willReturn(okJson(PartidasDePruebaPublicas.jsonCompleto("LA2_97300", "puuid-posicion"))));
+        ok("/perfiles/la2/Posicion-LAS");
+        // Dos Participantes sin Riot ID (Partidas viejas con "" en nombre y etiqueta).
+        jdbc.update("""
+                UPDATE perfil SET nombre_juego = '', etiqueta = ''
+                 WHERE puuid IN ('la2-97300-j3', 'la2-97300-j4')""");
+        ligaFalsa("[]");
+
+        JsonNode detalle = ok("/partidas/LA2_97300").get("participantes");
+        JsonNode rangos = ok("/partidas/LA2_97300/rangos");
+
+        assertThat(StreamSupport.stream(detalle.spliterator(), false).map(p -> p.get("posicion").asInt()).sorted().toList())
+                .containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+        assertThat(StreamSupport.stream(rangos.spliterator(), false).map(r -> r.get("posicion").asInt()).toList())
+                .containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+        assertThat(StreamSupport.stream(detalle.spliterator(), false).filter(p -> p.get("nombre").asString().isEmpty()))
+                .hasSize(2);
+        // Cada posición apunta al mismo Participante en los dos endpoints (el nivel de invocador es distinto por jugador).
+        for (JsonNode p : detalle) {
+            JsonNode r = rangos.get(p.get("posicion").asInt());
+            assertThat(r.get("nivelInvocador")).isEqualTo(p.get("nivelInvocador"));
+        }
+    }
+
+    @Test
     void siRiotRespondeConErrorLosRangosVienenNulosSinDar500() throws Exception {
         enRiot("Rango429", "puuid-rango429", partida("LA2_97100", 420, -1, false));
         ok("/perfiles/la2/Rango429-LAS");

@@ -418,16 +418,46 @@ class RiotClientIT {
     }
 
     @Test
-    void rangosSiHayCupoConElCircuitoAbiertoFallaSinLlamar() {
+    void rangosSiHayCupoConElCircuitoAbiertoPorLasBusquedasFallaSinLlamar() {
         riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(aResponse().withStatus(500)));
         RiotClient cliente = cliente();
         for (int i = 0; i < 5; i++) {
-            assertThatThrownBy(() -> cliente.rangosSiHayCupo("abc-123", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+            assertThatThrownBy(() -> cliente.rangos("abc-123", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
         }
         riot.resetRequests();
 
         assertThatThrownBy(() -> cliente.rangosSiHayCupo("abc-123", Plataforma.LA2))
                 .isInstanceOf(RiotException.NoDisponible.class).hasMessageContaining("demasiadas fallas");
         assertThat(riot.getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    void losErroresDeTercerosNoAbrenElCircuitoDeLasBusquedas() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/tercero")).willReturn(aResponse().withStatus(500)));
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/buscado")).willReturn(okJson("[]")));
+        RiotClient cliente = cliente();
+        for (int i = 0; i < 10; i++) {       // el doble de las fallas que abren el circuito
+            assertThatThrownBy(() -> cliente.rangosSiHayCupo("tercero", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        }
+
+        assertThat(cliente.rangos("buscado", Plataforma.LA2)).isEmpty();     // la búsqueda sigue pasando
+        riot.verify(10, getRequestedFor(urlPathEqualTo("/lol/league/v4/entries/by-puuid/tercero")));
+    }
+
+    @Test
+    void conElCircuitoSemiabiertoLosTercerosNoTomanLaLlamadaDePrueba() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(aResponse().withStatus(500)));
+        RiotClient cliente = cliente();
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> cliente.rangos("abc-123", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        }
+        reloj.avanzar(Duration.ofSeconds(31));      // venció: el circuito queda semiabierto con la primera llamada real
+        riot.resetRequests();
+
+        assertThatThrownBy(() -> cliente.rangosSiHayCupo("abc-123", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        assertThat(riot.getAllServeEvents()).isEmpty();
+        // La llamada de prueba sigue disponible para las búsquedas.
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(okJson("[]")));
+        assertThat(cliente.rangos("abc-123", Plataforma.LA2)).isEmpty();
     }
 }
