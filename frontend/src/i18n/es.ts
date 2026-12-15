@@ -269,6 +269,19 @@ export const es = {
   'rango.sinRango': 'Sin rango',
   'rango.emblema': 'Emblema de {tier}',
   'rango.lp': '{lp} LP',
+  'equipos.perfilDe': 'Ver perfil de {jugador}',
+  'equipos.rangoCargando': 'Cargando rango',
+  'equipos.nivelInvocador': 'Nivel {nivel}',
+  'equipos.perfecto': 'Perfecto',
+  'equipos.ratio': 'Ratio KDA {valor}',
+  'equipos.danoHecho': 'Daño hecho: {valor}',
+  'equipos.danoRecibido': 'Daño recibido: {valor}',
+  'equipos.centinelas': 'Centinelas',
+  'equipos.centinelasAyuda': 'Centinelas: control / colocadas / destruidas',
+  'equipos.csPorMin': '{valor} CS/min',
+  'equipos.oro': 'Oro',
+  'equipos.totales': 'Totales por equipo',
+  'equipos.totalFila': '{metrica}: azul {azul}, rojo {rojo}',
 } as const
 
 export type Clave = keyof typeof es

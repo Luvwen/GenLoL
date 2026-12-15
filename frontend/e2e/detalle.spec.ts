@@ -219,7 +219,7 @@ const partidaV2 = () =>
   })
 
 for (const ancho of [360, 1440]) {
-  test(`detalle v2 a ${ancho}px: dos equipos (lado a lado o apilados), rasgos de otro participante, sin desborde y con axe`, async ({ page }) => {
+  test(`detalle v2 a ${ancho}px: dos equipos apilados, rasgos de otro participante, sin desborde y con axe`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: 900 })
     await simularApi(page, partidaV2())
     const violacionesCsp: string[] = []
@@ -239,7 +239,7 @@ for (const ancho of [360, 1440]) {
     await expect(page.locator('.participante')).toHaveCount(10)
     await expect(rojo.getByText('duo probable')).toHaveCount(2)
     const columnas = await page.locator('.equipos-partida').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)
-    expect(columnas, `columnas a ${ancho}px`).toBe(ancho >= 1024 ? 2 : 1)
+    expect(columnas, `columnas a ${ancho}px`).toBe(1)
     const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
     expect((await new AxeBuilder({ page }).analyze()).violations, 'axe en equipos').toEqual([])
