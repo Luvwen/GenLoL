@@ -276,7 +276,8 @@ function RangoJugador({ participante: p, rangos }: { participante: Participante;
     if (rango.lp != null) partes.push(t('rango.lp').replace('{lp}', String(rango.lp)))
     return <span className="participante__rango">{partes.join(' · ')}</span>
   }
-  const nivelInvocador = rango?.nivelInvocador ?? p.nivelInvocador
+  // Con la carga fallida no se mezclan datos: guion. "Nivel N" solo con respuesta y sin rango.
+  const nivelInvocador = rangos.tipo === 'listo' ? (rango?.nivelInvocador ?? p.nivelInvocador) : null
   return (
     <span className="participante__rango participante__rango--suave">
       {nivelInvocador != null ? t('equipos.nivelInvocador').replace('{nivel}', String(nivelInvocador)) : SIN_DATO}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { obtenerRangos, type RangoParticipante } from '../api/partidas'
 import type { Clave } from '../i18n/es'
 import { tierDe, type Tier } from './InsigniaRango'
@@ -42,11 +42,16 @@ export function useRangos(partidaId: string, activo: boolean, cargar: CargarRang
   const [resultado, setResultado] = useState<{ id: string; estado: EstadoRangos } | null>(null)
   const actual = resultado?.id === partidaId ? resultado.estado : null
   const resuelto = actual !== null && actual.tipo !== 'cargando'
+  // Una función inline no debe cancelar y repetir el pedido: se lee desde un ref.
+  const cargarRef = useRef(cargar)
+  useEffect(() => {
+    cargarRef.current = cargar
+  })
 
   useEffect(() => {
     if (!activo || resuelto) return
     const control = new AbortController()
-    cargar(partidaId, control.signal).then(
+    cargarRef.current(partidaId, control.signal).then(
       (lista) => {
         if (control.signal.aborted) return
         // Una respuesta que no es una lista (API vieja o proxy) cuenta como fallo.
@@ -60,7 +65,7 @@ export function useRangos(partidaId: string, activo: boolean, cargar: CargarRang
       },
     )
     return () => control.abort()
-  }, [partidaId, activo, resuelto, cargar])
+  }, [partidaId, activo, resuelto])
 
   return actual ?? { tipo: 'cargando' }
 }

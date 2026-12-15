@@ -133,6 +133,13 @@ describe('equipo del detalle (KAN-49, KAN-80)', () => {
     expect(fila).toHaveTextContent('9 / 1 / 7')
   })
 
+  it('con la carga fallida no se usa el nivel del participante: guion y no "Nivel 87"', () => {
+    equipo([completo(1, { nivelInvocador: 87 })], { rangos: { tipo: 'error' } })
+    const r = screen.getAllByRole('listitem')[0].querySelector('.participante__rango')
+    expect(r).toHaveTextContent(/^—$/)
+    expect(r).not.toHaveTextContent('Nivel 87')
+  })
+
   it('mientras carga, marcador con texto accesible', () => {
     equipo([completo(1)], { rangos: { tipo: 'cargando' } })
     const rangoFila = screen.getAllByRole('listitem')[0].querySelector('.participante__rango')
