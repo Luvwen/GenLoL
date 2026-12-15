@@ -33,7 +33,7 @@ erDiagram
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
 | `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de Summoner-v4 (`icono_id`, `nivel_invocador`) con la fecha de su última consulta (`invocador_consultado_en`, KAN-56) | `puuid` |
 | `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) y desde cuándo no hay que pedir su build (`build_revisada_en`, KAN-69) | `riot_id` |
-| `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12) | `(partida_id, perfil_id)` |
+| `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12); daño recibido, centinelas colocadas, destruidas y de control, y nivel de invocador en esa Partida (KAN-79, nulos en Partidas anteriores a V19) | `(partida_id, perfil_id)` |
 | `participante_item` | Ítems de un Participante, uno por slot ocupado (0-5 ítems, 6 baratija; KAN-45) | `(participante_id, slot)` |
 | `participante_build` | Build de un Participante: runas completas, compras y ventas con su segundo, y habilidades por nivel (KAN-69) | `participante_id` |
 | `equipo_partida` | Objetivos de cada equipo en una Partida: torres, inhibidores, dragones, heraldos y barones (KAN-45) | `(partida_id, equipo)` |
@@ -266,6 +266,19 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
   - Riot todavía no publicó el cierre de esa temporada, así que queda sin `fin`. Cuando lo anuncie, una migración nueva la cierra y agrega la siguiente.
 - **Retención**: igual que el resto de los datos del Perfil, sin plazo fijo (ver "Retención (KAN-26)"). Borrar un Perfil incluye sus filas de `rango_registro`, y siempre se hace con OK del usuario.
 - **Ícono y nivel** (KAN-56, reemplaza la decisión de KAN-37 de tomarlos de Match-v5): se piden a Summoner-v4 por PUUID al buscar o actualizar, como máximo una vez cada 10 minutos por Perfil (`invocador_consultado_en`, V14, se marca antes de llamar). Un valor faltante o fuera de rango no pisa el guardado (`COALESCE`); si Riot falla, queda el anterior.
+
+## Rangos de terceros (KAN-79)
+
+- **Reemplaza la decisión "sin rango de terceros"** de KAN-44 y KAN-37 (y la regla "los demás Participantes nunca generan llamadas" de la sección anterior): el rango de los Participantes de una Partida se consulta a League-v4 **solo bajo demanda**, con `GET /partidas/{id}/rangos` (ver `api-lectura.md`).
+- **Qué se guarda**: lo obtenido se registra en `rango_registro` con la misma deduplicación que las búsquedas (una fila solo si algo cambió). `registrado_en < 1 h` hace de caché persistente: un rango reciente no se vuelve a pedir. Como la deduplicación no inserta cuando nada cambió, ese registro puede ser más viejo que el último dato real; la caché en memoria por PUUID (1 h) cubre ese hueco dentro de la misma instancia.
+- **Retención y borrado**: igual que el resto de `rango_registro` (ver "Retención (KAN-26)"): las filas de terceros se borran con su Perfil, siempre con OK del usuario.
+
+## Datos para la pestaña Equipos (V19, KAN-79)
+
+- **Columnas nuevas en `participante`** (todas nulables; nulo = Partida vieja o dato que Riot no mandó o no cerraba): `dano_recibido` (`totalDamageTaken`), `centinelas_colocadas` (`wardsPlaced`), `centinelas_destruidas` (`wardsKilled`), `centinelas_control` (`detectorWardsPlaced`: las centinelas de control colocadas) y `nivel_invocador` (`summonerLevel` del Participante en esa Partida; no es el nivel actual de `perfil.nivel_invocador`). Cada una tiene `CHECK` de no negativa; el nivel, entre 1 y 10000.
+- **Solo hacia adelante**: las Partidas guardadas antes de V19 quedan en nulo, sin backfill en esta tarjeta. Un backfill futuro puede completarlas desde Match-V5 (un pedido por Partida, reanudable y que solo agrega con `COALESCE`), siguiendo el patrón de `docs/backfill-build.md`.
+- **Oro total del equipo**: no se guarda; se suma al leer desde `participante.oro` (3FN). Lo mismo K/D/A y CS por minuto, que se calculan en el frontend.
+- **Rollback**: una migración compensatoria `V<n>__revert_participante_equipos.sql` que haga `ALTER TABLE participante DROP COLUMN` de las cinco columnas. Borra datos: requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`). No se aplica sin ese OK.
 
 ## Ítems, hechizos, runas y objetivos (KAN-45)
 

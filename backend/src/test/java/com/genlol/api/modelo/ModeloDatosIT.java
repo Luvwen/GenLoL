@@ -225,8 +225,16 @@ class ModeloDatosIT {
             formulaVersion("t-vigente-1", true);
         });
 
-        assertThatThrownBy(() -> formulaVersion("t-vigente-2", true))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        try {
+            assertThatThrownBy(() -> formulaVersion("t-vigente-2", true))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            // Deja la vigente de la migración (v1, KAN-76) para los demás IT del mismo contenedor.
+            tx.executeWithoutResult(status -> {
+                jdbc.update("UPDATE formula_version SET vigente = false WHERE vigente");
+                jdbc.update("UPDATE formula_version SET vigente = true WHERE codigo = 'v1'");
+            });
+        }
     }
 
     @Test

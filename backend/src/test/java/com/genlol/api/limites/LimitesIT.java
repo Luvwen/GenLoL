@@ -45,6 +45,7 @@ class LimitesIT {
         registro.add("genlol.limites.general", () -> "30");
         registro.add("genlol.limites.busqueda", () -> "10");
         registro.add("genlol.limites.actualizar", () -> "2");
+        registro.add("genlol.limites.rangos", () -> "3");
         registro.add("genlol.limites.distintos", () -> "4");
         registro.add("genlol.limites.saltos-proxy", () -> "1");
     }
@@ -102,6 +103,21 @@ class LimitesIT {
         assertThat(pedir("POST", perfil("Ajeno") + "/actualizar", "203.0.113.21").statusCode()).isEqualTo(404);
         // Ni la lectura de una Partida de la misma IP (otro nivel).
         assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.20").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void losRangosDeUnaPartidaTienenSuPropioLimiteMasEstrictoQueElDetalle() throws Exception {
+        // La Partida no existe (404), pero cada pedido cuenta contra el nivel "rangos" (3 por ventana).
+        for (int i = 0; i < 3; i++) {
+            assertThat(pedir("GET", "/partidas/LA2_" + i + "/rangos", "203.0.113.50").statusCode()).isEqualTo(404);
+        }
+        var rechazo = pedir("GET", "/partidas/LA2_9/rangos", "203.0.113.50");
+        assertThat(rechazo.statusCode()).isEqualTo(429);
+        assertThat(rechazo.body()).contains("\"codigo\":\"LIMITE_EXCEDIDO\"");
+
+        // El detalle de la misma IP sigue en el nivel general (30), y otra IP no se ve afectada.
+        assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.50").statusCode()).isEqualTo(404);
+        assertThat(pedir("GET", "/partidas/LA2_9/rangos", "203.0.113.51").statusCode()).isEqualTo(404);
     }
 
     @Test

@@ -22,7 +22,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Límites por IP (KAN-25): toda la API pública, más estrictos en la búsqueda (puede importar desde
- * Riot) y en la Actualización, y bloqueo temporal ante enumeración. Al pasarse responde 429
+ * Riot), en los rangos de una Partida (KAN-79, llama a Riot) y en la Actualización, y bloqueo temporal ante enumeración. Al pasarse responde 429
  * {@code LIMITE_EXCEDIDO} con Retry-After, sin llegar a los controladores.
  */
 @Component
@@ -32,6 +32,8 @@ class FiltroLimites extends OncePerRequestFilter {
     private static final Pattern PERFIL = Pattern.compile("^/perfiles/([^/]+)/([^/]+)$");
     /** Rasgos por personaje (KAN-32), resumen y serie de LP (KAN-40) e historial (KAN-46): no consultan a Riot, pero sirven para enumerar Perfiles. */
     private static final Pattern LECTURA_SIN_RIOT = Pattern.compile("^/perfiles/([^/]+)/([^/]+)/(?:personajes/[^/]+/rasgos|resumen|lp|partidas)$");
+    /** Rangos de los Participantes de una Partida (KAN-79): puede llamar a Riot hasta 10 veces por pedido. */
+    private static final Pattern RANGOS_DE_PARTIDA = Pattern.compile("^/partidas/[^/]+/rangos$");
     private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
     private static final String CUERPO = """
             {"type":"about:blank","title":"Too Many Requests","status":429,\
@@ -89,6 +91,10 @@ class FiltroLimites extends OncePerRequestFilter {
                 espera = limitador.registrarBusqueda(ip,
                         (perfil.group(1) + "/" + perfil.group(2)).toLowerCase(Locale.ROOT));
             }
+        }
+        if (espera == 0 && "GET".equals(pedido.getMethod()) && RANGOS_DE_PARTIDA.matcher(ruta).matches()) {
+            nivel = "rangos";
+            espera = limitador.intentar("r|" + ip, props.rangos());
         }
         Matcher enumerable = LECTURA_SIN_RIOT.matcher(ruta);
         if (espera == 0 && "GET".equals(pedido.getMethod()) && enumerable.matches()) {

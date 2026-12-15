@@ -6,6 +6,7 @@ import java.util.regex.Pattern;
 import com.genlol.api.estilo.RasgosService;
 import com.genlol.api.ingesta.IngestaException;
 import com.genlol.api.ingesta.ImportacionService;
+import com.genlol.api.ingesta.RangosDePartidaService;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.riot.RiotId;
 import com.genlol.api.web.ParametroInvalidoException;
@@ -39,13 +40,15 @@ class LecturaController {
     private final DetallePartidaService detalle;
     private final ImportacionService importacion;
     private final RasgosService rasgos;
+    private final RangosDePartidaService rangos;
 
     LecturaController(LecturaRepositorio repositorio, DetallePartidaService detalle, ImportacionService importacion,
-            RasgosService rasgos) {
+            RasgosService rasgos, RangosDePartidaService rangos) {
         this.repositorio = repositorio;
         this.detalle = detalle;
         this.importacion = importacion;
         this.rasgos = rasgos;
+        this.rangos = rangos;
     }
 
     /**
@@ -188,6 +191,24 @@ class LecturaController {
             throw new ParametroInvalidoException("Id de Partida inválido");
         }
         return sinCache(detalle.partida(id).orElseThrow(PartidaNoEncontradaException::new));
+    }
+
+    /**
+     * {@code GET /partidas/LA2_123/rangos}: rango Solo/Duo de los Participantes de una Partida guardada
+     * (KAN-79), identificados por su Riot ID como en el detalle. Lo que no se pudo obtener va nulo.
+     */
+    @ApiResponses({
+            @ApiResponse(responseCode = "200"),
+            @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description = "PARTIDA_NO_ENCONTRADA", content = @Content(
+                    mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))})
+    @GetMapping("/partidas/{id}/rangos")
+    ResponseEntity<List<RangosDePartidaService.RangoParticipante>> rangosDePartida(@PathVariable String id) {
+        if (!ID_PARTIDA.matcher(id).matches()) {
+            throw new ParametroInvalidoException("Id de Partida inválido");
+        }
+        return sinCache(rangos.deLaPartida(id).orElseThrow(PartidaNoEncontradaException::new));
     }
 
     private static Plataforma plataforma(String region) {

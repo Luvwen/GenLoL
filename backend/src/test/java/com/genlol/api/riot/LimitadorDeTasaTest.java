@@ -86,4 +86,37 @@ class LimitadorDeTasaTest {
 
         assertThat(reloj.esperas).isEmpty();
     }
+
+    @Test
+    void intentarAhoraReservaSoloConCupoInmediatoYNuncaEspera() {
+        // 20 por segundo con 30 % reservado a las prioritarias: 14 turnos para las de baja prioridad.
+        for (int i = 0; i < 14; i++) {
+            assertThat(limitador.intentarAhora("la2")).as("intento " + i).isTrue();
+        }
+        assertThat(limitador.intentarAhora("la2")).isFalse();
+        assertThat(reloj.esperas).isEmpty();
+
+        // Las prioritarias todavía tienen sus 6, y al pasar la ventana vuelve a haber cupo.
+        for (int i = 0; i < 6; i++) {
+            limitador.adquirir("la2");
+        }
+        assertThat(reloj.esperas).isEmpty();
+        reloj.avanzar(Duration.ofSeconds(2));
+        assertThat(limitador.intentarAhora("la2")).isTrue();
+    }
+
+    @Test
+    void intentarAhoraNoSeCuelaDelanteDeTurnosFuturosNiDeUnBloqueo() {
+        // El reloj no avanza al dormir: la 21 queda reservada un segundo más adelante.
+        var quieto = new LimitadorDeTasa(List.of(new RiotClienteProperties.Limite(20, Duration.ofSeconds(1))),
+                Duration.ofSeconds(130), reloj, d -> { });
+        for (int i = 0; i < 21; i++) {
+            quieto.adquirir("euw1");
+        }
+        assertThat(quieto.intentarAhora("euw1")).isFalse();
+
+        quieto.bloquear("na1", reloj.instant().plusSeconds(30));
+        assertThat(quieto.intentarAhora("na1")).isFalse();
+        assertThat(quieto.intentarAhora("otro")).isTrue();       // otro host: independiente
+    }
 }

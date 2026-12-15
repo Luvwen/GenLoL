@@ -40,6 +40,20 @@ class LimitadorDeTasa {
         }
     }
 
+    /**
+     * Turno inmediato para una petición de baja prioridad (KAN-79): reserva solo si hay cupo ahora
+     * mismo y sin esperar. Deja libre una parte de cada ventana ({@link #RESERVA_PRIORITARIA_PORCENTAJE}) para las
+     * peticiones que sí esperan (búsquedas), y no se cuela delante de turnos ya reservados a futuro.
+     *
+     * @return true si reservó el turno; false si no hay cupo (no consume nada)
+     */
+    boolean intentarAhora(String clave) {
+        return ventanas(clave).reservarSiHayCupo();
+    }
+
+    /** Fracción de cada límite que las peticiones de baja prioridad no pueden usar. */
+    static final int RESERVA_PRIORITARIA_PORCENTAJE = 30;
+
     /** Ninguna petición del cluster sale antes de {@code hasta} (p. ej. tras un 429 con Retry-After). */
     void bloquear(String clave, Instant hasta) {
         ventanas(clave).bloquear(hasta);
@@ -85,6 +99,25 @@ class LimitadorDeTasa {
             Instant viejo = ahora.minus(ventanaMayor);
             turnos.removeIf(t -> !t.isAfter(viejo));
             return espera;
+        }
+
+        synchronized boolean reservarSiHayCupo() {
+            Instant ahora = reloj.instant();       // dentro del lock: un instante viejo se vería como turno futuro
+            if (bloqueadoHasta.isAfter(ahora) || (!turnos.isEmpty() && turnos.getLast().isAfter(ahora))) {
+                return false;
+            }
+            for (RiotClienteProperties.Limite limite : limites) {
+                Instant desde = ahora.minus(limite.ventana());
+                long enVentana = turnos.stream().filter(t -> t.isAfter(desde)).count();
+                long permitidas = (long) limite.solicitudes() * (100 - RESERVA_PRIORITARIA_PORCENTAJE) / 100;
+                if (enVentana >= permitidas) {
+                    return false;
+                }
+            }
+            turnos.add(ahora);
+            Instant viejo = ahora.minus(ventanaMayor);
+            turnos.removeIf(t -> !t.isAfter(viejo));
+            return true;
         }
 
         synchronized void bloquear(Instant hasta) {
