@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -813,7 +814,7 @@ class LecturaIT {
         assertThat(equipos.size()).isEqualTo(2);
         // jsonCompleto: cada jugador hace 1 kill; gana el 100 con 8 torres, 3 dragones y 1 barón.
         assertThat(equipos.get(0).toString()).isEqualTo(
-                "{\"equipo\":100,\"gano\":true,\"asesinatos\":5,\"torres\":8,\"inhibidores\":1,\"dragones\":3,"
+                "{\"equipo\":100,\"gano\":true,\"asesinatos\":5,\"oro\":45000,\"torres\":8,\"inhibidores\":1,\"dragones\":3,"
                         + "\"heraldos\":1,\"barones\":1}");
         assertThat(equipos.get(1).get("gano").asBoolean()).isFalse();
         assertThat(equipos.get(1).get("torres").asInt()).isEqualTo(3);
@@ -828,7 +829,14 @@ class LecturaIT {
             assertThat(p.get("nivelCampeon").asInt()).isEqualTo(16);
             assertThat(p.get("duo").asBoolean()).isFalse();
             assertThat(p.has("rasgos")).isTrue();
+            // KAN-79: daño recibido, centinelas (colocadas, destruidas, de control) y nivel de invocador.
+            assertThat(p.get("danoRecibido").asInt()).isEqualTo(15000);
+            assertThat(p.get("centinelasColocadas").asInt()).isEqualTo(12);
+            assertThat(p.get("centinelasDestruidas").asInt()).isEqualTo(3);
+            assertThat(p.get("centinelasControl").asInt()).isEqualTo(2);
+            assertThat(p.get("nivelInvocador").asInt()).isBetween(100, 109);
         }
+        assertThat(equipos.get(1).get("oro").asInt()).isEqualTo(45000);
         // KAN-69: la build del que compró, con las compras y la venta en orden; la de los demás, sin eventos.
         List<JsonNode> conCompras = StreamSupport.stream(participantes.spliterator(), false)
                 .filter(p -> p.get("build").get("compras").size() > 0).toList();
@@ -838,6 +846,76 @@ class LecturaIT {
                         + "{\"segundo\":6,\"itemId\":2003,\"venta\":false},{\"segundo\":600,\"itemId\":2003,\"venta\":true}],"
                         + "\"habilidades\":[1,2]}"));
         assertThat(detalle.toString()).doesNotContain("puuid");
+    }
+
+    private void ligaFalsa(String cuerpo) {
+        riot.stubFor(get(urlPathMatching("/lol/league/v4/entries/by-puuid/.*")).willReturn(okJson(cuerpo)));
+    }
+
+    private int llamadasALiga() {
+        return riot.findAll(getRequestedFor(urlPathMatching("/lol/league/v4/entries/by-puuid/.*"))).size();
+    }
+
+    @Test
+    void losRangosDeLaPartidaDevuelvenLosDiezSinPuuidYLaSegundaLlamadaNoPegaARiot() throws Exception {
+        enRiot("Rangos", "puuid-rangos", partida("LA2_97000", 420, -1, false));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_97000"))
+                .willReturn(okJson(PartidasDePruebaPublicas.jsonCompleto("LA2_97000", "puuid-rangos"))));
+        ok("/perfiles/la2/Rangos-LAS");
+        int antes = llamadasALiga();        // la del buscado al importar, que Riot falso no conocía
+        ligaFalsa("""
+                [{"queueType":"RANKED_FLEX_SR","tier":"SILVER","rank":"II","leaguePoints":5,"wins":3,"losses":3},
+                 {"queueType":"RANKED_SOLO_5x5","tier":"GOLD","rank":"II","leaguePoints":42,"wins":40,"losses":38}]""");
+
+        JsonNode rangos = ok("/partidas/LA2_97000/rangos");
+
+        assertThat(rangos.size()).isEqualTo(10);
+        for (JsonNode r : rangos) {
+            assertThat(r.get("tier").asString()).isEqualTo("GOLD");
+            assertThat(r.get("division").asString()).isEqualTo("II");
+            assertThat(r.get("lp").asInt()).isEqualTo(42);
+            assertThat(r.get("nivelInvocador").asInt()).isBetween(100, 109);
+            assertThat(r.get("nombre").asString()).isNotEmpty();
+        }
+        assertThat(rangos.toString().toLowerCase()).doesNotContain("puuid");
+        assertThat(llamadasALiga() - antes).isEqualTo(10);
+        // Se registró para los 10 Perfiles (solo y flex), con el mismo dedupe que las búsquedas.
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM rango_registro r JOIN participante x ON x.perfil_id = r.perfil_id
+                  JOIN partida p ON p.id = x.partida_id WHERE p.riot_id = 'LA2_97000' AND r.cola_id = 420""",
+                Integer.class)).isEqualTo(10);
+
+        assertThat(ok("/partidas/LA2_97000/rangos")).isEqualTo(rangos);
+        assertThat(llamadasALiga() - antes).isEqualTo(10);
+    }
+
+    @Test
+    void siRiotRespondeConErrorLosRangosVienenNulosSinDar500() throws Exception {
+        enRiot("Rango429", "puuid-rango429", partida("LA2_97100", 420, -1, false));
+        ok("/perfiles/la2/Rango429-LAS");
+        riot.stubFor(get(urlPathMatching("/lol/league/v4/entries/by-puuid/.*"))
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "0")));
+
+        JsonNode rangos = ok("/partidas/LA2_97100/rangos");
+
+        assertThat(rangos.size()).isEqualTo(10);
+        for (JsonNode r : rangos) {
+            assertThat(r.get("tier").isNull() && r.get("division").isNull() && r.get("lp").isNull()).isTrue();
+            assertThat(r.has("nivelInvocador")).isTrue();      // lo guardado de la Partida igual sale
+        }
+        // Un 5xx tampoco da 500 (otra Partida, otros PUUID: no depende de la caché de errores).
+        enRiot("Rango500", "puuid-rango500", partida("LA2_97200", 420, -1, false));
+        ok("/perfiles/la2/Rango500-LAS");
+        riot.stubFor(get(urlPathMatching("/lol/league/v4/entries/by-puuid/.*")).willReturn(aResponse().withStatus(503)));
+        assertThat(ok("/partidas/LA2_97200/rangos").get(0).get("tier").isNull()).isTrue();
+    }
+
+    @Test
+    void losRangosDeUnaPartidaInexistenteOMalFormadaDan404Y400SinLlamarARiot() throws Exception {
+        assertThat(problema("/partidas/LA2_97999/rangos", 404).get("codigo").asString()).isEqualTo("PARTIDA_NO_ENCONTRADA");
+        assertThat(problema("/partidas/la2_1/rangos", 400).get("codigo").asString()).isEqualTo("PARAMETRO_INVALIDO");
+        assertThat(pedir("/partidas/LA2_1%00/rangos").statusCode()).isIn(400, 404);
+        assertThat(llamadasALiga()).isZero();
     }
 
     @Test
@@ -856,6 +934,9 @@ class LecturaIT {
             assertThat(StreamSupport.stream(p.get("items").spliterator(), false)).hasSize(7).allMatch(JsonNode::isNull);
             assertThat(p.get("runaPrincipal").isNull() && p.get("nivelCampeon").isNull()).isTrue();
             assertThat(p.get("build").isNull()).isTrue();
+            // KAN-79: Partidas sin esos datos (o anteriores a V19) → nulos, no 0.
+            assertThat(p.get("danoRecibido").isNull() && p.get("centinelasColocadas").isNull()
+                    && p.get("centinelasDestruidas").isNull() && p.get("centinelasControl").isNull()).isTrue();
             assertThat(p.get("puesto").isInt()).isTrue();                       // regresión: Nota y Puesto siguen
             assertThat(p.get("desglose").size()).isEqualTo(7);
         }

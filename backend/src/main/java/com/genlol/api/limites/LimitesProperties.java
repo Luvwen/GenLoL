@@ -16,6 +16,7 @@ import org.springframework.validation.annotation.Validated;
  * @param general         tope para toda la API pública
  * @param busqueda        tope para el GET de un Perfil (puede importar y llamar a Riot)
  * @param actualizar      tope para el POST de Actualización
+ * @param rangos          tope para el GET de rangos de los Participantes de una Partida (KAN-79, llama a Riot)
  * @param distintos       Riot IDs distintos buscados por IP en {@code ventanaEnumeracion} antes de bloquear
  * @param ventanaEnumeracion ventana para contar Riot IDs distintos
  * @param bloqueo         cuánto dura el bloqueo por enumeración
@@ -33,6 +34,7 @@ public record LimitesProperties(
         @Min(1) int general,
         @Min(1) int busqueda,
         @Min(1) int actualizar,
+        @Min(1) int rangos,
         @Min(1) int distintos,
         @NotNull Duration ventanaEnumeracion,
         @NotNull Duration bloqueo,

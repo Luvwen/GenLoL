@@ -83,7 +83,8 @@ class LecturaRepositorio {
                         SELECT x.id AS participante_id, p.id AS partida_id, p.riot_id, p.inicio, p.duracion_segundos,
                                p.es_remake, c.id AS cola_id, c.nombre AS cola, c.evaluable, x.campeon_id, x.rol, x.gano,
                                x.abandono, x.asesinatos, x.muertes, x.asistencias, x.cs, x.dano_campeones, x.hechizo1,
-                               x.hechizo2, x.runa_principal, x.estilo_secundario, x.nivel_campeon, e.nota, e.puesto,
+                               x.hechizo2, x.runa_principal, x.estilo_secundario, x.nivel_campeon, x.dano_recibido, x.centinelas_colocadas,
+                               x.centinelas_destruidas, x.centinelas_control, x.nivel_invocador, e.nota, e.puesto,
                                e.participante_id IS NOT NULL AS evaluado,
                                (SELECT sum(t.asesinatos) FROM participante t
                                  WHERE t.partida_id = x.partida_id AND t.equipo = x.equipo) AS kills_equipo,
@@ -267,7 +268,8 @@ class LecturaRepositorio {
                         SELECT x.id, x.perfil_id, f.nombre_juego, f.etiqueta, x.equipo, x.rol, x.campeon_id, x.gano,
                                x.abandono, x.asesinatos, x.muertes, x.asistencias, x.cs, x.oro, x.dano_campeones,
                                x.puntaje_vision, x.dano_objetivos, x.hechizo1, x.hechizo2, x.runa_principal,
-                               x.estilo_secundario, x.nivel_campeon, e.nota, e.puesto,
+                               x.estilo_secundario, x.nivel_campeon, x.dano_recibido, x.centinelas_colocadas,
+                               x.centinelas_destruidas, x.centinelas_control, x.nivel_invocador, e.nota, e.puesto,
                                e.participante_id IS NOT NULL AS evaluado, p.es_remake, c.evaluable
                           FROM participante x JOIN perfil f ON f.id = x.perfil_id
                           JOIN partida p ON p.id = x.partida_id JOIN cola c ON c.id = p.cola_id
@@ -290,7 +292,10 @@ class LecturaRepositorio {
                         List.copyOf(desglose.getOrDefault(id, List.of())), null,
                         slots(items.get(id)), (Integer) rs.getObject("hechizo1"), (Integer) rs.getObject("hechizo2"),
                         (Integer) rs.getObject("runa_principal"), (Integer) rs.getObject("estilo_secundario"),
-                        entero(rs, "nivel_campeon"), false, builds.get(id));
+                        entero(rs, "nivel_campeon"), false, builds.get(id),
+                        entero(rs, "dano_recibido"), entero(rs, "centinelas_colocadas"),
+                        entero(rs, "centinelas_destruidas"), entero(rs, "centinelas_control"),
+                        entero(rs, "nivel_invocador"));
                 })
                 .list();
         var duos = Duos.marcar(claves, paresJuntos(List.of(partidaId)));

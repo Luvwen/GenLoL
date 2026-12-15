@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.DoubleSupplier;
 import java.util.regex.Pattern;
@@ -146,6 +147,26 @@ public class RiotClient {
     }
 
     /**
+     * League-v4 con baja prioridad (KAN-79): rango de un PUUID que no es el del usuario que busca. No
+     * espera ni reintenta: si no hay cupo inmediato en el límite de tasa devuelve vacío sin llamar a
+     * Riot; si el circuito está abierto o Riot falla lanza {@link RiotException}. Así nunca le quita
+     * turno a las búsquedas.
+     *
+     * @return las entradas de League-v4, o vacío si no hubo cupo
+     */
+    public Optional<List<RangoRiot>> rangosSiHayCupo(String puuid, Plataforma plataforma) {
+        validar(PUUID, puuid, "PUUID");
+        List<RangoRiot> rangos;
+        try {
+            rangos = ejecutar(plataforma.codigo(), "rangos_terceros", RANGOS, Map.of("puuid", puuid), LISTA_DE_RANGOS,
+                    true);
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
+        return Optional.of(rangos == null ? List.of() : rangos);
+    }
+
+    /**
      * Summoner-v4: ícono y nivel actuales del PUUID (KAN-56). Como League-v4, va al host de la
      * plataforma con su propio límite de tasa.
      */
@@ -161,11 +182,33 @@ public class RiotClient {
      */
     private <T> T ejecutar(String host, String endpoint, String plantilla, Map<String, ?> variables,
             ParameterizedTypeReference<T> tipo) {
+        return ejecutar(host, endpoint, plantilla, variables, tipo, false);
+    }
+
+    /** Señal interna: la petición de baja prioridad no encontró cupo inmediato. */
+    private static final class SinCupo extends RuntimeException {
+        SinCupo() {
+            super(null, null, false, false);
+        }
+    }
+
+    /**
+     * @param bajaPrioridad sin espera ni reintentos: sin cupo inmediato lanza {@link SinCupo} y ante un
+     *                      error de Riot falla al primer intento (el 429 igual frena al host)
+     */
+    private <T> T ejecutar(String host, String endpoint, String plantilla, Map<String, ?> variables,
+            ParameterizedTypeReference<T> tipo, boolean bajaPrioridad) {
         circuito.verificar();
         String url = props.urlBase().replace("{host}", host) + plantilla;
 
         for (int intento = 0; ; intento++) {
-            limitador.adquirir(host);
+            if (bajaPrioridad) {
+                if (!limitador.intentarAhora(host)) {
+                    throw new SinCupo();
+                }
+            } else {
+                limitador.adquirir(host);
+            }
             Respuesta<T> respuesta;
             try {
                 // exchange(fn) cierra la respuesta al terminar, también en los errores.
@@ -208,8 +251,14 @@ public class RiotClient {
                 circuito.exito();      // Riot respondió: no es una caída
                 throw new RiotException.SolicitudRechazada(estado);
             }
-            if (intento >= props.maxReintentos()) {
-                circuito.falla();
+            if (intento >= props.maxReintentos() || bajaPrioridad) {
+                if (bajaPrioridad && estado == 429) {
+                    // Frena al host pero no abre el circuito: una consulta de baja prioridad no debe cortar las búsquedas.
+                    Duration pausa = reintentos.espera429(respuesta.retryAfter(), intento);
+                    limitador.bloquear(host, reloj.instant().plus(pausa.compareTo(BLOQUEO_MAXIMO) > 0 ? BLOQUEO_MAXIMO : pausa));
+                } else {
+                    circuito.falla();
+                }
                 throw new RiotException.NoDisponible(estado == -1 ? "error de red" : "HTTP " + estado, null);
             }
             Duration espera;

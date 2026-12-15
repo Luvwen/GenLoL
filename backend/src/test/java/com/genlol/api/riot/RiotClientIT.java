@@ -372,4 +372,62 @@ class RiotClientIT {
                 .isInstanceOf(RiotException.NoDisponible.class).hasMessageContaining("demasiadas fallas");
         assertThat(riot.getAllServeEvents()).isEmpty();
     }
+
+    // League-v4 de baja prioridad (KAN-79): sin espera ni reintentos.
+
+    @Test
+    void rangosSiHayCupoTraeElRangoConUnaSolaLlamada() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(okJson("""
+                [{"queueType":"RANKED_SOLO_5x5","tier":"GOLD","rank":"II","leaguePoints":45,"wins":30,"losses":25}]""")));
+
+        assertThat(cliente().rangosSiHayCupo("abc-123", Plataforma.LA2)).contains(
+                List.of(new RangoRiot("RANKED_SOLO_5x5", "GOLD", "II", 45, 30, 25)));
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/lol/league/v4/entries/by-puuid/abc-123")));
+    }
+
+    @Test
+    void rangosSiHayCupoSinCupoInmediatoDevuelveVacioSinLlamarNiEsperar() {
+        riot.stubFor(get(urlPathMatching("/lol/league/v4/entries/by-puuid/.*")).willReturn(okJson("[]")));
+        RiotClient cliente = cliente();
+        int atendidas = 0;
+        for (int i = 0; i < 30; i++) {
+            if (cliente.rangosSiHayCupo("abc-123", Plataforma.LA2).isPresent()) {
+                atendidas++;
+            }
+        }
+
+        assertThat(atendidas).isEqualTo(14);        // 20 por segundo menos el 30 % reservado a las búsquedas
+        riot.verify(14, getRequestedFor(urlPathMatching("/lol/league/v4/entries/by-puuid/.*")));
+        assertThat(reloj.esperas).isEmpty();
+    }
+
+    @Test
+    void rangosSiHayCupoNoReintientaUn429NiUn5xx() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/limite"))
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "2")));
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/caido")).willReturn(aResponse().withStatus(503)));
+        RiotClient cliente = cliente();
+
+        assertThatThrownBy(() -> cliente.rangosSiHayCupo("caido", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/lol/league/v4/entries/by-puuid/caido")));
+        assertThatThrownBy(() -> cliente.rangosSiHayCupo("limite", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/lol/league/v4/entries/by-puuid/limite")));
+        assertThat(reloj.esperas).isEmpty();
+        // El 429 frenó al host por su Retry-After: ahora no hay cupo.
+        assertThat(cliente.rangosSiHayCupo("abc-123", Plataforma.LA2)).isEmpty();
+    }
+
+    @Test
+    void rangosSiHayCupoConElCircuitoAbiertoFallaSinLlamar() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(aResponse().withStatus(500)));
+        RiotClient cliente = cliente();
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> cliente.rangosSiHayCupo("abc-123", Plataforma.LA2)).isInstanceOf(RiotException.NoDisponible.class);
+        }
+        riot.resetRequests();
+
+        assertThatThrownBy(() -> cliente.rangosSiHayCupo("abc-123", Plataforma.LA2))
+                .isInstanceOf(RiotException.NoDisponible.class).hasMessageContaining("demasiadas fallas");
+        assertThat(riot.getAllServeEvents()).isEmpty();
+    }
 }

@@ -72,7 +72,11 @@ public record PartidaRiot(Metadata metadata, Info info) {
             JsonNode summoner1Id,
             JsonNode summoner2Id,
             JsonNode perks,
-            JsonNode champLevel) {
+            JsonNode champLevel,
+            // Pestaña Equipos (KAN-79): daño recibido y nivel de invocador de la Partida; también
+            // JsonNode, se validan en DatosEquipos.
+            JsonNode totalDamageTaken,
+            JsonNode summonerLevel) {
 
         /**
          * Sin datos de estilo: para armar Partidas en tests. Jackson usa el constructor canónico (los
@@ -87,7 +91,7 @@ public record PartidaRiot(Metadata metadata, Info info) {
                     gameEndedInEarlySurrender, timePlayed, kills, deaths, assists, totalMinionsKilled,
                     neutralMinionsKilled, goldEarned, totalDamageDealtToChampions, visionScore,
                     damageDealtToObjectives, turretKills, dragonKills, baronKills, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 }

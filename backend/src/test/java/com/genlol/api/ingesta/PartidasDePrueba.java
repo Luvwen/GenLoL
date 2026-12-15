@@ -95,6 +95,7 @@ final class PartidasDePrueba {
     /** Ítems, hechizos, runas y nivel de un jugador como en Match-v5 (slots 2, 4 y 5 vacíos). */
     static final String EQUIPAMIENTO = "\"item0\":3006,\"item1\":3031,\"item2\":0,\"item3\":6672,\"item4\":0,"
             + "\"item5\":0,\"item6\":3340,\"summoner1Id\":4,\"summoner2Id\":14,\"champLevel\":16,"
+            + "\"totalDamageTaken\":15000,\"wardsPlaced\":12,\"wardsKilled\":3,\"detectorWardsPlaced\":2,"
             + "\"perks\":{\"statPerks\":{\"defense\":5001,\"flex\":5008,\"offense\":5005},\"styles\":["
             + "{\"description\":\"primaryStyle\",\"style\":8000,\"selections\":[{\"perk\":8005,\"var1\":1},{\"perk\":9111}]},"
             + "{\"description\":\"subStyle\",\"style\":8100,\"selections\":[{\"perk\":8139}]}]}";
