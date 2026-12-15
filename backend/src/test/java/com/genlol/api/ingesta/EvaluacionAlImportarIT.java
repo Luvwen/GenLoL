@@ -71,11 +71,14 @@ class EvaluacionAlImportarIT {
     }
 
     @Test
-    void laFormulaV2EstaVigenteYSusPesosSumanCienPorRol() {
+    void laFormulaV1EstaVigenteConCurvaLinealYSusPesosSumanCienPorRol() {
+        // KAN-76: tras V18 la vigente vuelve a ser v1 (promedio = 5), y es la única.
+        assertThat(jdbc.queryForList("SELECT codigo, curva FROM formula_version WHERE vigente"))
+                .containsExactly(Map.of("codigo", "v1", "curva", "LINEAL"));
         assertThat(jdbc.queryForList("""
                 SELECT p.rol, sum(p.peso) AS total, count(*) AS metricas
                   FROM formula_peso p JOIN formula_version v ON v.id = p.formula_version_id
-                 WHERE v.codigo = 'v2' AND v.vigente GROUP BY p.rol""")).hasSize(5)
+                 WHERE v.codigo = 'v1' AND v.vigente GROUP BY p.rol""")).hasSize(5)
                 .allSatisfy(fila -> {
                     assertThat((BigDecimal) fila.get("total")).isEqualByComparingTo("100");
                     assertThat(((Number) fila.get("metricas")).intValue()).isEqualTo(7);
@@ -128,7 +131,7 @@ class EvaluacionAlImportarIT {
         assertThat(filas).extracting(f -> ((Number) f.get("puesto")).intValue()).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
         assertThat(filas).allSatisfy(f -> {
             assertThat((BigDecimal) f.get("nota")).isBetween(BigDecimal.ZERO, BigDecimal.TEN);
-            assertThat(f.get("codigo")).isEqualTo("v2");
+            assertThat(f.get("codigo")).isEqualTo("v1");
         });
         // El que más hizo (9 kills) queda 1°, el que menos (0 kills) queda 10°.
         assertThat(((Number) filas.getFirst().get("asesinatos")).intValue()).isEqualTo(9);
@@ -179,7 +182,7 @@ class EvaluacionAlImportarIT {
 
         assertThat(filas).hasSize(70).allSatisfy(f -> {
             assertThat(f.get("clasificacion")).isNull();
-            assertThat(f.get("codigo")).isEqualTo("v2");
+            assertThat(f.get("codigo")).isEqualTo("v1");
         });
         assertThat(filas).extracting(f -> f.get("metrica_codigo")).containsOnly("KDA", "PARTICIPACION_KILLS",
                 "PORCENTAJE_DANO", "ORO_POR_MINUTO", "CS_POR_MINUTO", "VISION", "OBJETIVOS");

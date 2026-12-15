@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
   COLAS_RANGO,
-  DIAS_LP,
+  PERIODOS_LP,
+  PERIODO_LP_POR_DEFECTO,
   obtenerResumen,
   obtenerSerieLp,
   type ColaRango,
   type CompaneroFrecuente,
   type Perfil,
+  type PeriodoLp,
   type PuntoLp,
   type Resumen,
   type ResumenCampeon,
@@ -38,7 +40,11 @@ type Props = {
 export function ColumnaLateral({ perfil, region, riotId, recarga }: Props) {
   const { t } = useIdioma()
   const [cola, setCola] = useState<ColaRango>(420)
-  const serie = useConsulta((signal) => obtenerSerieLp(region, riotId, cola, signal), [region, riotId, cola, recarga])
+  const [periodo, setPeriodo] = useState<PeriodoLp>(PERIODO_LP_POR_DEFECTO)
+  const serie = useConsulta(
+    (signal) => obtenerSerieLp(region, riotId, cola, periodo, signal),
+    [region, riotId, cola, periodo, recarga],
+  )
   const resumen = useConsulta((signal) => obtenerResumen(region, riotId, cola, signal), [region, riotId, cola, recarga])
 
   return (
@@ -61,9 +67,24 @@ export function ColumnaLateral({ perfil, region, riotId, recarga }: Props) {
 
       <section className="tarjeta lateral__bloque" aria-labelledby="lateral-lp">
         <h2 id="lateral-lp" className="lateral__titulo">
-          {t('lp.titulo').replace('{cola}', t(NOMBRE_COLA[cola])).replace('{dias}', String(DIAS_LP))}
+          {(periodo === 1 ? t('lp.titulo24h') : t('lp.titulo'))
+            .replace('{cola}', t(NOMBRE_COLA[cola]))
+            .replace('{dias}', String(periodo))}
         </h2>
-        <Estado consulta={serie}>{(datos: PuntoLp[]) => <GraficoLp serie={datos} />}</Estado>
+        <div className="lateral__selector lateral__selector--periodo" role="group" aria-label={t('lp.periodo')}>
+          {PERIODOS_LP.map((opcion) => (
+            <button
+              key={opcion}
+              type="button"
+              className="lateral__opcion"
+              aria-pressed={periodo === opcion}
+              onClick={() => setPeriodo(opcion)}
+            >
+              {t(`lp.periodo.${opcion}`)}
+            </button>
+          ))}
+        </div>
+        <Estado consulta={serie}>{(datos: PuntoLp[]) => <GraficoLp serie={datos} periodo={periodo} />}</Estado>
       </section>
 
       <section className="tarjeta lateral__bloque" aria-labelledby="lateral-campeones">
@@ -129,8 +150,8 @@ const NOTA_EXCELENTE = 9
 
 /**
  * Campeones más jugados de la temporada (KAN-57); cada uno lleva a "tu estilo con…" (KAN-34).
- * Fila: [ícono] Nombre y Nota / CS (CS/min) · KDA / K/D/A · % de victorias / partidas, todo por
- * Partida. KDA, % y Nota con la escala de KAN-55; con Nota promedio ≥ 9, borde de excelencia.
+ * Fila: [ícono] Nombre / CS (CS/min) · KDA / K/D/A · % de victorias / partidas · Nota (4ª columna,
+ * "—" sin Nota), todo por Partida. KDA, % y Nota con la escala de KAN-55; con Nota promedio ≥ 9, borde de excelencia.
  */
 export function ResumenCampeones({
   campeones,
@@ -166,12 +187,6 @@ export function ResumenCampeones({
               <span className="fila-campeon__celda">
                 <span className="fila-campeon__nombre">
                   <Campeon id={c.campeonId} />
-                  {nota !== null && (
-                    <span className={`fila-campeon__nota ${claseNivel(nivelDeNota(nota))}`}>
-                      <span className="solo-lector">{t('partida.nota')} </span>
-                      {formatoNota(nota, idioma)}
-                    </span>
-                  )}
                 </span>
                 <span className="fila-campeon__detalle">
                   {cs === null ? '–' : t('campeones.cs').replace('{cs}', formatoNumero(cs, idioma)).replace('{porMin}', decimal(csPorMinuto))}
@@ -192,6 +207,19 @@ export function ResumenCampeones({
                 <span className="fila-campeon__detalle">
                   {c.partidas === 1 ? t('campeones.partidaUna') : t('campeones.partidas').replace('{n}', String(c.partidas))}
                 </span>
+              </span>
+              <span className="fila-campeon__celda fila-campeon__celda--numero">
+                {nota === null ? (
+                  <span className="fila-campeon__detalle">
+                    <span aria-hidden="true">—</span>
+                    <span className="solo-lector">{t('partida.nota')}: –</span>
+                  </span>
+                ) : (
+                  <span className={`fila-campeon__nota ${claseNivel(nivelDeNota(nota))}`}>
+                    <span className="solo-lector">{t('partida.nota')} </span>
+                    {formatoNota(nota, idioma)}
+                  </span>
+                )}
               </span>
             </Link>
           </li>

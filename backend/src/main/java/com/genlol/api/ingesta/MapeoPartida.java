@@ -83,7 +83,8 @@ final class MapeoPartida {
                     corto(p.dragonKills()),
                     corto(p.baronKills()),
                     EstiloDeJuego.de(p, remake),
-                    Equipamiento.de(p)));
+                    Equipamiento.de(p),
+                    DatosEquipos.de(p)));
         }
         if (jugadores.isEmpty()) {
             return Optional.empty();

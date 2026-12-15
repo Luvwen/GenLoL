@@ -5,6 +5,7 @@
 - **Niveles** (por IP, ventanas fijas de 1 minuto, `genlol.limites` en `application.yml`):
   - API pública (`/perfiles/**`, `/partidas/**`): 60.
   - Búsqueda (`GET /perfiles/{region}/{riotId}`, puede importar desde Riot): 15.
+  - Rangos de una Partida (`GET /partidas/{id}/rangos`, llama a Riot hasta 10 veces, KAN-79): 5. Métrica de rechazos con `nivel=rangos`.
   - Actualización (`POST .../actualizar`): 5.
   - Enumeración: más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos, para toda la API.
 - **Respuesta**: 429 `application/problem+json` con `codigo: LIMITE_EXCEDIDO` y `Retry-After`. Lleva las

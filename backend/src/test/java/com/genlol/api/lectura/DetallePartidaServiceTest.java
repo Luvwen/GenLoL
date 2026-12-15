@@ -35,7 +35,7 @@ class DetallePartidaServiceTest {
     private static Respuestas.Participante participante(String nombre) {
         return new Respuestas.Participante(nombre, "LAS", 100, "TOP", 1, true, false, 1, 2, 3, 100, 9000, 10000, 20,
                 2000, new BigDecimal("7.5"), 1, EstadoNota.EVALUADA, List.of(), null, Collections.nCopies(7, null),
-                null, null, null, null, null, false, null);
+                null, null, null, null, null, false, null, null, null, null, null, null, 0);
     }
 
     private void leida() {
@@ -81,7 +81,7 @@ class DetallePartidaServiceTest {
             Respuestas.Participante p = participante("J" + i);
             diez.add(new Respuestas.Participante(p.nombre(), p.etiqueta(), i < 5 ? 100 : 200, p.rol(), p.campeonId(),
                     i < 5, false, 1, 2, 3, 100, 9000, 10000, 20, 2000, p.nota(), i + 1, p.estado(), List.of(), null,
-                    Arrays.asList(3006, null, null, null, null, null, 3340), 4, 14, 8005, 8100, 16, i == 0, BUILD));
+                    Arrays.asList(3006, null, null, null, null, null, 3340), 4, 14, 8005, 8100, 16, i == 0, BUILD, 5000, 10, 3, 2, 30, i));
             ids.add(100L + i);
             porId.put(100L + i, new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO,
                     List.of(new RasgoClasificado(Rasgo.CS_10, 80, 50, 60, 30)), List.of()));

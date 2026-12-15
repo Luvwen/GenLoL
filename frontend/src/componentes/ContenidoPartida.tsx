@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { Fragment, useId } from 'react'
 import type { Participante, Partida, Rasgos } from '../api/partidas'
 import { equiposDe, VISTAS, type Vista } from '../detalle'
 import { formatoNota } from '../formato'
@@ -6,13 +6,15 @@ import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { BuildPartida } from './BuildPartida'
 import { Desglose } from './Desglose'
-import { EquipoPartida } from './EquipoPartida'
+import { EquipoPartida, regionDePartida } from './EquipoPartida'
 import { Vacio } from './Estados'
 import { Pestanas } from './Pestanas'
 import { QuienJugador } from './QuienJugador'
+import { useRangos, type CargarRangos } from './Rangos'
 import { RasgosEstilo } from './RasgosEstilo'
 import { SelectorPersonaje } from './SelectorPersonaje'
 import { Tarjeta } from './Tarjeta'
+import { TotalesEquipos } from './TotalesEquipos'
 
 /**
  * Contenido de una Partida (KAN-68): avisos y pestañas Resumen (los dos equipos), Nota y rasgos, y
@@ -27,6 +29,7 @@ export function ContenidoPartida({
   ausente = false,
   nivel = 2,
   onCambio,
+  cargarRangos,
 }: {
   partida: Partida
   vista: Vista
@@ -39,6 +42,8 @@ export function ContenidoPartida({
    */
   nivel?: 2 | 3
   onCambio: (vista: Vista, elegido: Participante | undefined) => void
+  /** Pide los rangos de los 10 jugadores; se inyecta en los tests. */
+  cargarRangos?: CargarRangos
 }) {
   const { t } = useIdioma()
   const id = useId()
@@ -49,6 +54,12 @@ export function ContenidoPartida({
   const mostrado = elegido ?? participantes[0]
   const equipos = equiposDe(partida)
   const maximoDano = Math.max(0, ...participantes.map((p) => (Number.isFinite(p.danoCampeones) ? p.danoCampeones : 0)))
+  const maximoRecibido = Math.max(0, ...participantes.map((p) => (p.danoRecibido != null && Number.isFinite(p.danoRecibido) ? p.danoRecibido : 0)))
+  // Ganador arriba y perdedor abajo; sin ganador (Remake) queda el orden de siempre.
+  const equiposOrdenados = equipos.toSorted((a, b) => Number(b.gano) - Number(a.gano))
+  const region = regionDePartida(partida.id)
+  // Los rangos se piden al abrir la pestaña Equipos, no al montar el detalle, y quedan acá al cambiar de pestaña.
+  const rangos = useRangos(partida.id, vista === 'equipos' && participantes.length > 0, cargarRangos)
 
   // El nombre elegido desaparece con la pestaña Resumen: el foco pasa a la pestaña que se abre.
   const elegir = (p: Participante) => {
@@ -77,16 +88,22 @@ export function ContenidoPartida({
             <>
               <p className="detalle__ayuda">{t('detalle.ayudaEquipos')}</p>
               <div className="equipos-partida">
-                {equipos.map((e) => (
-                  <EquipoPartida
-                    key={e.equipo}
-                    equipo={e}
-                    participantes={participantes.filter((p) => p.equipo === e.equipo)}
-                    maximoDano={maximoDano}
-                    elegido={elegido}
-                    nivel={nivel}
-                    onElegir={elegir}
-                  />
+                {equiposOrdenados.map((e, i) => (
+                  <Fragment key={e.equipo}>
+                    {i === 1 && <TotalesEquipos arriba={equiposOrdenados[0]} abajo={e} participantes={participantes} />}
+                    <EquipoPartida
+                      equipo={e}
+                      participantes={participantes.filter((p) => p.equipo === e.equipo)}
+                      maximoDano={maximoDano}
+                      maximoRecibido={maximoRecibido}
+                      duracionSegundos={partida.duracionSegundos}
+                      region={region}
+                      rangos={rangos}
+                      elegido={elegido}
+                      nivel={nivel}
+                      onElegir={elegir}
+                    />
+                  </Fragment>
                 ))}
               </div>
             </>

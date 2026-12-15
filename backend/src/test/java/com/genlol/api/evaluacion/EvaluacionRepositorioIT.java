@@ -34,6 +34,16 @@ class EvaluacionRepositorioIT {
         return repositorio.formulaVigente().orElseThrow();
     }
 
+    /** KAN-76: tras migrar, la vigente es v1 (LINEAL) y es la única. */
+    @Test
+    void trasMigrarLaUnicaVigenteEsV1Lineal() {
+        assertThat(jdbc.queryForList("SELECT codigo FROM formula_version WHERE vigente", String.class))
+                .containsExactly("v1");
+        var formula = repositorio.formulaVigente().orElseThrow();
+        assertThat(formula.codigo()).isEqualTo("v1");
+        assertThat(formula.curva()).isEqualTo(Curva.LINEAL);
+    }
+
     @Test
     void cadaFormulaSeCargaConSuCurva() {
         assertThat(vigente("v1").curva()).isEqualTo(Curva.LINEAL);

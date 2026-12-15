@@ -229,4 +229,22 @@ class MapeoPartidaTest {
                 new ObjetivosEquipo((short) 200, null, null, null, null, null));
         assertThat(completa(null, "{\"teamId\":100}").equipos()).isEmpty();      // no es lista
     }
+
+    @Test
+    void mapeaDanoRecibidoCentinelasYNivelDeInvocador() {
+        // KAN-79: el control wards es detectorWardsPlaced; el nivel sale de summonerLevel (100 en el primero).
+        assertThat(completa(null, EQUIPOS).jugadores().getFirst().equipos())
+                .isEqualTo(new DatosEquipos(15000, (short) 12, (short) 3, (short) 2, (short) 100));
+    }
+
+    @Test
+    void unDatoDeEquiposInvalidoOFaltanteQuedaNuloSinRechazarLaPartida() {
+        PartidaImportada raro = completa("\"totalDamageTaken\":-5,\"wardsPlaced\":\"12\",\"wardsKilled\":99999,"
+                + "\"detectorWardsPlaced\":1.5", EQUIPOS);
+        assertThat(raro.jugadores().getFirst().equipos())
+                .isEqualTo(new DatosEquipos(null, null, null, null, (short) 100));
+        // Partida vieja (sin los campos): todo nulo salvo lo que ya traía.
+        assertThat(completa("", EQUIPOS).jugadores().getFirst().equipos())
+                .isEqualTo(new DatosEquipos(null, null, null, null, (short) 100));
+    }
 }
