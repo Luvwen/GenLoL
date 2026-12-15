@@ -99,7 +99,7 @@ genlol:
     general: 60
     busqueda: 15
     actualizar: 5
-    # Rangos de los 10 Participantes de una Partida (KAN-79): llama a Riot, por eso como la búsqueda.
+    # Rangos de los 10 Participantes de una Partida (KAN-79): hasta 10 llamadas a Riot por pedido, por eso más estricto que la búsqueda.
     rangos: 5
     distintos: 30
     ventana-enumeracion: 10m
