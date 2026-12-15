@@ -100,7 +100,7 @@ export const es = {
   'lp.periodo.30': '30 d',
   'lp.titulo24h': 'LP de {cola} en las últimas 24 horas',
   'lp.punto': '{rango}, {fecha}',
-  'lp.sinPeriodo': 'Sin registros en este período',
+  'lp.sinPeriodo': 'Sin registros en este lapso.',
   'lp.insuficientes': 'Todavía no hay registros de rango en esta cola.',
   'lp.pico': 'Pico: {rango}',
   'lp.cambioUno': '1 cambio de división',

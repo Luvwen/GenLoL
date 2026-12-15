@@ -101,7 +101,7 @@ export const en: Diccionario = {
   'lp.periodo.30': '30 d',
   'lp.titulo24h': '{cola} LP over the last 24 hours',
   'lp.punto': '{rango}, {fecha}',
-  'lp.sinPeriodo': 'No records in this period',
+  'lp.sinPeriodo': 'No records in this time range.',
   'lp.insuficientes': 'No rank records in this queue yet.',
   'lp.pico': 'Peak: {rango}',
   'lp.cambioUno': '1 division change',

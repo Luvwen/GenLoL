@@ -195,7 +195,7 @@ describe('tooltip de los puntos (KAN-77)', () => {
 
   it('sin registros en un período corto lo dice; sin nada en 30 d mantiene el mensaje general', () => {
     const { unmount } = renderizar(<GraficoLp serie={[]} periodo={1} />)
-    expect(screen.getByText('Sin registros en este período')).toBeInTheDocument()
+    expect(screen.getByText('Sin registros en este lapso.')).toBeInTheDocument()
     unmount()
     renderizar(<GraficoLp serie={[]} periodo={30} />)
     expect(screen.getByText('Todavía no hay registros de rango en esta cola.')).toBeInTheDocument()
