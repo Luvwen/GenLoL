@@ -155,8 +155,12 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
 
 - **Fórmula v1** (V6): pesos por Rol validados por el usuario; cada Rol suma 100. "Oro/CS" reparte
   su peso 50/50 entre oro/min y CS/min. Un Participante sin Rol usa el promedio de los 5 Roles.
-- **Fórmula v2** (V16, KAN-67): los pesos de v1 con la curva `SUAVE` (`formula_version.curva`; v1 es
-  `LINEAL`). Con `x` = Nota que sale de los pesos: hasta 7,6 vale `x × 9,7 / 7,6`; de ahí en más,
+- **Vigente hoy: v1** (V18, KAN-76): un jugador promedio saca 5, y la curva suave de v2 lo subía a
+  6,38. V18 baja v2 y vuelve a marcar v1 vigente; al arrancar se completan las Partidas que le
+  falten y pasa a ser la de lectura. v2 queda con sus Evaluaciones y su curva. Rollback: una
+  migración nueva `V<n>__revert_nota_promedio_cinco.sql` que devuelva v2 vigente (primero bajar v1).
+- **Fórmula v2** (V16, KAN-67; no vigente desde V18): los pesos de v1 con la curva `SUAVE`
+  (`formula_version.curva`; v1 es `LINEAL`). Con `x` = Nota que sale de los pesos: hasta 7,6 vale `x × 9,7 / 7,6`; de ahí en más,
   `9,7 + (x − 7,6) × 0,125`. Ejemplos: 5 → 6,38; 7 → 8,93; 7,6 → 9,70; 8,8 → 9,85; 10 → 10. No es la
   etapa v2 de evaluación (contra pares, ADR 0001): se sigue comparando contra la Partida.
 - **Métricas**: KDA = (K + A) / máx(muertes, 1); participación en kills = (K + A) / kills del
@@ -200,6 +204,7 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
   versión.
 - **Volver atrás**: marcar vigente una versión anterior y desplegar; se completan las Partidas que
   le falten y vuelve a ser la de lectura. Las Evaluaciones viejas se conservan (ADR 0002).
+  Es lo que hizo V18 (KAN-76): v1 vigente de nuevo, v2 conservada. Para volver a v2, otra migración.
 - **Límite**: supone una sola instancia de la API (dev en Render). Con varias, dos recálculos
   harían trabajo repetido pero inocuo (upsert).
   - En un deploy sin corte, la instancia vieja convive unos segundos con la nueva: puede guardar
