@@ -187,4 +187,56 @@ class ImportacionServiceTest {
 
         verify(repositorio).guardarPartida(argThat(p -> p.riotId().equals("LA2_2") && p.ordenes().size() == 10));
     }
+
+    // --- snapshot de rango (KAN-78) ---------------------------------------------------------
+
+    @Test
+    void conPartidasNuevasRegistraElRangoUnaSolaVez() {
+        when(repositorio.guardarPerfilBuscado(any(), any(), any(), any())).thenReturn(5L);
+        dosPartidas();
+
+        assertThat(servicio.importarPrimeraVez(id(), Plataforma.LA2).partidasNuevas()).isEqualTo(2);
+
+        verify(riot, times(1)).rangos("puuid-x", Plataforma.LA2);
+    }
+
+    @Test
+    void sinPartidasNuevasLaBusquedaSigueConUnaLlamadaYLaDedupeEvitaElDuplicado() {
+        when(repositorio.partidasGuardadas(any())).thenReturn(Set.of("LA2_1"));
+
+        assertThat(servicio.importarPrimeraVez(id(), Plataforma.LA2).partidasNuevas()).isZero();
+
+        verify(riot, times(1)).rangos(any(), any());
+    }
+
+    @Test
+    void siLeagueFallaLaImportacionTerminaBien() {
+        dosPartidas();
+        when(riot.rangos(any(), any())).thenThrow(new RiotException.NoDisponible("HTTP 503", null));
+
+        assertThat(servicio.importarPrimeraVez(id(), Plataforma.LA2).partidasNuevas()).isEqualTo(2);
+
+        verify(repositorio, never()).registrarRango(anyLong(), any());
+    }
+
+    @Test
+    void siSeCortaConPartidasGuardadasRegistraElRangoAntesDePropagar() {
+        dosPartidas();
+        when(riot.partida(eq("LA2_2"), any())).thenThrow(new RiotException.NoDisponible("HTTP 503", null));
+
+        assertThatThrownBy(() -> servicio.importarNuevas(5L, "puuid-x", Plataforma.LA2))
+                .isInstanceOf(IngestaException.Reintentable.class);
+
+        verify(riot, times(1)).rangos("puuid-x", Plataforma.LA2);
+    }
+
+    @Test
+    void siSeCortaSinPartidasGuardadasNoPideElRango() {
+        when(riot.partida(eq("LA2_1"), any())).thenThrow(new RiotException.NoDisponible("HTTP 503", null));
+
+        assertThatThrownBy(() -> servicio.importarNuevas(5L, "puuid-x", Plataforma.LA2))
+                .isInstanceOf(IngestaException.Reintentable.class);
+
+        verify(riot, never()).rangos(any(), any());
+    }
 }

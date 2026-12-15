@@ -258,6 +258,7 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 ## Rango y temporadas (KAN-39)
 
 - **Solo Perfiles buscados**: League-v4 se consulta una vez por búsqueda que importa el Perfil y una vez por Actualización, dentro de la misma reserva o deduplicación. Los demás Participantes nunca generan llamadas.
+- **Cuándo se registra** (KAN-78): una llamada a League-v4 por búsqueda de un Perfil nuevo o por Actualización, nunca más. Se registra al terminar la importación aunque no haya Partidas nuevas (la dedupe evita el duplicado y mantiene fresco el último rango). Si la importación se corta a mitad con Partidas ya guardadas, el rango se registra antes de propagar el error, para que esas Partidas tengan su snapshot de LP. Si League-v4 falla, la importación sigue.
 - **Sin duplicados**: `rango_registro` recibe una fila nueva solo si tier, división, LP, victorias o derrotas cambiaron respecto del último registro de esa cola.
 - **Rango final derivado (3FN)**: el rango final de una temporada es el último registro antes de su `fin`. No hay columna que lo guarde.
 - **Catálogo de temporadas**: se carga y se mantiene con migraciones.

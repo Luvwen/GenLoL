@@ -140,7 +140,7 @@ public class ImportacionService {
             try {
                 long perfilId = tx.execute(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
                         nombre, etiqueta));
-                int nuevas = importarPartidas(cuenta.puuid(), plataforma);
+                int nuevas = importarPartidas(perfilId, cuenta.puuid(), plataforma);
                 registrarRango(perfilId, cuenta.puuid(), plataforma);
                 registrarInvocador(perfilId, cuenta.puuid(), plataforma);
                 tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, props.cooldown()));
@@ -157,19 +157,21 @@ public class ImportacionService {
     /**
      * Importa las Partidas del Perfil que aún no están guardadas, entre sus últimas 20, con el mismo
      * cupo y las mismas garantías que la importación inicial. Lo usa la Actualización a demanda
-     * (KAN-14); no toca la última Actualización del Perfil.
+     * (KAN-14); no toca la última Actualización del Perfil. Si se corta a mitad con Partidas ya
+     * guardadas, registra el rango antes de propagar el error (KAN-78); si termina, el llamador
+     * lo registra una sola vez.
      *
      * <p>No se filtra por fecha ({@code startTime}): la Partida más nueva guardada puede haber
      * entrado por otro Perfil, o una importación cortada puede haber guardado solo las más nuevas.
      * Comparar contra lo guardado completa esos huecos.
      */
-    int importarNuevas(String puuid, Plataforma plataforma) {
+    int importarNuevas(long perfilId, String puuid, Plataforma plataforma) {
         if (!tomarCupo()) {
             throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.OCUPADO,
                     "Hay muchas importaciones en curso, reintentar en unos segundos", null);
         }
         try {
-            return importarPartidas(puuid, plataforma);
+            return importarPartidas(perfilId, puuid, plataforma);
         } catch (DataAccessException | TransactionException e) {
             throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.BASE,
                     "Error al guardar la importación, reintentar más tarde", e);
@@ -246,7 +248,7 @@ public class ImportacionService {
         return valor != null && valor >= minimo && valor <= maximo ? valor.intValue() : null;
     }
 
-    private int importarPartidas(String puuid, Plataforma plataforma) {
+    private int importarPartidas(long perfilId, String puuid, Plataforma plataforma) {
         List<String> ids;
         try {
             ids = riot.idsDePartidas(puuid, plataforma, 0, props.partidasIniciales());
@@ -256,38 +258,47 @@ public class ImportacionService {
         Set<String> guardadas = repositorio.partidasGuardadas(ids);
         int nuevas = 0;
         boolean conCronologia = true;
-        for (String id : MapeoPartida.pendientes(ids, guardadas)) {
-            PartidaRiot detalle;
-            try {
-                detalle = riot.partida(id, plataforma);
-            } catch (RiotException.NoEncontrado e) {
-                // Riot lista la Partida pero no tiene el detalle: se omite para no cortar cada vez.
-                log.warn("Partida {} omitida: Riot no tiene el detalle", id);
-                continue;
-            } catch (RiotException e) {
-                throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.RIOT, "Riot falló durante la importación, reintentar más tarde", e);
-            }
-            Optional<PartidaImportada> partida = MapeoPartida.mapear(id, plataforma, detalle);
-            if (partida.isEmpty()) {
-                log.warn("Partida {} descartada: datos de Riot inválidos", id);
-                continue;
-            }
-            Map<String, OrdenDeBuild> ordenes = Map.of();
-            if (conCronologia) {
+        try {
+            for (String id : MapeoPartida.pendientes(ids, guardadas)) {
+                PartidaRiot detalle;
                 try {
-                    ordenes = ordenes(id, plataforma);
-                } catch (RiotException.NoDisponible | RiotException.ClaveInvalida e) {
-                    // Cuota agotada o Riot caído: lo que quede se usa para las Partidas. Las que entren
-                    // sin orden quedan pendientes para el backfill. Con la key rechazada se guarda esta,
-                    // y la siguiente Partida corta la importación.
-                    log.warn("Cronología no disponible ({}): las Partidas que faltan se guardan sin orden de compra",
-                            e.getClass().getSimpleName());
-                    conCronologia = false;
+                    detalle = riot.partida(id, plataforma);
+                } catch (RiotException.NoEncontrado e) {
+                    // Riot lista la Partida pero no tiene el detalle: se omite para no cortar cada vez.
+                    log.warn("Partida {} omitida: Riot no tiene el detalle", id);
+                    continue;
+                } catch (RiotException e) {
+                    throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.RIOT, "Riot falló durante la importación, reintentar más tarde", e);
+                }
+                Optional<PartidaImportada> partida = MapeoPartida.mapear(id, plataforma, detalle);
+                if (partida.isEmpty()) {
+                    log.warn("Partida {} descartada: datos de Riot inválidos", id);
+                    continue;
+                }
+                Map<String, OrdenDeBuild> ordenes = Map.of();
+                if (conCronologia) {
+                    try {
+                        ordenes = ordenes(id, plataforma);
+                    } catch (RiotException.NoDisponible | RiotException.ClaveInvalida e) {
+                        // Cuota agotada o Riot caído: lo que quede se usa para las Partidas. Las que entren
+                        // sin orden quedan pendientes para el backfill. Con la key rechazada se guarda esta,
+                        // y la siguiente Partida corta la importación.
+                        log.warn("Cronología no disponible ({}): las Partidas que faltan se guardan sin orden de compra",
+                                e.getClass().getSimpleName());
+                        conCronologia = false;
+                    }
+                }
+                if (guardar(partida.get().conOrdenes(ordenes))) {
+                    nuevas++;
                 }
             }
-            if (guardar(partida.get().conOrdenes(ordenes))) {
-                nuevas++;
+        } catch (RuntimeException e) {
+            // Importación cortada (Riot, base): las Partidas ya guardadas quedan con su snapshot de
+            // rango, sin otra llamada a League-v4 en este flujo (el llamador no llega a registrarlo).
+            if (nuevas > 0) {
+                registrarRango(perfilId, puuid, plataforma);
             }
+            throw e;
         }
         return nuevas;
     }

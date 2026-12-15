@@ -352,6 +352,34 @@ class ImportacionIT {
                 Boolean.class)).isTrue();
     }
 
+    @Test
+    void unaImportacionConPartidasNuevasGuardaUnSoloSnapshotDeRango() {
+        cuenta("Snap", "LAS", "puuid-snap");
+        partidas("puuid-snap", "73", 3);
+        rango("puuid-snap", """
+                [{"queueType":"RANKED_SOLO_5x5","tier":"SILVER","rank":"I","leaguePoints":80,"wins":10,"losses":9}]""");
+
+        importacion.importarPrimeraVez(RiotId.parsear("Snap#LAS"), Plataforma.LA2);
+
+        assertThat(registrosDeRango("puuid-snap")).isEqualTo(1);
+    }
+
+    @Test
+    void unCorteAMitadRegistraElSnapshotConUnaSolaLlamadaALeague() {
+        cuenta("SnapCorte", "LAS", "puuid-snap-corte");
+        List<String> ids = partidas("puuid-snap-corte", "74", 4);
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + ids.get(2))).willReturn(aResponse().withStatus(503)));
+        rango("puuid-snap-corte", """
+                [{"queueType":"RANKED_SOLO_5x5","tier":"SILVER","rank":"I","leaguePoints":80,"wins":10,"losses":9}]""");
+
+        assertThatThrownBy(() -> importacion.importarPrimeraVez(RiotId.parsear("SnapCorte#LAS"), Plataforma.LA2))
+                .isInstanceOf(IngestaException.Reintentable.class);
+
+        assertThat(partidasDe("puuid-snap-corte")).isEqualTo(2);
+        assertThat(registrosDeRango("puuid-snap-corte")).isEqualTo(1);
+        riot.verify(1, getRequestedFor(urlPathMatching("/lol/league/v4/entries/by-puuid/.*")));
+    }
+
     // --- ícono y nivel desde Summoner-v4 (KAN-56) ---------------------------
 
     private static final String INVOCADOR = "/lol/summoner/v4/summoners/by-puuid/";

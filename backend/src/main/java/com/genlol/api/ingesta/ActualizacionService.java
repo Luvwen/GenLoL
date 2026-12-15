@@ -111,7 +111,7 @@ public class ActualizacionService {
 
     private Resultado importar(IngestaRepositorio.PerfilParaActualizar perfil, Plataforma plataforma) {
         try {
-            int nuevas = importacion.importarNuevas(perfil.puuid(), plataforma);
+            int nuevas = importacion.importarNuevas(perfil.id(), perfil.puuid(), plataforma);
             importacion.registrarRango(perfil.id(), perfil.puuid(), plataforma);
             importacion.registrarInvocador(perfil.id(), perfil.puuid(), plataforma);
             return new Resultado(nuevas, repositorio.marcarActualizado(perfil.id(), props.cooldown()));
