@@ -50,7 +50,7 @@ class ActualizacionServiceTest {
 
     @Test
     void importaLasNuevasYDevuelveCantidadYProximaFecha() {
-        when(importacion.importarNuevas("puuid-x", Plataforma.LA2)).thenReturn(3);
+        when(importacion.importarNuevas(7L, "puuid-x", Plataforma.LA2)).thenReturn(3);
 
         var resultado = servicio.actualizar(Plataforma.LA2, riotId);
 
@@ -70,7 +70,7 @@ class ActualizacionServiceTest {
 
     @Test
     void siFallaRiotAplicaElCooldownCortoYNoMarcaActualizado() {
-        when(importacion.importarNuevas(any(), any())).thenThrow(reintentable(IngestaException.Reintentable.Motivo.RIOT));
+        when(importacion.importarNuevas(anyLong(), any(), any())).thenThrow(reintentable(IngestaException.Reintentable.Motivo.RIOT));
 
         assertThatThrownBy(() -> servicio.actualizar(Plataforma.LA2, riotId))
                 .isInstanceOf(IngestaException.Reintentable.class);
@@ -80,7 +80,7 @@ class ActualizacionServiceTest {
 
     @Test
     void siFallaLaBaseAlMarcarAplicaElCooldownCorto() {
-        when(importacion.importarNuevas(any(), any())).thenReturn(1);
+        when(importacion.importarNuevas(anyLong(), any(), any())).thenReturn(1);
         when(repositorio.marcarActualizado(7, Duration.ofMinutes(5))).thenThrow(new DataAccessResourceFailureException("caída"));
 
         assertThatThrownBy(() -> servicio.actualizar(Plataforma.LA2, riotId))
@@ -91,7 +91,7 @@ class ActualizacionServiceTest {
 
     @Test
     void conElCupoLlenoDevuelveLaReservaSinCastigarAlPerfil() {
-        when(importacion.importarNuevas(any(), any())).thenThrow(reintentable(IngestaException.Reintentable.Motivo.OCUPADO));
+        when(importacion.importarNuevas(anyLong(), any(), any())).thenThrow(reintentable(IngestaException.Reintentable.Motivo.OCUPADO));
 
         assertThatThrownBy(() -> servicio.actualizar(Plataforma.LA2, riotId))
                 .isInstanceOf(IngestaException.Reintentable.class);
