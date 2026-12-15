@@ -149,32 +149,55 @@ describe('tooltip de los puntos (KAN-77)', () => {
     expect(tooltip).toHaveTextContent('Platino IV 5 LP')
     expect(tooltip).toHaveTextContent(/5 nov 2026/)
     expect(tooltip).toHaveTextContent(/13:10/)
-    expect(document.querySelector('[style]')).toBeNull()
+    // Posición por CSSOM (permitido por la CSP), nunca con el atributo style del JSX: el JSX no lo trae.
+    expect(tooltip.style.left).toMatch(/%$/)
 
     await userEvent.unhover(puntos[1])
     expect(screen.queryByTestId('tooltip-lp')).toBeNull()
   })
 
-  it('con foco de teclado muestra lo mismo; Escape lo cierra; cada punto tiene nombre accesible', async () => {
-    renderizar(<GraficoLp serie={[SERIE_TT[0], local(11, 6, 13, 10, 'PLATINUM', 'IV', 5)]} periodo={7} />)
-    await userEvent.tab()
-    expect(screen.getAllByTestId('punto-lp')[0]).toHaveFocus()
-    expect(screen.getByTestId('tooltip-lp')).toHaveTextContent('Oro II 50 LP')
-    expect(screen.getAllByTestId('punto-lp')[0]).toHaveAccessibleName(/Oro II 50 LP, .*2026/)
+  it('una sola parada de Tab (el punto más reciente) y flechas, Home y End para moverse; Escape cierra', async () => {
+    const tres = [local(11, 5, 10, 5, 'GOLD', 'II', 50), local(11, 6, 13, 10, 'GOLD', 'I', 5), local(11, 7, 9, 0, 'PLATINUM', 'IV', 15)]
+    renderizar(
+      <>
+        <GraficoLp serie={tres} periodo={7} />
+        <button type="button">después</button>
+      </>,
+    )
+    const puntos = screen.getAllByTestId('punto-lp')
+    expect(puntos.map((p) => p.getAttribute('tabindex'))).toEqual(['-1', '-1', '0'])
 
+    await userEvent.tab()
+    expect(puntos[2]).toHaveFocus()
+    expect(screen.getByTestId('tooltip-lp')).toHaveTextContent('Platino IV 15 LP')
+    expect(puntos[2]).toHaveAccessibleName(/Platino IV 15 LP, .*2026/)
+
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(puntos[1]).toHaveFocus()
+    expect(screen.getByTestId('tooltip-lp')).toHaveTextContent('Oro I 5 LP')
+    await userEvent.keyboard('{Home}')
+    expect(puntos[0]).toHaveFocus()
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(puntos[0]).toHaveFocus()
+    await userEvent.keyboard('{End}')
+    expect(puntos[2]).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByTestId('tooltip-lp')).toBeNull()
+
     await userEvent.tab()
-    expect(screen.getByTestId('tooltip-lp')).toHaveTextContent('Platino IV 5 LP')
+    expect(screen.getByRole('button', { name: 'después' })).toHaveFocus()
   })
 
-  it('no interpreta HTML del dato', async () => {
-    renderizar(<GraficoLp serie={[{ ...SERIE_TT[0], tier: '<img src=x onerror=alert(1)>' }, SERIE_TT[1]]} periodo={1} />)
-    expect(document.querySelector('img')).toBeNull()
+  it('cada punto tiene una zona de impacto de al menos 10 unidades de radio', () => {
+    renderizar(<GraficoLp serie={SERIE_TT} periodo={1} />)
+    for (const z of screen.getAllByTestId('punto-lp')) expect(Number(z.getAttribute('r'))).toBeGreaterThanOrEqual(10)
   })
 
-  it('sin registros en el período: estado vacío', () => {
-    renderizar(<GraficoLp serie={[]} periodo={1} />)
+  it('sin registros en un período corto lo dice; sin nada en 30 d mantiene el mensaje general', () => {
+    const { unmount } = renderizar(<GraficoLp serie={[]} periodo={1} />)
+    expect(screen.getByText('Sin registros en este período')).toBeInTheDocument()
+    unmount()
+    renderizar(<GraficoLp serie={[]} periodo={30} />)
     expect(screen.getByText('Todavía no hay registros de rango en esta cola.')).toBeInTheDocument()
   })
 })

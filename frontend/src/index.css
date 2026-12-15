@@ -892,41 +892,66 @@
     stroke-width: 2;
   }
 
+  .grafico-lp__lienzo {
+    position: relative;
+  }
+
+  /* Zona de impacto invisible y única parada de foco de cada punto. */
+  .grafico-lp__zona {
+    fill: transparent;
+    cursor: pointer;
+    outline: none; /* se reemplaza por el anillo de foco de abajo */
+  }
+
   .grafico-lp__punto {
     fill: var(--superficie-alta);
     stroke: var(--acento);
     stroke-width: 1.5;
-    cursor: pointer;
-    outline: none;
-
-    &:hover,
-    &:focus-visible {
-      fill: var(--acento);
-      stroke: var(--texto);
-    }
-  }
-
-  .grafico-lp__tooltip {
     pointer-events: none;
   }
 
-  .grafico-lp__tooltip-caja {
-    fill: var(--superficie-alta);
-    stroke: var(--borde);
+  .grafico-lp__anillo {
+    fill: none;
+    stroke: var(--foco);
+    stroke-width: 2;
+    opacity: 0;
+    pointer-events: none;
   }
 
-  .grafico-lp__tooltip-texto,
-  .grafico-lp__tooltip-fecha {
-    font-size: 9px;
+  .grafico-lp__zona:hover ~ .grafico-lp__punto,
+  .grafico-lp__zona:focus-visible ~ .grafico-lp__punto {
+    fill: var(--acento);
+    stroke: var(--texto);
+  }
+
+  .grafico-lp__zona:focus-visible ~ .grafico-lp__anillo {
+    opacity: 1;
+  }
+
+  .grafico-lp__tooltip {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    gap: 2px;
+    width: max-content;
+    max-width: 100%;
+    padding: var(--espacio-2) var(--espacio-3);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-chico);
+    background: var(--superficie-alta);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
+    pointer-events: none;
   }
 
   .grafico-lp__tooltip-texto {
-    fill: var(--texto);
+    color: var(--texto);
+    font-size: var(--texto-sm);
     font-weight: 600;
   }
 
   .grafico-lp__tooltip-fecha {
-    fill: var(--texto-suave);
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
   }
 
   .grafico-lp__pie {

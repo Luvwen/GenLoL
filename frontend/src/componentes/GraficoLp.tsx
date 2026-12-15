@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import type { PeriodoLp, PuntoLp } from '../api/perfiles'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { PERIODO_LP_POR_DEFECTO, type PeriodoLp, type PuntoLp } from '../api/perfiles'
 import { formatoFecha } from '../formato'
 import { useIdioma } from '../i18n/idioma'
 import { TIERS_RIOT, textoRango } from './InsigniaRango'
@@ -60,7 +60,10 @@ export function geometriaLp(serie: unknown): Geometria | null {
   const puntos = validos.map((p, i) => {
     const fraccionX = lapso > 0 ? (p.instante - desde) / lapso : validos.length > 1 ? i / (validos.length - 1) : 0.5
     const fraccionY = rango > 0 ? (p.valor - minimo) / rango : 0.5
-    return { x: redondear(MARGEN + fraccionX * util.x), y: redondear(ALTO - MARGEN - fraccionY * util.y) }
+    return {
+      x: redondear(MARGEN + fraccionX * util.x),
+      y: redondear(ALTO - MARGEN - fraccionY * util.y),
+    }
   })
   if (!puntos.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) return null
 
@@ -70,7 +73,13 @@ export function geometriaLp(serie: unknown): Geometria | null {
     // Con cambio de tier decide el tier: de Maestro para arriba el valor es solo el LP.
     const tier = TIERS_RIOT.indexOf(p.tier as (typeof TIERS_RIOT)[number])
     const tierPrevio = TIERS_RIOT.indexOf(previo.tier as (typeof TIERS_RIOT)[number])
-    return [{ ...puntos[i], sube: tier !== tierPrevio ? tier > tierPrevio : p.valor > previo.valor, punto: p }]
+    return [
+      {
+        ...puntos[i],
+        sube: tier !== tierPrevio ? tier > tierPrevio : p.valor > previo.valor,
+        punto: p,
+      },
+    ]
   })
   const indicePico = valores.indexOf(Math.max(...valores))
 
@@ -105,23 +114,40 @@ export function agruparPuntos(serie: unknown, periodo: PeriodoLp): PuntoLp[] {
     .map(({ fecha, tier, division, lp }) => ({ fecha, tier, division, lp }))
 }
 
-const TOOLTIP = { ancho: 150, alto: 34 }
+/** Radio de la zona de impacto de cada punto: ~20 px en pantalla, por encima del mínimo de 24 px de WCAG 2.5.8 sumando el espacio. */
+const RADIO_ZONA = 10
 
-/** Esquina del tooltip: centrado sobre el punto (o debajo si no hay lugar arriba) y siempre dentro del lienzo. */
-function posicionTooltip(x: number, y: number) {
-  const izquierda = Math.min(Math.max(x - TOOLTIP.ancho / 2, 2), ANCHO - TOOLTIP.ancho - 2)
-  const arriba = y - TOOLTIP.alto - 8
-  return { x: izquierda, y: arriba >= 2 ? arriba : y + 8 }
+/**
+ * Ubica el tooltip HTML sobre el punto con el CSSOM (el.style): la CSP prohíbe atributos style, pero no esto.
+ * Horizontal: se alinea según la fracción x (0 = borde izquierdo pegado al punto, 1 = borde derecho), así nunca
+ * se sale. Vertical: arriba del punto si cabe, si no abajo, y siempre dentro del lienzo.
+ */
+function ubicarTooltip(el: HTMLElement | null, x: number, y: number) {
+  if (!el?.parentElement) return
+  const fx = x / ANCHO
+  const alto = el.parentElement.clientHeight
+  const py = (y / ALTO) * alto
+  const sobra = 12
+  const arriba = py - el.offsetHeight - sobra
+  const top = arriba >= 0 ? arriba : Math.min(py + sobra, Math.max(alto - el.offsetHeight, 0))
+  el.style.setProperty('left', `${fx * 100}%`)
+  el.style.setProperty('top', `${top}px`)
+  el.style.setProperty('transform', `translateX(${-fx * 100}%)`)
 }
 
 /** Gráfico de LP en SVG propio (sin librería, sin estilos inline). El texto del pie es su alternativa. */
-export function GraficoLp({ serie, periodo = 30 }: { serie: PuntoLp[]; periodo?: PeriodoLp }) {
+export function GraficoLp({ serie, periodo = PERIODO_LP_POR_DEFECTO }: { serie: PuntoLp[]; periodo?: PeriodoLp }) {
   const { t, idioma } = useIdioma()
   const idPie = useId()
+  const lienzo = useRef<HTMLDivElement>(null)
   const [activo, setActivo] = useState<number | null>(null)
+  // Tabindex itinerante: una sola parada de Tab (el punto "actual", por defecto el más reciente) y flechas entre puntos.
+  const [actual, setActual] = useState<number | null>(null)
   const geometria = geometriaLp(agruparPuntos(serie, periodo))
 
-  if (!geometria) return <p className="grafico-lp__vacio">{t('lp.insuficientes')}</p>
+  if (!geometria) {
+    return <p className="grafico-lp__vacio">{periodo === PERIODO_LP_POR_DEFECTO ? t('lp.insuficientes') : t('lp.sinPeriodo')}</p>
+  }
 
   const { linea, divisiones, pico, validos } = geometria
   const rango = (p: PuntoValido) => textoRango(t, p.tier, p.division, p.lp)
@@ -132,78 +158,92 @@ export function GraficoLp({ serie, periodo = 30 }: { serie: PuntoLp[]; periodo?:
         ? t('lp.cambioUno')
         : t('lp.cambios').replace('{n}', String(divisiones.length))
 
-  const textoPunto = (p: PuntoValido) => t('lp.punto').replace('{rango}', rango(p)).replace('{fecha}', formatoFecha(p.fecha, idioma))
+  const textoPunto = (p: PuntoValido) =>
+    t('lp.punto').replace('{rango}', rango(p)).replace('{fecha}', formatoFecha(p.fecha, idioma))
   const seleccionado = activo !== null && activo < validos.length ? activo : null
-  const caja = seleccionado === null ? { x: 0, y: 0 } : posicionTooltip(geometria.puntos[seleccionado].x, geometria.puntos[seleccionado].y)
+  const parada = actual !== null && actual < validos.length ? actual : validos.length - 1
+
+  const mover = (e: KeyboardEvent<SVGCircleElement>, i: number) => {
+    if (e.key === 'Escape') return setActivo(null)
+    const destino =
+      e.key === 'ArrowRight'
+        ? Math.min(i + 1, validos.length - 1)
+        : e.key === 'ArrowLeft'
+          ? Math.max(i - 1, 0)
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? validos.length - 1
+              : null
+    if (destino === null) return
+    e.preventDefault()
+    setActual(destino)
+    lienzo.current?.querySelectorAll<SVGCircleElement>('.grafico-lp__zona')[destino]?.focus()
+  }
 
   return (
     <figure className="grafico-lp" aria-labelledby={idPie}>
-      <svg className="grafico-lp__svg" viewBox={`0 0 ${ANCHO} ${ALTO}`} focusable="false">
-        <polyline aria-hidden="true" className="grafico-lp__linea" points={linea} fill="none" />
-        {divisiones.map((m, i) => (
-          <circle
-            key={`d${i}`}
-            className={m.sube ? 'grafico-lp__marca grafico-lp__marca--sube' : 'grafico-lp__marca grafico-lp__marca--baja'}
-            cx={m.x}
-            cy={m.y}
-            r={4}
-            data-testid="marca-division"
-            aria-hidden="true"
-          />
-        ))}
-        <circle className="grafico-lp__pico" cx={pico.x} cy={pico.y} r={5} data-testid="marca-pico" aria-hidden="true" />
-        {geometria.puntos.map((p, i) => (
-          <circle
-            key={`p${i}`}
-            className="grafico-lp__punto"
-            cx={p.x}
-            cy={p.y}
-            r={3.5}
-            tabIndex={0}
-            role="img"
-            aria-label={textoPunto(validos[i])}
-            data-testid="punto-lp"
-            onMouseEnter={() => setActivo(i)}
-            onMouseLeave={() => setActivo((a) => (a === i ? null : a))}
-            onFocus={() => setActivo(i)}
-            onBlur={() => setActivo((a) => (a === i ? null : a))}
-            onKeyDown={(e) => e.key === 'Escape' && setActivo(null)}
-          />
-        ))}
-        {seleccionado !== null && (
-          <g className="grafico-lp__tooltip" aria-hidden="true" data-testid="tooltip-lp">
-            <rect
-              className="grafico-lp__tooltip-caja"
-              x={caja.x}
-              y={caja.y}
-              width={TOOLTIP.ancho}
-              height={TOOLTIP.alto}
-              rx={4}
+      <div className="grafico-lp__lienzo" ref={lienzo}>
+        <svg className="grafico-lp__svg" viewBox={`0 0 ${ANCHO} ${ALTO}`} focusable="false">
+          <polyline aria-hidden="true" className="grafico-lp__linea" points={linea} fill="none" />
+          {divisiones.map((m, i) => (
+            <circle
+              key={`d${i}`}
+              className={m.sube ? 'grafico-lp__marca grafico-lp__marca--sube' : 'grafico-lp__marca grafico-lp__marca--baja'}
+              cx={m.x}
+              cy={m.y}
+              r={4}
+              data-testid="marca-division"
+              aria-hidden="true"
             />
-            <text
-              className="grafico-lp__tooltip-texto"
-              x={caja.x + 8}
-              y={caja.y + 14}
-            >
-              {rango(validos[seleccionado])}
-            </text>
-            <text
-              className="grafico-lp__tooltip-fecha"
-              x={caja.x + 8}
-              y={caja.y + 27}
-            >
-              {formatoFecha(validos[seleccionado].fecha, idioma)}
-            </text>
-          </g>
+          ))}
+          <circle className="grafico-lp__pico" cx={pico.x} cy={pico.y} r={5} data-testid="marca-pico" aria-hidden="true" />
+          {geometria.puntos.map((p, i) => (
+            <g key={`p${i}`}>
+              {/* Zona de impacto invisible (y foco): es el elemento interactivo; el punto visible no recibe eventos. */}
+              <circle
+                className="grafico-lp__zona"
+                cx={p.x}
+                cy={p.y}
+                r={RADIO_ZONA}
+                tabIndex={i === parada ? 0 : -1}
+                role="img"
+                aria-label={textoPunto(validos[i])}
+                data-testid="punto-lp"
+                onMouseEnter={() => setActivo(i)}
+                onMouseLeave={() => setActivo((a) => (a === i ? null : a))}
+                onFocus={() => {
+                  setActivo(i)
+                  setActual(i)
+                }}
+                onBlur={() => setActivo((a) => (a === i ? null : a))}
+                onKeyDown={(e) => mover(e, i)}
+              />
+              <circle className="grafico-lp__anillo" cx={p.x} cy={p.y} r={7} aria-hidden="true" />
+              <circle className="grafico-lp__punto" cx={p.x} cy={p.y} r={3.5} aria-hidden="true" />
+            </g>
+          ))}
+        </svg>
+        {seleccionado !== null && (
+          <div
+            className="grafico-lp__tooltip"
+            aria-hidden="true"
+            data-testid="tooltip-lp"
+            ref={(el) => ubicarTooltip(el, geometria.puntos[seleccionado].x, geometria.puntos[seleccionado].y)}
+          >
+            <strong className="grafico-lp__tooltip-texto">{rango(validos[seleccionado])}</strong>
+            <span className="grafico-lp__tooltip-fecha">{formatoFecha(validos[seleccionado].fecha, idioma)}</span>
+          </div>
         )}
-      </svg>
+      </div>
       <figcaption id={idPie} className="grafico-lp__pie">
         <span className="solo-lector">
-          {t('lp.resumen').replace('{desde}', rango(validos[0])).replace('{hasta}', rango(validos[validos.length - 1]))}
+          {t('lp.resumen')
+            .replace('{desde}', rango(validos[0]))
+            .replace('{hasta}', rango(validos[validos.length - 1]))}
         </span>{' '}
         {/* Los espacios entre spans separan las frases para los lectores; en flex no se ven. */}
-        <span>{t('lp.pico').replace('{rango}', rango(pico.punto))}.</span>{' '}
-        <span>{cambios}.</span>
+        <span>{t('lp.pico').replace('{rango}', rango(pico.punto))}.</span> <span>{cambios}.</span>
       </figcaption>
     </figure>
   )
