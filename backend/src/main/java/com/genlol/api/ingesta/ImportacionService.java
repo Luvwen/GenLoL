@@ -296,7 +296,11 @@ public class ImportacionService {
             // Importación cortada (Riot, base): las Partidas ya guardadas quedan con su snapshot de
             // rango, sin otra llamada a League-v4 en este flujo (el llamador no llega a registrarlo).
             if (nuevas > 0) {
-                registrarRango(perfilId, puuid, plataforma);
+                try {
+                    registrarRango(perfilId, puuid, plataforma);
+                } catch (RuntimeException r) {
+                    e.addSuppressed(r); // el motivo del corte manda
+                }
             }
             throw e;
         }
