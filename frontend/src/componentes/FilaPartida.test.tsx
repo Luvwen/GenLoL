@@ -76,6 +76,11 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(screen.getByText('Puesto 1')).toBeInTheDocument()
   })
 
+  it('la Nota máxima (10,0) sigue con su clase de nivel', () => {
+    fila(partida({ nota: 10, puesto: 1 }))
+    expect(screen.getByText('10,0').closest('.calificacion__nota')).toHaveClass('nivel-8')
+  })
+
   it('ids desconocidos de Data Dragon dan marcadores con texto, del mismo tamaño', async () => {
     fila()
     await screen.findByRole('img', { name: 'Sombrero' })
