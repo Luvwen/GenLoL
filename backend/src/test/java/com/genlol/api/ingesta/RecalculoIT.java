@@ -289,7 +289,6 @@ class RecalculoIT {
                 .isEqualTo("LINEAL");
         assertThat(jdbc.queryForObject("SELECT curva FROM formula_version WHERE codigo = 'v2'", String.class))
                 .isEqualTo("SUAVE");
-        assertThat(Curva.valueOf("SUAVE")).isEqualTo(Curva.SUAVE);
 
         // Estado previo a V18: v2 vigente y de lectura, con una Partida evaluada solo con v2.
         importar(partida("LA2_77000", 420, -1));
@@ -301,7 +300,7 @@ class RecalculoIT {
         assertThat(filas("evaluacion", "LA2_77001", "v1")).isZero();
         var v2 = notas("LA2_77001", "v2");
 
-        // Lo que hace V18.
+        // Copia los dos UPDATE de V18__nota_promedio_cinco.sql (mantener en sincronía).
         jdbc.update("UPDATE formula_version SET vigente = false WHERE codigo = 'v2'");
         jdbc.update("UPDATE formula_version SET vigente = true WHERE codigo = 'v1'");
         evaluacion.invalidarFormula();

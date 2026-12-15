@@ -159,8 +159,8 @@ Fórmula los cubre el recálculo masivo (KAN-19, ADR 0002).
   6,38. V18 baja v2 y vuelve a marcar v1 vigente; al arrancar se completan las Partidas que le
   falten y pasa a ser la de lectura. v2 queda con sus Evaluaciones y su curva. Rollback: una
   migración nueva `V<n>__revert_nota_promedio_cinco.sql` que devuelva v2 vigente (primero bajar v1).
-- **Fórmula v2** (V16, KAN-67; no vigente desde V18): los pesos de v1 con la curva `SUAVE` (`formula_version.curva`; v1 es
-  `LINEAL`). Con `x` = Nota que sale de los pesos: hasta 7,6 vale `x × 9,7 / 7,6`; de ahí en más,
+- **Fórmula v2** (V16, KAN-67; no vigente desde V18): los pesos de v1 con la curva `SUAVE`
+  (`formula_version.curva`; v1 es `LINEAL`). Con `x` = Nota que sale de los pesos: hasta 7,6 vale `x × 9,7 / 7,6`; de ahí en más,
   `9,7 + (x − 7,6) × 0,125`. Ejemplos: 5 → 6,38; 7 → 8,93; 7,6 → 9,70; 8,8 → 9,85; 10 → 10. No es la
   etapa v2 de evaluación (contra pares, ADR 0001): se sigue comparando contra la Partida.
 - **Métricas**: KDA = (K + A) / máx(muertes, 1); participación en kills = (K + A) / kills del
