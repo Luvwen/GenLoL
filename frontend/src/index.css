@@ -725,7 +725,7 @@
 
   @container perfil (min-width: 60rem) {
     .perfil__cuerpo {
-      grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr);
+      grid-template-columns: minmax(22rem, 26rem) minmax(0, 1fr);
     }
   }
 
@@ -917,9 +917,17 @@
     }
   }
 
-  /* Campeones más jugados (KAN-57): nombre y CS · KDA y K/D/A · % y partidas, con separador entre filas. */
+  /* Campeones más jugados (KAN-57): nombre y CS · KDA y K/D/A · % y partidas · Nota (KAN-74), con separador entre filas.
+     Las columnas 2 a 4 se ajustan a su contenido y quedan alineadas entre filas (subgrid). */
   .lista-lateral--campeones {
-    gap: 0;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 0 var(--espacio-2);
+  }
+
+  .lista-lateral--campeones > li {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
   }
 
   .lista-lateral--campeones > li + li {
@@ -927,8 +935,9 @@
   }
 
   .fila-campeon {
-    grid-template-columns: minmax(0, 1fr) 4.25rem 3.75rem 2.25rem;
-    gap: var(--espacio-3);
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    gap: var(--espacio-2);
     align-items: center;
     margin-block: var(--espacio-1);
   }
@@ -976,6 +985,11 @@
   .fila-campeon__nota {
     font-size: var(--texto-sm);
     font-weight: 650;
+  }
+
+  .fila-campeon__celda:first-child .fila-campeon__detalle {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .fila-campeon__detalle {

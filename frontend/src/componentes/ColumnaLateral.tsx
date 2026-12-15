@@ -187,7 +187,7 @@ export function ResumenCampeones({
                   {c.partidas === 1 ? t('campeones.partidaUna') : t('campeones.partidas').replace('{n}', String(c.partidas))}
                 </span>
               </span>
-              <span className="fila-campeon__celda fila-campeon__celda--numero fila-campeon__celda--nota">
+              <span className="fila-campeon__celda fila-campeon__celda--numero">
                 {nota === null ? (
                   <span className="fila-campeon__detalle">
                     <span aria-hidden="true">—</span>
