@@ -301,7 +301,7 @@ class ActualizacionIT {
         assertThat(json).contains("puuid-kapa");
         riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/" + compartida)).willReturn(okJson(json)));
         ultimas("puuid-lambda", List.of(compartida));
-        importacion.importarNuevas("puuid-lambda", Plataforma.LA2);
+        importacion.importarNuevas(perfil, "puuid-lambda", Plataforma.LA2);
         assertThat(partidasDe(perfil)).isEqualTo(3);
         // Entre su última Actualización y esa Partida, Kapa jugó otras 2.
         List<String> intermedias = ids(39, 2, 2);

@@ -198,11 +198,14 @@ class IngestaRepositorio {
                                 puntaje_vision, dano_objetivos, torres, dragones, barones, rasgo_cs_10,
                                 rasgo_presion_temprana, rasgo_vision_colocada, rasgo_vision_negada,
                                 rasgo_participacion_kills, rasgo_kills_bajo_torre, rasgo_muertes,
-                                hechizo1, hechizo2, runa_principal, estilo_secundario, nivel_campeon)
+                                hechizo1, hechizo2, runa_principal, estilo_secundario, nivel_campeon,
+                                dano_recibido, centinelas_colocadas, centinelas_destruidas, centinelas_control,
+                                nivel_invocador)
                             VALUES (:partida, :perfil, :equipo, :rol, :campeon, :gano, :abandono, :salida, :k, :d, :a,
                                 :cs, :oro, :dano, :vision, :objetivos, :torres, :dragones, :barones, :cs10,
                                 :presion, :visionColocada, :visionNegada, :kp, :bajoTorre, :muertesMin,
-                                :hechizo1, :hechizo2, :runa, :estilo, :nivelCampeon)
+                                :hechizo1, :hechizo2, :runa, :estilo, :nivelCampeon,
+                                :danoRecibido, :colocadas, :destruidas, :control, :nivelInvocador)
                             RETURNING id""")
                     .param("partida", partidaId.get()).param("perfil", perfilId).param("equipo", j.equipo())
                     .param("rol", j.rol()).param("campeon", j.campeonId()).param("gano", j.gano())
@@ -221,6 +224,11 @@ class IngestaRepositorio {
                     .param("hechizo1", eq.hechizo1(), Types.INTEGER).param("hechizo2", eq.hechizo2(), Types.INTEGER)
                     .param("runa", eq.runaPrincipal(), Types.INTEGER).param("estilo", eq.estiloSecundario(), Types.INTEGER)
                     .param("nivelCampeon", eq.nivelCampeon(), Types.SMALLINT)
+                    .param("danoRecibido", j.equipos().danoRecibido(), Types.INTEGER)
+                    .param("colocadas", j.equipos().centinelasColocadas(), Types.SMALLINT)
+                    .param("destruidas", j.equipos().centinelasDestruidas(), Types.SMALLINT)
+                    .param("control", j.equipos().centinelasControl(), Types.SMALLINT)
+                    .param("nivelInvocador", j.equipos().nivelInvocador(), Types.SMALLINT)
                     .query(Long.class).single();
             guardarItems(participanteId, eq);
             guardarBuild(participanteId, eq.runas(), p.ordenes().get(j.puuid()));
@@ -343,6 +351,47 @@ class IngestaRepositorio {
                 .param("division", r.division(), Types.VARCHAR).param("lp", r.lp())
                 .param("victorias", r.victorias()).param("derrotas", r.derrotas())
                 .update() == 1;
+    }
+
+    /** Un Participante de una Partida guardada, con lo necesario para pedir su rango (KAN-79). */
+    record ParticipanteDePartida(int posicion, long perfilId, String puuid, String nombre, String etiqueta,
+            String region, Integer nivelInvocador) {
+    }
+
+    /**
+     * Participantes de la Partida guardada con ese id de Riot, por id guardado (posición 0 a 9); vacío si
+     * no existe. Los PUUID salen siempre de la base, nunca de la petición.
+     */
+    List<ParticipanteDePartida> participantesDePartida(String riotId) {
+        return jdbc.sql("""
+                        SELECT (row_number() OVER (ORDER BY x.id) - 1) AS posicion, x.perfil_id, f.puuid, f.nombre_juego, f.etiqueta, p.region_codigo, x.nivel_invocador
+                          FROM participante x JOIN perfil f ON f.id = x.perfil_id
+                          JOIN partida p ON p.id = x.partida_id
+                         WHERE p.riot_id = :riotId
+                         ORDER BY x.id""")
+                .param("riotId", riotId)
+                .query((rs, n) -> new ParticipanteDePartida(rs.getInt("posicion"), rs.getLong("perfil_id"), rs.getString("puuid"),
+                        rs.getString("nombre_juego"), rs.getString("etiqueta"), rs.getString("region_codigo"),
+                        rs.getObject("nivel_invocador", Integer.class)))
+                .list();
+    }
+
+    /** Último registro de rango de una cola con su fecha. */
+    record RangoGuardado(RangoImportado rango, Instant registradoEn) {
+    }
+
+    /** Rango de una cola guardado hace menos de {@code maxima} (el último registro), si lo hay. */
+    Optional<RangoGuardado> rangoReciente(long perfilId, int colaId, Duration maxima) {
+        return jdbc.sql("""
+                        SELECT tier_codigo, division, lp, victorias, derrotas, registrado_en FROM rango_registro
+                         WHERE perfil_id = :perfil AND cola_id = :cola
+                           AND registrado_en >= now() - make_interval(secs => :maxima)
+                         ORDER BY registrado_en DESC, id DESC LIMIT 1""")
+                .param("perfil", perfilId).param("cola", colaId).param("maxima", maxima.toSeconds())
+                .query((rs, n) -> new RangoGuardado(new RangoImportado(colaId, rs.getString("tier_codigo"),
+                        rs.getString("division"), rs.getInt("lp"), rs.getInt("victorias"), rs.getInt("derrotas")),
+                        rs.getTimestamp("registrado_en").toInstant()))
+                .optional();
     }
 
     /**

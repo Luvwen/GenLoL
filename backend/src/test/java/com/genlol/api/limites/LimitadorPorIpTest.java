@@ -33,13 +33,13 @@ public class LimitadorPorIpTest {
 
     private final Reloj reloj = new Reloj();
     private final LimitadorPorIp limitador = new LimitadorPorIp(
-            new LimitesProperties(true, Duration.ofMinutes(1), 3, 2, 1, 2, Duration.ofMinutes(10), Duration.ofMinutes(10), 0, 100),
+            new LimitesProperties(true, Duration.ofMinutes(1), 3, 2, 1, 1, 2, Duration.ofMinutes(10), Duration.ofMinutes(10), 0, 100),
             reloj);
 
     @Test
     void conElTopeDeClavesLlenoUnaClaveNuevaSeRechazaYLasConocidasSiguen() {
         var chico = new LimitadorPorIp(
-                new LimitesProperties(true, Duration.ofMinutes(1), 3, 2, 1, 2, Duration.ofMinutes(10), Duration.ofMinutes(10), 0, 2),
+                new LimitesProperties(true, Duration.ofMinutes(1), 3, 2, 1, 1, 2, Duration.ofMinutes(10), Duration.ofMinutes(10), 0, 2),
                 reloj);
         assertThat(chico.intentar("g|1", 3)).isZero();
         assertThat(chico.intentar("g|2", 3)).isZero();

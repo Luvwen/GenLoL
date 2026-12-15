@@ -38,10 +38,11 @@ class FiltrosResumenTest {
     }
 
     @Test
-    void losDiasVanDe1A90SinAjusteSilencioso() {
-        assertThat(FiltrosResumen.dias(1)).isEqualTo(1);
-        assertThat(FiltrosResumen.dias(90)).isEqualTo(90);
-        for (int dias : new int[] {0, -1, 91, Integer.MAX_VALUE}) {
+    void losDiasSoloAceptanLosPeriodosDelGraficoSinAjusteSilencioso() {
+        for (int dias : new int[] {1, 7, 30}) {
+            assertThat(FiltrosResumen.dias(dias)).isEqualTo(dias);
+        }
+        for (int dias : new int[] {0, -1, 2, 90, 91, Integer.MAX_VALUE}) {
             assertThatThrownBy(() -> FiltrosResumen.dias(dias)).isInstanceOf(ParametroInvalidoException.class);
         }
     }

@@ -47,6 +47,8 @@ record PartidaImportada(
             short barones,
             EstiloDeJuego estilo,
             /** Ítems, hechizos, nivel de campeón (KAN-45) y runas (KAN-69); nulos si faltan. */
-            Equipamiento equipamiento) {
+            Equipamiento equipamiento,
+            /** Daño recibido, centinelas y nivel de invocador (KAN-79); nulos si faltan. */
+            DatosEquipos equipos) {
     }
 }

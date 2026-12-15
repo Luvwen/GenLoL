@@ -123,6 +123,13 @@ class MotorDeEvaluacionTest {
         assertThat(notas.get(1L).nota()).isEqualByComparingTo("5.65");
     }
 
+    /** KAN-76: con la Fórmula vigente (v1, lineal) un desempeño promedio saca 5. */
+    @Test
+    void unDesempenoPromedioConLosPesosDeV1Saca5() {
+        assertThat(MotorDeEvaluacion.evaluar(partida(diez(Map.of())), V1))
+                .hasSize(10).allSatisfy(e -> assertThat(e.nota()).isEqualByComparingTo("5.00"));
+    }
+
     @Test
     void todasLasMetricasEnCeroNoDanErrorNiNaN() {
         List<DatosPartida.Participante> jugadores = diez(Map.of()).stream().map(MotorDeEvaluacionTest::enCero).toList();
