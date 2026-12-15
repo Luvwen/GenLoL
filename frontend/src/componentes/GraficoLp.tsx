@@ -1,5 +1,6 @@
-import { useId } from 'react'
-import type { PuntoLp } from '../api/perfiles'
+import { useId, useState } from 'react'
+import type { PeriodoLp, PuntoLp } from '../api/perfiles'
+import { formatoFecha } from '../formato'
 import { useIdioma } from '../i18n/idioma'
 import { TIERS_RIOT, textoRango } from './InsigniaRango'
 
@@ -84,11 +85,41 @@ export function geometriaLp(serie: unknown): Geometria | null {
 
 const redondear = (n: number) => Math.round(n * 10) / 10
 
+/**
+ * Un punto por intervalo (KAN-77): con 24 h, el último registro de cada hora; con 7 d y 30 d, el último
+ * de cada día. Los intervalos se miden en la zona horaria del navegador y solo cuentan los que tienen
+ * dato (no se interpola). Los registros mal formados se descartan; el resultado va de más viejo a más nuevo.
+ */
+export function agruparPuntos(serie: unknown, periodo: PeriodoLp): PuntoLp[] {
+  const ultimoPorIntervalo = new Map<string, PuntoValido>()
+  for (const p of puntosValidos(serie)) {
+    const f = new Date(p.instante)
+    const clave =
+      periodo === 1
+        ? `${f.getFullYear()}-${f.getMonth()}-${f.getDate()}-${f.getHours()}`
+        : `${f.getFullYear()}-${f.getMonth()}-${f.getDate()}`
+    ultimoPorIntervalo.set(clave, p) // puntosValidos ordena por fecha: el último en entrar es el más reciente
+  }
+  return [...ultimoPorIntervalo.values()]
+    .sort((a, b) => a.instante - b.instante)
+    .map(({ fecha, tier, division, lp }) => ({ fecha, tier, division, lp }))
+}
+
+const TOOLTIP = { ancho: 150, alto: 34 }
+
+/** Esquina del tooltip: centrado sobre el punto (o debajo si no hay lugar arriba) y siempre dentro del lienzo. */
+function posicionTooltip(x: number, y: number) {
+  const izquierda = Math.min(Math.max(x - TOOLTIP.ancho / 2, 2), ANCHO - TOOLTIP.ancho - 2)
+  const arriba = y - TOOLTIP.alto - 8
+  return { x: izquierda, y: arriba >= 2 ? arriba : y + 8 }
+}
+
 /** Gráfico de LP en SVG propio (sin librería, sin estilos inline). El texto del pie es su alternativa. */
-export function GraficoLp({ serie }: { serie: PuntoLp[] }) {
-  const { t } = useIdioma()
+export function GraficoLp({ serie, periodo = 30 }: { serie: PuntoLp[]; periodo?: PeriodoLp }) {
+  const { t, idioma } = useIdioma()
   const idPie = useId()
-  const geometria = geometriaLp(serie)
+  const [activo, setActivo] = useState<number | null>(null)
+  const geometria = geometriaLp(agruparPuntos(serie, periodo))
 
   if (!geometria) return <p className="grafico-lp__vacio">{t('lp.insuficientes')}</p>
 
@@ -101,10 +132,14 @@ export function GraficoLp({ serie }: { serie: PuntoLp[] }) {
         ? t('lp.cambioUno')
         : t('lp.cambios').replace('{n}', String(divisiones.length))
 
+  const textoPunto = (p: PuntoValido) => t('lp.punto').replace('{rango}', rango(p)).replace('{fecha}', formatoFecha(p.fecha, idioma))
+  const seleccionado = activo !== null && activo < validos.length ? activo : null
+  const caja = seleccionado === null ? { x: 0, y: 0 } : posicionTooltip(geometria.puntos[seleccionado].x, geometria.puntos[seleccionado].y)
+
   return (
     <figure className="grafico-lp" aria-labelledby={idPie}>
-      <svg className="grafico-lp__svg" viewBox={`0 0 ${ANCHO} ${ALTO}`} aria-hidden="true" focusable="false">
-        <polyline className="grafico-lp__linea" points={linea} fill="none" />
+      <svg className="grafico-lp__svg" viewBox={`0 0 ${ANCHO} ${ALTO}`} focusable="false">
+        <polyline aria-hidden="true" className="grafico-lp__linea" points={linea} fill="none" />
         {divisiones.map((m, i) => (
           <circle
             key={`d${i}`}
@@ -113,9 +148,54 @@ export function GraficoLp({ serie }: { serie: PuntoLp[] }) {
             cy={m.y}
             r={4}
             data-testid="marca-division"
+            aria-hidden="true"
           />
         ))}
-        <circle className="grafico-lp__pico" cx={pico.x} cy={pico.y} r={5} data-testid="marca-pico" />
+        <circle className="grafico-lp__pico" cx={pico.x} cy={pico.y} r={5} data-testid="marca-pico" aria-hidden="true" />
+        {geometria.puntos.map((p, i) => (
+          <circle
+            key={`p${i}`}
+            className="grafico-lp__punto"
+            cx={p.x}
+            cy={p.y}
+            r={3.5}
+            tabIndex={0}
+            role="img"
+            aria-label={textoPunto(validos[i])}
+            data-testid="punto-lp"
+            onMouseEnter={() => setActivo(i)}
+            onMouseLeave={() => setActivo((a) => (a === i ? null : a))}
+            onFocus={() => setActivo(i)}
+            onBlur={() => setActivo((a) => (a === i ? null : a))}
+            onKeyDown={(e) => e.key === 'Escape' && setActivo(null)}
+          />
+        ))}
+        {seleccionado !== null && (
+          <g className="grafico-lp__tooltip" aria-hidden="true" data-testid="tooltip-lp">
+            <rect
+              className="grafico-lp__tooltip-caja"
+              x={caja.x}
+              y={caja.y}
+              width={TOOLTIP.ancho}
+              height={TOOLTIP.alto}
+              rx={4}
+            />
+            <text
+              className="grafico-lp__tooltip-texto"
+              x={caja.x + 8}
+              y={caja.y + 14}
+            >
+              {rango(validos[seleccionado])}
+            </text>
+            <text
+              className="grafico-lp__tooltip-fecha"
+              x={caja.x + 8}
+              y={caja.y + 27}
+            >
+              {formatoFecha(validos[seleccionado].fecha, idioma)}
+            </text>
+          </g>
+        )}
       </svg>
       <figcaption id={idPie} className="grafico-lp__pie">
         <span className="solo-lector">

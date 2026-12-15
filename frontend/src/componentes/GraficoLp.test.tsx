@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { PuntoLp } from '../api/perfiles'
 import { renderizar } from '../test-utils'
-import { geometriaLp, GraficoLp, valorLp } from './GraficoLp'
+import { agruparPuntos, geometriaLp, GraficoLp, valorLp } from './GraficoLp'
 import { SelectorIdioma } from './SelectorIdioma'
 
 const punto = (dia: number, tier: string, division: string | null, lp: number): PuntoLp => ({
@@ -98,13 +98,94 @@ describe('geometría del gráfico de LP', () => {
   })
 })
 
+/** Registro en hora local del navegador (los intervalos se miden en esa zona). */
+const local = (mes: number, dia: number, hora: number, minuto: number, tier: string, division: string | null, lp: number): PuntoLp => ({
+  fecha: new Date(2026, mes - 1, dia, hora, minuto).toISOString(),
+  tier,
+  division,
+  lp,
+})
+
+describe('agrupación por período (KAN-77)', () => {
+  const SERIE_HORAS = [
+    local(11, 5, 10, 5, 'GOLD', 'II', 50),
+    local(11, 5, 10, 50, 'GOLD', 'II', 70),
+    local(11, 5, 13, 10, 'GOLD', 'I', 5),
+    local(11, 6, 10, 20, 'GOLD', 'I', 25),
+  ]
+
+  it('24 h: el último registro de cada hora, sin puntos en las horas sin dato', () => {
+    const r = agruparPuntos(SERIE_HORAS, 1)
+    expect(r.map((p) => p.lp)).toEqual([70, 5, 25])
+  })
+
+  it('7 d y 30 d: el último registro de cada día', () => {
+    expect(agruparPuntos(SERIE_HORAS, 7).map((p) => p.lp)).toEqual([5, 25])
+    expect(agruparPuntos(SERIE_HORAS, 30).map((p) => p.lp)).toEqual([5, 25])
+  })
+
+  it('ordena aunque lleguen desordenados y descarta los inválidos', () => {
+    const r = agruparPuntos([SERIE_HORAS[3], { ...SERIE_HORAS[0], tier: 'x' }, SERIE_HORAS[2]], 7)
+    expect(r.map((p) => p.lp)).toEqual([5, 25])
+    expect(agruparPuntos('nada', 1)).toEqual([])
+  })
+})
+
+describe('tooltip de los puntos (KAN-77)', () => {
+  const SERIE_TT = [local(11, 5, 10, 5, 'GOLD', 'II', 50), local(11, 5, 13, 10, 'PLATINUM', 'IV', 5)]
+
+  it('un punto por intervalo con dato y sin tooltip hasta interactuar', () => {
+    renderizar(<GraficoLp serie={[...SERIE_TT, local(11, 5, 13, 40, 'PLATINUM', 'IV', 15)]} periodo={1} />)
+    expect(screen.getAllByTestId('punto-lp')).toHaveLength(2)
+    expect(screen.queryByTestId('tooltip-lp')).toBeNull()
+  })
+
+  it('al pasar el mouse muestra tier, división, LP y fecha/hora, y se va al salir', async () => {
+    renderizar(<GraficoLp serie={SERIE_TT} periodo={1} />)
+    const puntos = screen.getAllByTestId('punto-lp')
+
+    await userEvent.hover(puntos[1])
+    const tooltip = screen.getByTestId('tooltip-lp')
+    expect(tooltip).toHaveTextContent('Platino IV 5 LP')
+    expect(tooltip).toHaveTextContent(/5 nov 2026/)
+    expect(tooltip).toHaveTextContent(/13:10/)
+    expect(document.querySelector('[style]')).toBeNull()
+
+    await userEvent.unhover(puntos[1])
+    expect(screen.queryByTestId('tooltip-lp')).toBeNull()
+  })
+
+  it('con foco de teclado muestra lo mismo; Escape lo cierra; cada punto tiene nombre accesible', async () => {
+    renderizar(<GraficoLp serie={[SERIE_TT[0], local(11, 6, 13, 10, 'PLATINUM', 'IV', 5)]} periodo={7} />)
+    await userEvent.tab()
+    expect(screen.getAllByTestId('punto-lp')[0]).toHaveFocus()
+    expect(screen.getByTestId('tooltip-lp')).toHaveTextContent('Oro II 50 LP')
+    expect(screen.getAllByTestId('punto-lp')[0]).toHaveAccessibleName(/Oro II 50 LP, .*2026/)
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByTestId('tooltip-lp')).toBeNull()
+    await userEvent.tab()
+    expect(screen.getByTestId('tooltip-lp')).toHaveTextContent('Platino IV 5 LP')
+  })
+
+  it('no interpreta HTML del dato', async () => {
+    renderizar(<GraficoLp serie={[{ ...SERIE_TT[0], tier: '<img src=x onerror=alert(1)>' }, SERIE_TT[1]]} periodo={1} />)
+    expect(document.querySelector('img')).toBeNull()
+  })
+
+  it('sin registros en el período: estado vacío', () => {
+    renderizar(<GraficoLp serie={[]} periodo={1} />)
+    expect(screen.getByText('Todavía no hay registros de rango en esta cola.')).toBeInTheDocument()
+  })
+})
+
 describe('GraficoLp', () => {
   it('dibuja la línea, las marcas y una alternativa textual', () => {
     renderizar(<GraficoLp serie={SERIE} />)
 
     expect(screen.getAllByTestId('marca-division')).toHaveLength(2)
     expect(screen.getByTestId('marca-pico')).toBeInTheDocument()
-    expect(document.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getAllByTestId('punto-lp')).toHaveLength(4)
     const figura = screen.getByRole('figure')
     expect(figura).toHaveAccessibleName('De Oro II 60 LP a Oro II 70 LP. Pico: Oro I 90 LP. 2 cambios de división.')
     // Sin estilos inline: la CSP (style-src 'self') los bloquearía.

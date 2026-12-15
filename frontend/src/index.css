@@ -763,6 +763,11 @@
     background: var(--superficie);
   }
 
+  .lateral__selector--periodo {
+    grid-template-columns: repeat(3, 1fr);
+    background: var(--fondo);
+  }
+
   .lateral__opcion {
     min-height: 2.25rem;
     border: 0;
@@ -885,6 +890,43 @@
     fill: var(--rango-oro);
     stroke: var(--fondo);
     stroke-width: 2;
+  }
+
+  .grafico-lp__punto {
+    fill: var(--superficie-alta);
+    stroke: var(--acento);
+    stroke-width: 1.5;
+    cursor: pointer;
+    outline: none;
+
+    &:hover,
+    &:focus-visible {
+      fill: var(--acento);
+      stroke: var(--texto);
+    }
+  }
+
+  .grafico-lp__tooltip {
+    pointer-events: none;
+  }
+
+  .grafico-lp__tooltip-caja {
+    fill: var(--superficie-alta);
+    stroke: var(--borde);
+  }
+
+  .grafico-lp__tooltip-texto,
+  .grafico-lp__tooltip-fecha {
+    font-size: 9px;
+  }
+
+  .grafico-lp__tooltip-texto {
+    fill: var(--texto);
+    font-weight: 600;
+  }
+
+  .grafico-lp__tooltip-fecha {
+    fill: var(--texto-suave);
   }
 
   .grafico-lp__pie {

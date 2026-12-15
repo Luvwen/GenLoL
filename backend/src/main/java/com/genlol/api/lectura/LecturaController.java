@@ -149,7 +149,7 @@ class LecturaController {
 
     /**
      * {@code GET /perfiles/la2/Nombre-TAG/lp?cola=420&dias=30}: serie de LP de Solo/Duo o Flex en los
-     * últimos días (1 a 90; por defecto Solo/Duo y 30). Sin registros: lista vacía. No consulta a Riot.
+     * últimos días (1, 7 o 30; por defecto Solo/Duo y 30). Sin registros: lista vacía. No consulta a Riot.
      */
     @ApiResponses({
             @ApiResponse(responseCode = "200"),

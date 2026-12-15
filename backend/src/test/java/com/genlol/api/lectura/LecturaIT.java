@@ -586,7 +586,7 @@ class LecturaIT {
         riot.resetRequests();
 
         JsonNode treinta = ok("/perfiles/la2/Escalador-LAS/lp");
-        JsonNode noventa = ok("/perfiles/la2/Escalador-LAS/lp?cola=420&dias=90");
+        JsonNode siete = ok("/perfiles/la2/Escalador-LAS/lp?cola=420&dias=7");
         JsonNode flex = ok("/perfiles/la2/Escalador-LAS/lp?cola=440&dias=30");
 
         assertThat(treinta).hasSize(2);
@@ -594,17 +594,18 @@ class LecturaIT {
         assertThat(treinta.get(1).get("tier").asString()).isEqualTo("GOLD");
         assertThat(treinta.get(1).get("division").asString()).isEqualTo("IV");
         assertThat(treinta.get(1).get("fecha").asString()).isNotBlank();
-        assertThat(noventa).hasSize(3);
-        assertThat(noventa.get(0).get("lp").asInt()).isEqualTo(90);
+        assertThat(siete).singleElement().satisfies(p -> assertThat(p.get("tier").asString()).isEqualTo("GOLD"));
         assertThat(flex).singleElement().satisfies(p -> assertThat(p.get("tier").asString()).isEqualTo("BRONZE"));
         assertThat(ok("/perfiles/la2/Escalador-LAS/lp?dias=1")).isEmpty();
+        assertThat(ok("/perfiles/la2/Escalador-LAS/lp?cola=420&dias=30")).hasSize(2);
         assertThat(riot.getAllServeEvents()).isEmpty();
     }
 
     @Test
     void elResumenYLaSerieValidanLosParametrosYNoImportan() throws Exception {
         for (String ruta : new String[] {"/resumen?cola=1700", "/resumen?cola=abc", "/resumen?cola=420%27", "/lp?cola=450",
-                "/lp?dias=0", "/lp?dias=91", "/lp?dias=abc", "/lp?cola=420&dias=-5"}) {
+                "/lp?dias=0", "/lp?dias=2", "/lp?dias=90", "/lp?dias=99999", "/lp?dias=abc",
+                "/lp?cola=420&dias=-5"}) {
             assertThat(problema("/perfiles/la2/Alguien-LAS" + ruta, 400).get("codigo").asString()).as(ruta)
                     .isEqualTo("PARAMETRO_INVALIDO");
         }

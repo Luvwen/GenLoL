@@ -146,17 +146,19 @@ export type Resumen = { campeones: ResumenCampeon[]; jugasteCon: CompaneroFrecue
 
 export type PuntoLp = { fecha: string; tier: string; division: string | null; lp: number }
 
-/** Días del gráfico de LP (KAN-42). */
-export const DIAS_LP = 30
+/** Períodos del gráfico de LP en días (KAN-77): 24 h, 7 d y 30 d. Coincide con la lista cerrada del servidor. */
+export const PERIODOS_LP = [1, 7, 30] as const
+export type PeriodoLp = (typeof PERIODOS_LP)[number]
+export const PERIODO_LP_POR_DEFECTO: PeriodoLp = 30
 
 /** Campeones y "jugaste con" de la temporada en curso para una cola (KAN-40). Nunca importa. */
 /** Resumen de la temporada; sin cola, todas (el historial también lo pide por sus pestañas, KAN-58). */
 export const obtenerResumen = (region: CodigoRegion, riotId: RiotId, cola: ColaRango | ColaHistorial | undefined, signal?: AbortSignal) =>
   apiGet<Resumen>(`${base(region, riotId)}/resumen${cola === undefined ? '' : `?cola=${cola}`}`, signal)
 
-/** Serie de LP de los últimos 30 días, de la más vieja a la más nueva (KAN-40). Nunca importa. */
-export const obtenerSerieLp = (region: CodigoRegion, riotId: RiotId, cola: ColaRango, signal?: AbortSignal) =>
-  apiGet<PuntoLp[]>(`${base(region, riotId)}/lp?cola=${cola}&dias=${DIAS_LP}`, signal)
+/** Serie de LP del período (1, 7 o 30 días), de la más vieja a la más nueva (KAN-40, KAN-77). Nunca importa. */
+export const obtenerSerieLp = (region: CodigoRegion, riotId: RiotId, cola: ColaRango, dias: PeriodoLp, signal?: AbortSignal) =>
+  apiGet<PuntoLp[]>(`${base(region, riotId)}/lp?cola=${cola}&dias=${dias}`, signal)
 
 /** Coincide con el tamaño por defecto del servidor, que es el de la primera página del Perfil. */
 export const TAMANO_PAGINA = 20

@@ -10,7 +10,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | `GET /partidas/{idDeRiot}` | El detalle de una Partida: los dos equipos con resultado, kills y objetivos, y los Participantes ordenados por Puesto, con Nota, Desglose, rasgos de estilo, equipamiento y duo (KAN-47). |
 | `GET /perfiles/{region}/{Nombre-TAG}/personajes/{campeonId}/rasgos` | Fortalezas y Puntos débiles del jugador con un personaje (KAN-32). No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/resumen?cola=420` | Campeones más jugados y "jugaste con" de la temporada en curso (KAN-40). Sin `cola`, todas. No importa: un Perfil no guardado da 404. |
-| `GET /perfiles/{region}/{Nombre-TAG}/lp?cola=420&dias=30` | Serie de LP de Solo/Duo (420, por defecto) o Flex (440) en los últimos `dias` (1 a 90, por defecto 30), de la más vieja a la más nueva (KAN-40). No importa. |
+| `GET /perfiles/{region}/{Nombre-TAG}/lp?cola=420&dias=30` | Serie de LP de Solo/Duo (420, por defecto) o Flex (440) en los últimos `dias` (solo 1, 7 o 30; por defecto 30), de la más vieja a la más nueva (KAN-40). No importa. |
 | `POST /perfiles/{region}/{Nombre-TAG}/actualizar` | La Actualización a demanda (KAN-14). |
 
 ## Reglas
@@ -67,7 +67,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `cola` es una lista cerrada: 400, 420, 440, 450 o 490. Cualquier otro valor da 400.
   - `campeones`: hasta 20, ordenados por partidas. Cada uno trae `campeonId`, `partidas`, `victorias`, `winrate`, `kda` ((K + A) / max(M, 1)), `notaPromedio` (null si ninguna tiene Nota, como en ARAM) y, desde KAN-57, los promedios por Partida `asesinatosPromedio`, `muertesPromedio`, `asistenciasPromedio` y `csPromedio` (un decimal), y `csPorMinuto` (CS total sobre la duración total, un decimal; null si la duración suma 0).
   - `jugasteCon`: quienes jugaron en el mismo equipo al menos 2 Partidas, hasta 10. Solo `nombre` y `etiqueta`, más `partidas`, `victorias` y `winrate`.
-- **Serie de LP** (KAN-40): cada punto trae `fecha`, `tier`, `division` y `lp`, tal como se registraron (ver Perfil). `cola` solo acepta 420 o 440, y `dias` va de 1 a 90; fuera de rango da 400, sin ajuste silencioso. Sin registros, `[]`.
+- **Serie de LP** (KAN-40): cada punto trae `fecha`, `tier`, `division` y `lp`, tal como se registraron (ver Perfil). `cola` solo acepta 420 o 440, y `dias` solo acepta 1, 7 o 30 (KAN-77); cualquier otro valor da 400, sin ajuste silencioso. Sin registros, `[]`.
 - **Límite por IP**: `/resumen`, `/lp` y `/partidas` cuentan como los rasgos por personaje (límite general y control de enumeración de Perfiles).
 - **Datos expuestos**: no se exponen PUUID ni ids internos. Las Partidas se identifican por su id de Riot.
 - **Caché**: todas las respuestas llevan `Cache-Control: no-store`.
