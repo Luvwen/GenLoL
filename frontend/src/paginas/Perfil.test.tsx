@@ -139,6 +139,18 @@ describe('pantalla de Perfil', () => {
     expect(document.querySelectorAll('.historial > li')).toHaveLength(1)
   })
 
+  it('mantiene la grilla: columna lateral y principal dentro de .perfil__cuerpo (KAN-73)', async () => {
+    api({ [`GET ${RUTA}`]: { cuerpo: perfil() } })
+    renderizarPerfil()
+
+    await screen.findByRole('heading', { name: 'Jugador Uno#LAS' })
+    const cuerpo = document.querySelector('.perfil__cuerpo')!
+    expect(cuerpo.closest('.perfil')).not.toBeNull()
+    expect(cuerpo.children).toHaveLength(2)
+    expect(cuerpo.children[0]).toHaveClass('lateral')
+    expect(cuerpo.children[1]).toHaveClass('perfil__principal')
+  })
+
   it('sin Partidas muestra el estado vacío', async () => {
     api({ [`GET ${RUTA}`]: { cuerpo: perfil({ historial: { items: [], pagina: 0, tamano: 20, hayMas: false } }) } })
     renderizarPerfil()

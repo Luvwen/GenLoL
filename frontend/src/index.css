@@ -48,7 +48,7 @@
     --radio: 0.75rem;
     --radio-medio: 0.5rem;
     --radio-chico: 0.375rem;
-    --ancho-maximo: 72rem;
+    --ancho-maximo: 88rem;
 
     --fondo: #0d121c;
     --superficie: #141b27;
@@ -461,6 +461,9 @@
   .perfil {
     display: grid;
     gap: var(--espacio-4);
+    /* La grilla del cuerpo responde al ancho del Perfil, no al del viewport (admite un sidebar). */
+    container-type: inline-size;
+    container-name: perfil;
   }
 
   .perfil__region {
@@ -720,9 +723,9 @@
     min-width: 0;
   }
 
-  @media (min-width: 60rem) {
+  @container perfil (min-width: 60rem) {
     .perfil__cuerpo {
-      grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
+      grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr);
     }
   }
 
