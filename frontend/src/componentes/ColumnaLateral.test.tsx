@@ -130,8 +130,30 @@ describe('resúmenes', () => {
     const enlace = screen.getByRole('link')
     expect(enlace).toHaveAttribute('href', '/perfil/la2/Jugador%20Uno-LAS/personaje/103')
     expect(enlace).toHaveTextContent(
-      'Campeón 103Nota 6,9152 CS (6,8/min)KDA 3,60Promedio de asesinatos, muertes y asistencias: 7,1/4,2/8,058 % de victorias24 partidas',
+      'Campeón 103152 CS (6,8/min)KDA 3,60Promedio de asesinatos, muertes y asistencias: 7,1/4,2/8,058 % de victorias24 partidasNota 6,9',
     )
+  })
+
+  it('la Nota va en una 4ª columna, después de WR/partidas, y no en la columna del campeón', () => {
+    renderizar(<ResumenCampeones campeones={[campeon({})]} region="la2" riotId={RIOT_ID} />)
+    const celdas = Array.from(screen.getByRole('link').querySelectorAll(':scope > .fila-campeon__celda'))
+    expect(celdas).toHaveLength(4)
+    expect(celdas[0]).not.toHaveTextContent('6,9')
+    expect(celdas[2]).toHaveTextContent('24 partidas')
+    expect(celdas[3]).toHaveTextContent('Nota 6,9')
+  })
+
+  it('la Nota de la 4ª columna lleva el color de su nivel', () => {
+    renderizar(<ResumenCampeones campeones={[campeon({ notaPromedio: 7 })]} region="la2" riotId={RIOT_ID} />)
+    const celdas = screen.getByRole('link').querySelectorAll(':scope > .fila-campeon__celda')
+    expect(celdas[3].querySelector('.fila-campeon__nota')).toHaveClass('nivel-6')
+  })
+
+  it('sin Nota la 4ª columna muestra "—" y mantiene la columna', () => {
+    renderizar(<ResumenCampeones campeones={[campeon({ notaPromedio: null })]} region="la2" riotId={RIOT_ID} />)
+    const celdas = screen.getByRole('link').querySelectorAll(':scope > .fila-campeon__celda')
+    expect(celdas).toHaveLength(4)
+    expect(celdas[3]).toHaveTextContent('—')
   })
 
   it('KDA, WR y Nota usan la escala de KAN-55, incluido el límite inferior', () => {

@@ -927,8 +927,8 @@
   }
 
   .fila-campeon {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: var(--espacio-4);
+    grid-template-columns: minmax(0, 1fr) 4.25rem 3.75rem 2.25rem;
+    gap: var(--espacio-3);
     align-items: center;
     margin-block: var(--espacio-1);
   }
@@ -974,8 +974,7 @@
   }
 
   .fila-campeon__nota {
-    flex: none;
-    font-size: var(--texto-xs);
+    font-size: var(--texto-sm);
     font-weight: 650;
   }
 
