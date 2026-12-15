@@ -280,6 +280,54 @@ class RecalculoIT {
         assertThat(notas("LA2_76000", "v2")).isEqualTo(v2);
     }
 
+    /** KAN-76: V18 dejó v1 vigente; v2 sigue en la base, con su curva, y se puede reproducir. */
+    @Test
+    void trasV18LaVigenteEsV1ElRecalculoCompletaLasPartidasSoloConV2YEsIdempotente() {
+        assertThat(jdbc.queryForList("SELECT codigo FROM formula_version WHERE vigente", String.class))
+                .containsExactly("v1");
+        assertThat(jdbc.queryForObject("SELECT curva FROM formula_version WHERE codigo = 'v1'", String.class))
+                .isEqualTo("LINEAL");
+        assertThat(jdbc.queryForObject("SELECT curva FROM formula_version WHERE codigo = 'v2'", String.class))
+                .isEqualTo("SUAVE");
+        assertThat(Curva.valueOf("SUAVE")).isEqualTo(Curva.SUAVE);
+
+        // Estado previo a V18: v2 vigente y de lectura, con una Partida evaluada solo con v2.
+        importar(partida("LA2_77000", 420, -1));
+        cambiarVigenteA("v2");
+        recalculo.recalcular();
+        assertThat(versionDeLectura()).isEqualTo("v2");
+        importar(partida("LA2_77001", 420, -1));
+        // Con v2 como lectura la Partida nueva se evalúa solo con v2.
+        assertThat(filas("evaluacion", "LA2_77001", "v1")).isZero();
+        var v2 = notas("LA2_77001", "v2");
+
+        // Lo que hace V18.
+        jdbc.update("UPDATE formula_version SET vigente = false WHERE codigo = 'v2'");
+        jdbc.update("UPDATE formula_version SET vigente = true WHERE codigo = 'v1'");
+        evaluacion.invalidarFormula();
+        assertThat(versionDeLectura()).isEqualTo("v2");
+
+        var primera = recalculo.recalcular().orElseThrow();
+
+        assertThat(primera.version()).isEqualTo("v1");
+        assertThat(primera.completo()).isTrue();
+        assertThat(primera.recalculadas()).isGreaterThanOrEqualTo(1);
+        assertThat(versionDeLectura()).isEqualTo("v1");
+        assertThat(notas("LA2_77001", "v1")).hasSize(10);
+        var v1 = notas("LA2_77001", "v1");
+        // v2 se conserva y la curva suave sube las Notas.
+        assertThat(notas("LA2_77001", "v2")).isEqualTo(v2);
+        for (int i = 0; i < v1.size(); i++) {
+            assertThat((BigDecimal) v2.get(i).get("nota")).isGreaterThanOrEqualTo((BigDecimal) v1.get(i).get("nota"));
+        }
+
+        var segunda = recalculo.recalcular().orElseThrow();
+
+        assertThat(segunda).isEqualTo(new RecalculoService.Resultado("v1", 0, 0, 0, true));
+        assertThat(notas("LA2_77001", "v1")).isEqualTo(v1);
+        assertThat(versionDeLectura()).isEqualTo("v1");
+    }
+
     @Test
     void mientrasDuraElRecalculoLasPartidasNuevasSeEvaluanConAmbasVersiones() {
         cambiarVigenteA("v2-test");
