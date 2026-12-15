@@ -44,6 +44,14 @@ class Circuito {
         }
     }
 
+    /**
+     * Solo consulta, sin tomar la llamada de prueba: falso si está abierto o semiabierto. Las consultas de
+     * baja prioridad (terceros) nunca son la llamada de prueba ni informan resultado.
+     */
+    synchronized boolean cerrado() {
+        return abiertoHasta.equals(Instant.MIN) && !semiabierto;
+    }
+
     synchronized void exito() {
         fallasSeguidas = 0;
         semiabierto = false;

@@ -76,6 +76,11 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(screen.getByText('Puesto 1')).toBeInTheDocument()
   })
 
+  it('la Nota máxima (10,0) sigue con su clase de nivel', () => {
+    fila(partida({ nota: 10, puesto: 1 }))
+    expect(screen.getByText('10,0').closest('.calificacion__nota')).toHaveClass('nivel-8')
+  })
+
   it('ids desconocidos de Data Dragon dan marcadores con texto, del mismo tamaño', async () => {
     fila()
     await screen.findByRole('img', { name: 'Sombrero' })
@@ -183,7 +188,8 @@ describe('fila desplegable (KAN-68)', () => {
     await userEvent.click(flecha())
     await userEvent.click(flecha())
     expect(screen.getByRole('tab', { name: 'Nota y rasgos' })).toHaveAttribute('aria-selected', 'true')
-    expect(pedidos.map((p) => new URL(p.url).pathname)).toEqual(['/partidas/LA2_1'])
+    // Los rangos se piden al abrir Resumen (KAN-80) y no se repiten al reabrir.
+    expect(pedidos.map((p) => new URL(p.url).pathname)).toEqual(['/partidas/LA2_1', '/partidas/LA2_1/rangos'])
   })
 
   it('muestra la carga; si falla, el error con Reintentar y sin reintento automático', async () => {
@@ -199,7 +205,8 @@ describe('fila desplegable (KAN-68)', () => {
     expect(panel()).toContainElement(document.activeElement as HTMLElement)
     expect(await screen.findByRole('tab', { name: 'Resumen' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(pedidos).toHaveLength(2)
+    // Detalle fallido y reintentado: dos pedidos, más los rangos de Resumen (KAN-80).
+    expect(pedidos.filter((p) => !p.url.endsWith('/rangos'))).toHaveLength(2)
   })
 
   it('al desmontar la fila se cancela el pedido en curso', async () => {

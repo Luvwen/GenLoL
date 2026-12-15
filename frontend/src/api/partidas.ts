@@ -67,6 +67,14 @@ export type Participante = {
   duo?: boolean
   /** Desde KAN-69; null o ausente en Partidas guardadas antes. */
   build?: Build | null
+  /** Desde KAN-79; null o ausentes en Partidas guardadas antes o con una API anterior. */
+  danoRecibido?: number | null
+  centinelasColocadas?: number | null
+  centinelasDestruidas?: number | null
+  centinelasControl?: number | null
+  nivelInvocador?: number | null
+  /** 0-9: la misma clave que usa /rangos. */
+  posicion?: number
 }
 
 /** Un equipo de la Partida (KAN-47): resultado y kills salen de sus Participantes; objetivos null si no hay dato. */
@@ -99,3 +107,18 @@ export type Partida = {
 export const ID_PARTIDA = /^[A-Z0-9]{2,5}_[0-9]{1,15}$/
 
 export const obtenerPartida = (id: string, signal?: AbortSignal) => apiGet<Partida>(`/partidas/${segmento(id)}`, signal)
+
+/** Rango de un Participante (KAN-80); tier null = sin rango o no se pudo obtener. */
+export type RangoParticipante = {
+  posicion: number
+  nombre: string
+  etiqueta: string
+  tier: string | null
+  division: string | null
+  lp: number | null
+  nivelInvocador: number | null
+}
+
+/** Rango de los 10 jugadores, a demanda (el servidor limita a 5 por minuto). */
+export const obtenerRangos = (id: string, signal?: AbortSignal) =>
+  apiGet<RangoParticipante[]>(`/partidas/${segmento(id)}/rangos`, signal)

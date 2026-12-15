@@ -15,7 +15,7 @@ class EquiposPartidaTest {
     private static Respuestas.Participante jugador(int equipo, boolean gano, int kills) {
         return new Respuestas.Participante("N", "T", equipo, "TOP", 1, gano, false, kills, 1, 1, 100, 9000, 10000, 20,
                 2000, null, null, EstadoNota.COLA_NO_EVALUABLE, List.of(), null, Collections.nCopies(7, null), null,
-                null, null, null, null, false, null);
+                null, null, null, null, false, null, null, null, null, null, null, 0);
     }
 
     private static List<Respuestas.Participante> diez() {
@@ -34,11 +34,17 @@ class EquiposPartidaTest {
     }
 
     @Test
+    void sumaElOroDeCadaEquipo() {
+        assertThat(EquiposPartida.armar(diez(), Map.of())).extracting(Respuestas.Equipo::oro)
+                .containsExactly(5 * 9000, 5 * 9000);
+    }
+
+    @Test
     void agregaLosObjetivosGuardadosYSinTeamsQuedanNulos() {
         var equipos = EquiposPartida.armar(diez(), Map.of(100, new EquiposPartida.Objetivos(8, 1, 3, 1, 1)));
 
-        assertThat(equipos.get(0)).isEqualTo(new Respuestas.Equipo(100, false, 35, 8, 1, 3, 1, 1));
-        assertThat(equipos.get(1)).isEqualTo(new Respuestas.Equipo(200, true, 10, null, null, null, null, null));
+        assertThat(equipos.get(0)).isEqualTo(new Respuestas.Equipo(100, false, 35, 45000, 8, 1, 3, 1, 1));
+        assertThat(equipos.get(1)).isEqualTo(new Respuestas.Equipo(200, true, 10, 45000, null, null, null, null, null));
         assertThat(EquiposPartida.armar(List.of(), Map.of())).isEmpty();
     }
 }

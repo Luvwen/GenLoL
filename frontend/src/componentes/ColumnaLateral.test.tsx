@@ -76,7 +76,7 @@ describe('columna lateral', () => {
     expect(screen.getAllByRole('status').length).toBeGreaterThan(0)
     expect(await screen.findByRole('figure')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Solo/Duo' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('heading', { name: 'LP de Solo/Duo en 30 días' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'LP de Solo/Duo en los últimos 30 días' })).toBeInTheDocument()
     expect(fetchMock.mock.calls.map(([url]) => new URL(url as string).search)).toEqual(
       expect.arrayContaining(['?cola=420&dias=30', '?cola=420']),
     )
@@ -99,6 +99,28 @@ describe('columna lateral', () => {
     expect(screen.getByRole('figure')).toHaveTextContent('Pico: Plata I 60 LP')
     expect(screen.getByText(/Aparecen acá quienes estuvieron en tu equipo/)).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => (url as string).endsWith('/lp?cola=440&dias=30'))).toBe(true)
+  })
+
+  it('el selector de período pide 24 h, 7 d y 30 d, conserva la cola y cambia el título', async () => {
+    const fetchMock = api()
+    columna()
+    await screen.findByText('12 partidas')
+    const pedidos = () => fetchMock.mock.calls.map(([url]) => url as string)
+    expect(screen.getByRole('group', { name: 'Lapso' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '30 d' })).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Flex' }))
+    await userEvent.click(screen.getByRole('button', { name: '24 h' }))
+    expect(screen.getByRole('button', { name: '24 h' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Flex' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'LP de Flex en las últimas 24 horas' })).toBeInTheDocument()
+    await screen.findByRole('figure')
+    expect(pedidos().some((u) => u.endsWith('/lp?cola=440&dias=1'))).toBe(true)
+
+    await userEvent.click(screen.getByRole('button', { name: '7 d' }))
+    expect(screen.getByRole('heading', { name: 'LP de Flex en los últimos 7 días' })).toBeInTheDocument()
+    await screen.findByRole('figure')
+    expect(pedidos().some((u) => u.endsWith('/lp?cola=440&dias=7'))).toBe(true)
   })
 
   it('un error deja reintentar', async () => {
@@ -130,8 +152,30 @@ describe('resúmenes', () => {
     const enlace = screen.getByRole('link')
     expect(enlace).toHaveAttribute('href', '/perfil/la2/Jugador%20Uno-LAS/personaje/103')
     expect(enlace).toHaveTextContent(
-      'Campeón 103Nota 6,9152 CS (6,8/min)KDA 3,60Promedio de asesinatos, muertes y asistencias: 7,1/4,2/8,058 % de victorias24 partidas',
+      'Campeón 103152 CS (6,8/min)KDA 3,60Promedio de asesinatos, muertes y asistencias: 7,1/4,2/8,058 % de victorias24 partidasNota 6,9',
     )
+  })
+
+  it('la Nota va en una 4ª columna, después de WR/partidas, y no en la columna del campeón', () => {
+    renderizar(<ResumenCampeones campeones={[campeon({})]} region="la2" riotId={RIOT_ID} />)
+    const celdas = Array.from(screen.getByRole('link').querySelectorAll(':scope > .fila-campeon__celda'))
+    expect(celdas).toHaveLength(4)
+    expect(celdas[0]).not.toHaveTextContent('6,9')
+    expect(celdas[2]).toHaveTextContent('24 partidas')
+    expect(celdas[3]).toHaveTextContent('Nota 6,9')
+  })
+
+  it('la Nota de la 4ª columna lleva el color de su nivel', () => {
+    renderizar(<ResumenCampeones campeones={[campeon({ notaPromedio: 7 })]} region="la2" riotId={RIOT_ID} />)
+    const celdas = screen.getByRole('link').querySelectorAll(':scope > .fila-campeon__celda')
+    expect(celdas[3].querySelector('.fila-campeon__nota')).toHaveClass('nivel-6')
+  })
+
+  it('sin Nota la 4ª columna muestra "—" y mantiene la columna', () => {
+    renderizar(<ResumenCampeones campeones={[campeon({ notaPromedio: null })]} region="la2" riotId={RIOT_ID} />)
+    const celdas = screen.getByRole('link').querySelectorAll(':scope > .fila-campeon__celda')
+    expect(celdas).toHaveLength(4)
+    expect(celdas[3]).toHaveTextContent('—')
   })
 
   it('KDA, WR y Nota usan la escala de KAN-55, incluido el límite inferior', () => {

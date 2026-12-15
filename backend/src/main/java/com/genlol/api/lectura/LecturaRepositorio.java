@@ -267,7 +267,9 @@ class LecturaRepositorio {
                         SELECT x.id, x.perfil_id, f.nombre_juego, f.etiqueta, x.equipo, x.rol, x.campeon_id, x.gano,
                                x.abandono, x.asesinatos, x.muertes, x.asistencias, x.cs, x.oro, x.dano_campeones,
                                x.puntaje_vision, x.dano_objetivos, x.hechizo1, x.hechizo2, x.runa_principal,
-                               x.estilo_secundario, x.nivel_campeon, e.nota, e.puesto,
+                               x.estilo_secundario, x.nivel_campeon, x.dano_recibido, x.centinelas_colocadas,
+                               x.centinelas_destruidas, x.centinelas_control, x.nivel_invocador,
+                               (row_number() OVER (ORDER BY x.id) - 1) AS posicion, e.nota, e.puesto,
                                e.participante_id IS NOT NULL AS evaluado, p.es_remake, c.evaluable
                           FROM participante x JOIN perfil f ON f.id = x.perfil_id
                           JOIN partida p ON p.id = x.partida_id JOIN cola c ON c.id = p.cola_id
@@ -290,7 +292,10 @@ class LecturaRepositorio {
                         List.copyOf(desglose.getOrDefault(id, List.of())), null,
                         slots(items.get(id)), (Integer) rs.getObject("hechizo1"), (Integer) rs.getObject("hechizo2"),
                         (Integer) rs.getObject("runa_principal"), (Integer) rs.getObject("estilo_secundario"),
-                        entero(rs, "nivel_campeon"), false, builds.get(id));
+                        entero(rs, "nivel_campeon"), false, builds.get(id),
+                        entero(rs, "dano_recibido"), entero(rs, "centinelas_colocadas"),
+                        entero(rs, "centinelas_destruidas"), entero(rs, "centinelas_control"),
+                        entero(rs, "nivel_invocador"), rs.getInt("posicion"));
                 })
                 .list();
         var duos = Duos.marcar(claves, paresJuntos(List.of(partidaId)));

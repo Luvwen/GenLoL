@@ -223,6 +223,7 @@ Cada módulo del backend tiene su propio `package-info.java` que explica su resp
 - **Recalcular al cambiar la Fórmula:** todo el historial queda comparable ([ADR 0002](adr/0002-recalcular-notas-al-cambiar-formula.md)).
 - **Sin publicidad** ([ADR 0003](adr/0003-sin-publicidad.md)).
 - **Rasgos de estilo desligados de la Nota:** se comparan contra la media del personaje y Rol, se calculan al leer y no influyen en la Nota.
+- **Rango de terceros bajo demanda (KAN-79):** reemplaza la decisión "sin rango de terceros" de KAN-44 y KAN-37. La pestaña Equipos pide `GET /partidas/{id}/rangos`, con caché, menor prioridad que las búsquedas y su propio límite por IP (ver [api-lectura.md](api-lectura.md)).
 
 **Infraestructura:**
 - **Costo cero hasta ser autosustentable:** planes gratuitos, un solo entorno (dev), sin workers; la Actualización es a demanda ([ADR 0004](adr/0004-infraestructura-sin-costo.md)).

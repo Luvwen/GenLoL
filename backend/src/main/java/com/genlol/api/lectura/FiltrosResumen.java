@@ -17,7 +17,8 @@ final class FiltrosResumen {
     static final Set<Integer> COLAS_RANGO = Set.of(420, 440);
     static final int COLA_RANGO_POR_DEFECTO = 420;
     static final int DIAS_POR_DEFECTO = 30;
-    static final int DIAS_MAXIMO = 90;
+    /** Períodos del gráfico de LP (KAN-77): 24 h, 7 d y 30 d. */
+    static final Set<Integer> DIAS_PERMITIDOS = Set.of(1, 7, 30);
 
     private static final Pattern NUMERO = Pattern.compile("[1-9][0-9]{0,3}");
 
@@ -41,8 +42,8 @@ final class FiltrosResumen {
     }
 
     static int dias(int dias) {
-        if (dias < 1 || dias > DIAS_MAXIMO) {
-            throw new ParametroInvalidoException("Los días deben estar entre 1 y " + DIAS_MAXIMO);
+        if (!DIAS_PERMITIDOS.contains(dias)) {
+            throw new ParametroInvalidoException("Los días deben ser 1, 7 o 30");
         }
         return dias;
     }
