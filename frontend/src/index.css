@@ -1626,7 +1626,7 @@
     }
 
     .fila-partida .calificacion__nota {
-      font-size: var(--texto-xl);
+      font-size: 1.5rem;
       line-height: 1;
     }
 
