@@ -33,13 +33,13 @@ Con tráfico constante y el enriquecimiento al día, son unos 60 jugadores por h
 
 ## Vigencia y retención
 
-El resumen se recalcula a los 3 días (`ttl`), siguiendo el mismo orden. Mientras tanto se sirve el anterior. Recalcularlo con el TTL de 1 hora del snapshot no entra en el cupo: el snapshot se refresca con 3 pedidos por región y cola, el resumen cuesta 11 por jugador.
+El resumen se recalcula a los 3 días (`ttl`), siguiendo el mismo orden; dentro de cada región, los jugadores que nunca tuvieron resumen van antes que los vencidos. Mientras tanto se sirve el anterior. Recalcularlo con el TTL de 1 hora del snapshot no entra en el cupo: el snapshot se refresca con 3 pedidos por región y cola, el resumen cuesta 11 por jugador.
 
 Se guarda en una tabla aparte por PUUID, con FK a `apex_jugador` y `ON DELETE CASCADE`. Antes de guardar el resumen de un jugador todavía no enriquecido se crea su fila en `apex_jugador` con un upsert, como ya hace el registro de fallas. Así sigue la misma regla que el Riot ID y el ícono, que ya declara la política de privacidad: sin plazo fijo, y se borra a pedido del titular o cuando Riot informa una baja. Igual que con el Riot ID, si después de una baja el jugador sigue en el snapshot, el resumen se vuelve a calcular. Borrarlo a mano o purgar es una operación de borrado: requiere el OK explícito del usuario y la copia previa.
 
 ## Privacidad
 
-Son datos de jugadores que no usaron GenLoL, públicos en la API de Riot. La finalidad es la misma estadística pública del Leaderboard, con la misma base (interés legítimo, datos de fuentes de acceso público) y con minimización: solo roles, campeones y la cantidad de partidas analizadas; ni ids de partida, ni rivales, ni aliados. El PUUID no sale en la API pública ni en los logs, que registran solo contadores.
+Son datos de jugadores que no usaron GenLoL, públicos en la API de Riot. La finalidad es la misma estadística pública del Leaderboard, con la misma base (interés legítimo, datos de fuentes de acceso público) y con minimización: solo roles, campeones, la cantidad de partidas analizadas y datos de control (fecha del cálculo, fallas y próximo intento); ni ids de partida, ni rivales, ni aliados. El PUUID no sale en la API pública ni en los logs, que registran solo contadores.
 
 La política de privacidad sí cambia: la sección del ranking hoy enumera PUUID, Riot ID, ícono y datos de la liga. KAN-101 le agrega, en ES y EN, los roles y campeones más jugados calculados de las últimas partidas ranked.
 
@@ -54,4 +54,4 @@ Hasta completar la cobertura, la mayoría de los jugadores no tiene resumen. La 
 - **Champion-Mastery-v4**: no tiene cupo de Match-V5, pero mide puntos acumulados de toda la vida, no lo que se juega hoy, y no dice nada del rol.
 - **Calcular al leer, sin guardar**: una página de 100 jugadores costaría 1.100 pedidos por lectura.
 - **20 partidas por jugador**: casi el doble de costo para un cambio menor en el top.
-- **Saltear el recálculo si la lista de ids no cambió**: guardando solo el id más reciente se ahorrarían los 10 detalles. Se puede sumar si el cupo no alcanza.
+- **Saltear el recálculo si la lista de ids no cambió**: guardando solo un hash de la lista se ahorrarían los 10 detalles. Se puede sumar si el cupo no alcanza; guardar el id en claro obligaría a revisar la minimización.
