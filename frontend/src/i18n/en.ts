@@ -121,6 +121,7 @@ export const en: Diccionario = {
   'jugasteCon.partidas': '{n} together',
   'partida.detalle': 'Match details',
   'partida.ver': 'View match',
+  'enlace.nuevaPestana': '(opens in a new tab)',
   'partida.victoria': 'Victory',
   'partida.derrota': 'Defeat',
   'partida.remake': 'Remake',

@@ -153,7 +153,10 @@ test('flujo completo: buscar, abrir el Perfil y ver el detalle con Nota, Puesto 
   // La fila se despliega en el historial (KAN-68); "Ver Partida" lleva a la página completa.
   await page.locator('.fila-partida').filter({ hasText: 'Puesto 1' }).click()
   await expect(page.locator('.participante')).toHaveCount(10)
-  await page.getByRole('link', { name: 'Ver Partida' }).click()
+  // "Ver Partida ↗" abre otra pestaña (KAN-84); acá se sigue en la misma, con las rutas ya simuladas.
+  const verPartida = page.getByRole('link', { name: /^Ver Partida/ })
+  await expect(verPartida).toHaveAttribute('target', '_blank')
+  await page.goto((await verPartida.getAttribute('href'))!)
   await expect(page.getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('tab', { name: 'Nota y rasgos' }).click()
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { obtenerPartida, type Participante, type Partida } from '../api/partidas'
 import { participanteDe, type Vista } from '../detalle'
@@ -14,7 +14,6 @@ import { Cargando, ErrorEstado } from './Estados'
  * falla, solo se reintenta a pedido del usuario; desmontar cancela el pedido.
  */
 export function DetalleDesplegado({ id, jugador }: { id: string; jugador?: RiotId }) {
-  const { t } = useIdioma()
   const [partida, setPartida] = useState<Partida | null>(null)
   const [error, setError] = useState(false)
   const [intento, setIntento] = useState(0)
@@ -42,15 +41,41 @@ export function DetalleDesplegado({ id, jugador }: { id: string; jugador?: RiotI
 
   return (
     <div ref={contenedor} tabIndex={-1} className="detalle detalle--fila">
-      {partida ? <Contenido partida={partida} jugador={jugador} /> : error ? <ErrorEstado onReintentar={reintentar} /> : <Cargando />}
-      <Link className="enlace detalle__ver" to={rutaPartida(id, jugador)}>
-        {t('partida.ver')}
-      </Link>
+      {partida ? (
+        <Contenido partida={partida} jugador={jugador} enlace={<VerPartida id={id} jugador={jugador} pestana />} />
+      ) : (
+        <>
+          {error ? <ErrorEstado onReintentar={reintentar} /> : <Cargando />}
+          <VerPartida id={id} jugador={jugador} />
+        </>
+      )}
     </div>
   )
 }
 
-function Contenido({ partida, jugador }: { partida: Partida; jugador?: RiotId }) {
+/**
+ * "Ver Partida ↗" (KAN-84): con la Partida cargada va como 4ª pestaña, pero es un enlace que abre la
+ * página completa en otra pestaña del navegador sin cambiar la vista del detalle.
+ */
+function VerPartida({ id, jugador, pestana = false }: { id: string; jugador?: RiotId; pestana?: boolean }) {
+  const { t } = useIdioma()
+  return (
+    <Link
+      className={pestana ? 'pestanas__pestana pestanas__enlace' : 'enlace detalle__ver'}
+      to={rutaPartida(id, jugador)}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {t('partida.ver')}{' '}
+      <span className="pestanas__flecha" aria-hidden="true">
+        ↗
+      </span>{' '}
+      <span className="solo-lector">{t('enlace.nuevaPestana')}</span>
+    </Link>
+  )
+}
+
+function Contenido({ partida, jugador, enlace }: { partida: Partida; jugador?: RiotId; enlace: ReactNode }) {
   const [vista, setVista] = useState<Vista>('equipos')
   // Empieza en el jugador del Perfil.
   const [elegido, setElegido] = useState<Participante | undefined>(() => jugador && participanteDe(partida, jugador))
@@ -60,6 +85,7 @@ function Contenido({ partida, jugador }: { partida: Partida; jugador?: RiotId })
       vista={vista}
       elegido={elegido}
       nivel={3}
+      enlace={enlace}
       onCambio={(nueva, p) => {
         setVista(nueva)
         setElegido(p)

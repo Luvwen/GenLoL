@@ -120,6 +120,7 @@ export const es = {
   'jugasteCon.partidas': '{n} juntos',
   'partida.detalle': 'Detalle de la Partida',
   'partida.ver': 'Ver Partida',
+  'enlace.nuevaPestana': '(se abre en una pestaña nueva)',
   'partida.victoria': 'Victoria',
   'partida.derrota': 'Derrota',
   'partida.remake': 'Remake',
