@@ -76,10 +76,14 @@ describe('BarraLateral (KAN-88)', () => {
     const hamburguesa = screen.getByRole('button', { name: 'Abrir menú' })
     expect(hamburguesa).toHaveAttribute('aria-expanded', 'false')
     await usuario.click(hamburguesa)
-    expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveAttribute('aria-expanded', 'true')
+    expect(hamburguesa).toHaveAttribute('aria-expanded', 'true')
     expect(document.querySelector('.barra-lateral')).toHaveClass('barra-lateral--abierta')
+    // Con el panel abierto, el resto de la página queda inerte (el Tab no se escapa del panel).
+    expect(document.querySelector('.layout__principal')).toHaveAttribute('inert')
     await usuario.click(screen.getByRole('button', { name: 'Cerrar menú' }))
     expect(document.querySelector('.barra-lateral')).not.toHaveClass('barra-lateral--abierta')
+    expect(document.querySelector('.layout__principal')).not.toHaveAttribute('inert')
+    expect(hamburguesa).toHaveFocus()
   })
 
   it('marca el ítem activo según la ruta', () => {
@@ -87,6 +91,12 @@ describe('BarraLateral (KAN-88)', () => {
     montar('/leaderboard')
     expect(within(menu()).getByRole('link', { name: 'Leaderboard' })).toHaveAttribute('aria-current', 'page')
     expect(within(menu()).getByRole('link', { name: 'Buscar' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('marca Leaderboard activo también con barra final', () => {
+    localStorage.setItem('genlol.idioma', 'es')
+    montar('/leaderboard/')
+    expect(within(menu()).getByRole('link', { name: 'Leaderboard' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('el perfil mantiene activo Buscar', () => {

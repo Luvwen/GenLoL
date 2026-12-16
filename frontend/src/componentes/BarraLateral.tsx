@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import { usePreferenciaBarraLateral } from '../barraLateral'
 import { useIdioma } from '../i18n/idioma'
@@ -42,7 +43,7 @@ const ITEMS: readonly Item[] = [
   {
     ruta: '/leaderboard',
     clave: 'nav.leaderboard',
-    coincide: (p) => p === '/leaderboard',
+    coincide: (p) => p === '/leaderboard' || p.startsWith('/leaderboard/'),
     icono: (
       <svg {...propiedadesIcono}>
         <path d="M3 17V11h4v6M8 17V3h4v14M13 17V8h4v9" />
@@ -64,18 +65,22 @@ export function BarraLateral({ abierta, onCerrar, botonMenuRef }: Props) {
   const [colapsada, alternar] = usePreferenciaBarraLateral()
   const navRef = useRef<HTMLElement>(null)
 
+  // Cierra el panel y devuelve el foco a la hamburguesa. flushSync: el contenido deja de ser inerte antes del focus().
+  const cerrarYVolver = useCallback(() => {
+    flushSync(onCerrar)
+    botonMenuRef.current?.focus()
+  }, [onCerrar, botonMenuRef])
+
   // Al abrir el panel, el foco va al primer enlace; Escape lo cierra y devuelve el foco al botón.
   useEffect(() => {
     if (!abierta) return
     navRef.current?.querySelector<HTMLElement>('a')?.focus()
     const alTeclear = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      onCerrar()
-      botonMenuRef.current?.focus()
+      if (e.key === 'Escape') cerrarYVolver()
     }
     document.addEventListener('keydown', alTeclear)
     return () => document.removeEventListener('keydown', alTeclear)
-  }, [abierta, onCerrar, botonMenuRef])
+  }, [abierta, cerrarYVolver])
 
   const clases = ['barra-lateral', colapsada && 'barra-lateral--colapsada', abierta && 'barra-lateral--abierta']
     .filter(Boolean)
@@ -85,7 +90,12 @@ export function BarraLateral({ abierta, onCerrar, botonMenuRef }: Props) {
     <>
       <div className="barra-lateral__telon" aria-hidden="true" hidden={!abierta} onClick={onCerrar} />
       <aside className={clases}>
-        <nav id={ID_NAVEGACION_PRINCIPAL} ref={navRef} aria-label={t('nav.principal')}>
+        <button type="button" className="barra-lateral__cerrar" aria-label={t('nav.cerrar')} onClick={cerrarYVolver}>
+          <svg {...propiedadesIcono}>
+            <path d="M5 5l10 10M15 5 5 15" />
+          </svg>
+        </button>
+        <nav id={ID_NAVEGACION_PRINCIPAL} className="barra-lateral__nav" ref={navRef} aria-label={t('nav.principal')}>
           <ul className="barra-lateral__lista">
             {ITEMS.map((item) => {
               const activo = item.coincide(pathname)

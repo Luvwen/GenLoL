@@ -23,7 +23,7 @@ export function Layout({ retryDelaysMs }: { retryDelaysMs?: readonly number[] })
   return (
     <div className="layout">
       <BarraLateral abierta={menuAbierto} onCerrar={cerrarMenu} botonMenuRef={botonMenuRef} />
-      <div className="layout__principal">
+      <div className="layout__principal" inert={menuAbierto || undefined}>
         <header className="cabecera">
           <div className="contenedor cabecera__fila">
             <div className="cabecera__grupo">
@@ -33,7 +33,7 @@ export function Layout({ retryDelaysMs }: { retryDelaysMs?: readonly number[] })
                 className="cabecera__menu"
                 aria-expanded={menuAbierto}
                 aria-controls={ID_NAVEGACION_PRINCIPAL}
-                aria-label={menuAbierto ? t('nav.cerrar') : t('nav.abrir')}
+                aria-label={t('nav.abrir')}
                 onClick={() => setMenuAbierto((abierto) => !abierto)}
               >
                 <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">

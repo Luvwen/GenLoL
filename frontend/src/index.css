@@ -195,6 +195,7 @@
   }
 
   .cabecera__menu,
+  .barra-lateral__cerrar,
   .barra-lateral__alternar {
     display: inline-flex;
     align-items: center;
@@ -227,7 +228,6 @@
     z-index: 20;
     width: min(var(--ancho-barra), 80vw);
     flex-direction: column;
-    justify-content: space-between;
     gap: var(--espacio-4);
     padding: var(--espacio-4) var(--espacio-3);
     overflow-y: auto;
@@ -299,6 +299,20 @@
     background: var(--superficie-alta);
     color: var(--acento-fuerte);
     box-shadow: inset 3px 0 0 var(--acento);
+  }
+
+  /* Cierre dentro del panel (solo pantallas angostas): con el panel abierto el resto de la página es inerte. */
+  .barra-lateral__cerrar {
+    flex: none;
+    align-self: flex-end;
+
+    @media (min-width: 48rem) {
+      display: none;
+    }
+  }
+
+  .barra-lateral__nav {
+    flex: 1;
   }
 
   .barra-lateral__alternar {

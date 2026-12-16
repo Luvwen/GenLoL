@@ -34,6 +34,12 @@ test('escritorio: navega con el menú expandido y colapsado, y la preferencia so
   await expect(page).toHaveURL(/\/leaderboard$/)
   expect(await sinScrollHorizontal(page)).toBeLessThanOrEqual(0)
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  for (const ruta of ['/', '/leaderboard']) {
+    await page.goto(ruta)
+    expect(await sinScrollHorizontal(page)).toBeLessThanOrEqual(0)
+  }
 })
 
 test('móvil: la hamburguesa abre el panel, Escape lo cierra y navegar también', async ({ page }) => {
@@ -46,6 +52,11 @@ test('móvil: la hamburguesa abre el panel, Escape lo cierra y navegar también'
   await expect(menu.getByRole('link', { name: 'Buscar' })).toBeFocused()
   expect(await sinScrollHorizontal(page)).toBeLessThanOrEqual(0)
   await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Abrir menú' })).toBeFocused()
+
+  await page.getByRole('button', { name: 'Abrir menú' }).click()
+  await page.getByRole('button', { name: 'Cerrar menú' }).click()
   await expect(menu).toBeHidden()
   await expect(page.getByRole('button', { name: 'Abrir menú' })).toBeFocused()
 
