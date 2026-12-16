@@ -3,6 +3,7 @@ package com.genlol.api.estilo;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -104,26 +105,35 @@ class MediasRepositorio {
     }
 
     /**
-     * Las últimas {@code limite} Partidas clasificables de un Perfil con un personaje, solo del Rol
-     * que más jugó con él (a igual cantidad, el de la Partida más reciente). Clasificable = cola
-     * evaluable, sin Remake ni Abandono, con Rol y con algún valor de rasgo (las anteriores a V8 no
-     * tienen): así el tope se aplica sobre Partidas útiles. Una consulta, acotada al Perfil y al
-     * personaje por el índice {@code participante_perfil_campeon_idx} (V10).
+     * Todas las Partidas de un Perfil con un personaje en la temporada en curso (sin temporada vigente,
+     * ninguna), solo de las colas dadas, sin Remake ni Abandono, con Rol y con algún valor de rasgo (las
+     * anteriores a V8 no tienen). Sin tope ni elección de Rol. Una consulta, acotada al Perfil y al
+     * personaje por el índice {@code participante_perfil_campeon_idx} (V10). La condición de temporada es
+     * la de {@code LecturaRepositorio.TEMPORADA_EN_CURSO}.
      */
-    List<Participante> ultimasDelPersonaje(long perfilId, int campeonId, int limite) {
+    List<Participante> delPersonajeEnLaTemporada(long perfilId, int campeonId, Collection<Integer> colas) {
         return lectura.sql("""
-                        WITH elegibles AS (
                         %s
+                          JOIN temporada t ON t.inicio <= now() AND (t.fin IS NULL OR t.fin > now())
+                                          AND p.inicio >= t.inicio
                          WHERE x.perfil_id = :perfil AND x.campeon_id = :campeon AND x.rol IS NOT NULL
-                           AND c.evaluable AND NOT p.es_remake AND NOT x.abandono AND COALESCE(%s) IS NOT NULL
-                        ), rol AS (
-                            SELECT rol FROM elegibles GROUP BY rol ORDER BY count(*) DESC, max(inicio) DESC LIMIT 1
-                        )
-                        SELECT e.* FROM elegibles e JOIN rol r ON r.rol = e.rol ORDER BY e.inicio DESC, e.id DESC LIMIT :limite"""
-                        .formatted(PARTICIPANTES, ALGUN_VALOR))
-                .param("perfil", perfilId).param("campeon", campeonId).param("limite", limite)
+                           AND p.cola_id IN (:colas) AND NOT p.es_remake AND NOT x.abandono
+                           AND COALESCE(%s) IS NOT NULL
+                         ORDER BY p.inicio DESC, x.id DESC""".formatted(PARTICIPANTES, ALGUN_VALOR))
+                .param("perfil", perfilId).param("campeon", campeonId).param("colas", colas)
                 .query((rs, n) -> participante(rs))
                 .list();
+    }
+
+    /** Las medias de un personaje en todos sus Roles, en una sola consulta, por Rol. */
+    Map<String, Map<Rasgo, Clasificador.Media>> mediasDelPersonaje(int campeonId) {
+        Map<String, Map<Rasgo, Clasificador.Media>> medias = new HashMap<>();
+        lectura.sql("SELECT rol_codigo, rasgo_codigo, suma, cantidad FROM rasgo_media WHERE campeon_id = :campeon")
+                .param("campeon", campeonId)
+                .query((rs, n) -> medias.computeIfAbsent(rs.getString("rol_codigo"), k -> new EnumMap<>(Rasgo.class))
+                        .put(Rasgo.valueOf(rs.getString("rasgo_codigo")), media(rs)))
+                .list();
+        return medias;
     }
 
     /** Columnas de todos los rasgos, para pedir que al menos una tenga valor. */

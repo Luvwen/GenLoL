@@ -68,6 +68,65 @@ final class Clasificador {
         return new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO, mejores(fortalezas), mejores(debiles));
     }
 
+
+    /** Una Partida de un jugador con un personaje: sus valores y las medias de su personaje y Rol. */
+    record Observacion(Map<Rasgo, Double> valores, Map<Rasgo, Media> medias) {
+    }
+
+    /**
+     * Clasifica a un jugador con un personaje sobre varias Partidas, quizá de Roles distintos (KAN-86).
+     * Cada Partida se compara contra la media de su propio Rol: por rasgo, ratio = valor / media; se
+     * promedian los ratios y se compara el promedio contra 1 con el mismo umbral, tope y sentido que
+     * {@link #clasificar}. La media se acepta con cualquier cantidad (al menos 1), para que siempre haya
+     * con qué comparar. Una Partida cuya media es 0, menor que la mínima del rasgo o no finita no
+     * aporta a ese rasgo. En el resultado, {@code valor} y {@code media} son los promedios de las
+     * Partidas que aportaron y {@code muestra} cuántas fueron.
+     */
+    static RasgosDeEstilo clasificarPorRatio(List<Observacion> observaciones) {
+        List<RasgoClasificado> fortalezas = new ArrayList<>();
+        List<RasgoClasificado> debiles = new ArrayList<>();
+        int comparados = 0;
+        for (Rasgo rasgo : Rasgo.values()) {
+            double sumaRatios = 0;
+            double sumaValores = 0;
+            double sumaMedias = 0;
+            int n = 0;
+            for (Observacion o : observaciones) {
+                Double valor = o.valores().get(rasgo);
+                Media media = o.medias().get(rasgo);
+                if (valor == null || !Double.isFinite(valor) || media == null || media.cantidad() < 1) {
+                    continue;
+                }
+                double referencia = media.valor();
+                if (!Double.isFinite(referencia) || referencia <= 0 || referencia < rasgo.mediaMinima()) {
+                    continue;
+                }
+                sumaRatios += valor / referencia;
+                sumaValores += valor;
+                sumaMedias += referencia;
+                n++;
+            }
+            if (n == 0) {
+                continue;
+            }
+            comparados++;
+            double diferencia = sumaRatios / n - 1;
+            if (rasgo.menorEsMejor()) {
+                diferencia = -diferencia;
+            }
+            var clasificado = new RasgoClasificado(rasgo, sumaValores / n, sumaMedias / n, diferencia * 100, n);
+            if (diferencia >= UMBRAL - EPSILON) {
+                fortalezas.add(clasificado);
+            } else if (diferencia <= -UMBRAL + EPSILON) {
+                debiles.add(clasificado);
+            }
+        }
+        if (comparados == 0) {
+            return RasgosDeEstilo.NINGUNO;
+        }
+        return new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO, mejores(fortalezas), mejores(debiles));
+    }
+
     /** Los de mayor diferencia absoluta; a igual diferencia, el orden de {@link Rasgo}. */
     private static List<RasgoClasificado> mejores(List<RasgoClasificado> lista) {
         return lista.stream()
