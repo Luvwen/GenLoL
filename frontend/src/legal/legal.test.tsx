@@ -84,13 +84,13 @@ describe('aviso legal, privacidad y términos', () => {
   it('la privacidad cubre a los jugadores del ranking que no usaron GenLoL, en ES y EN (KAN-94)', async () => {
     app('/privacidad')
     expect(screen.getByRole('heading', { level: 2, name: 'Ranking y jugadores que no usaron GenLoL' })).toBeInTheDocument()
-    for (const texto of [/Master, Grandmaster y Challenger/, /El PUUID, que usamos internamente/, /ícono de invocador/, /victorias y derrotas en las colas Solo\/Duo y Flex/, /se reemplazan en cada actualización/, /que te excluyamos o que corrijamos/]) {
+    for (const texto of [/Master, Grandmaster y Challenger/, /El PUUID, que usamos internamente/, /ícono de invocador/, /victorias y derrotas en las colas Solo\/Duo y Flex/, /participantes de sus partidas/, /se reemplazan en cada actualización/, /que te excluyamos o que corrijamos/]) {
       expect(screen.getByText(texto)).toBeInTheDocument()
     }
 
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(screen.getByRole('heading', { level: 2, name: 'Leaderboard and players who never used GenLoL' })).toBeInTheDocument()
-    for (const texto of [/Master, Grandmaster and Challenger/, /The PUUID, which we use internally/, /summoner icon/, /wins and losses in the Solo\/Duo and Flex queues/, /replaced on every update/, /exclude you or correct your data/]) {
+    for (const texto of [/Master, Grandmaster and Challenger/, /The PUUID, which we use internally/, /summoner icon/, /wins and losses in the Solo\/Duo and Flex queues/, /participants in its matches/, /replaced on every update/, /exclude you or correct your data/]) {
       expect(screen.getByText(texto)).toBeInTheDocument()
     }
   })

@@ -33,18 +33,18 @@ const es: Documentos = {
           'El PUUID, un identificador técnico que asigna Riot. Lo usamos internamente y no lo mostramos.',
           'El historial de partidas y sus estadísticas públicas, incluidas las de los demás participantes de cada partida.',
           'Las notas, puestos y rasgos de estilo que calculamos a partir de esas estadísticas.',
+          'El rango (tier, división, puntos de liga, victorias y derrotas) del Perfil buscado y de los participantes de sus partidas, que pedimos a Riot cuando alguien abre el detalle de una partida.',
         ],
       },
       {
         titulo: 'Ranking y jugadores que no usaron GenLoL',
         parrafos: [
-          'El ranking muestra a los jugadores de los tiers más altos (Master, Grandmaster y Challenger) de cada región, aunque nunca hayan usado GenLoL ni nadie los haya buscado. De la API pública de Riot Games obtenemos y guardamos:',
-          'Además, el detalle de una partida muestra el rango actual de sus participantes. Lo pedimos a Riot cuando alguien abre ese detalle y lo conservamos solo en memoria durante una hora: no lo guardamos en la base de datos.',
+          'El ranking muestra a los jugadores de los tiers más altos (Master, Grandmaster y Challenger) de las regiones disponibles en el sitio, aunque nunca hayan usado GenLoL ni nadie los haya buscado. De la API pública de Riot Games obtenemos y guardamos:',
         ],
         lista: [
           'El PUUID, que usamos internamente y no mostramos.',
           'El Riot ID (nombre y etiqueta) y el ícono de invocador.',
-          'El tier, los puntos de liga (LP) y las victorias y derrotas en las colas Solo/Duo y Flex.',
+          'El tier, la división, los puntos de liga (LP), las victorias y derrotas en las colas Solo/Duo y Flex y otros indicadores públicos de la liga, como si está en racha.',
         ],
       },
       {
@@ -166,18 +166,18 @@ const en: Documentos = {
           'The PUUID, a technical identifier assigned by Riot. We use it internally and never display it.',
           'The match history and its public statistics, including those of the other participants in each match.',
           'The ratings, ranks and play style traits we calculate from those statistics.',
+          'The rank (tier, division, league points, wins and losses) of the searched profile and of the participants in its matches, which we request from Riot when someone opens a match details page.',
         ],
       },
       {
         titulo: 'Leaderboard and players who never used GenLoL',
         parrafos: [
-          'The leaderboard shows players in the highest tiers (Master, Grandmaster and Challenger) of each region, even if they never used GenLoL and nobody searched for them. From the public Riot Games API we fetch and store:',
-          'The match details page also shows the current rank of its participants. We request it from Riot when someone opens those details and keep it only in memory for one hour: we do not store it in our database.',
+          'The leaderboard shows players in the highest tiers (Master, Grandmaster and Challenger) of the regions available on the site, even if they never used GenLoL and nobody searched for them. From the public Riot Games API we fetch and store:',
         ],
         lista: [
           'The PUUID, which we use internally and never display.',
           'The Riot ID (name and tag) and summoner icon.',
-          'The tier, league points (LP) and wins and losses in the Solo/Duo and Flex queues.',
+          'The tier, division, league points (LP), wins and losses in the Solo/Duo and Flex queues, and other public league indicators, such as whether they are on a winning streak.',
         ],
       },
       {
