@@ -102,6 +102,25 @@ describe('equipo del detalle (KAN-49, KAN-80)', () => {
     expect(within(fila).getByRole('group', { name: /Centinelas.*4 \/ 12 \/ 3/ })).toBeInTheDocument()
   })
 
+  it('Nota con decimales y Puesto de dos cifras se escriben completos (KAN-98)', () => {
+    equipo([completo(1, { nota: 4.5, puesto: 10 })])
+    const nota = document.querySelector('.participante__nota')!
+    expect(nota.querySelector('.calificacion__nota')).toHaveTextContent(/^Nota 4,5$/)
+    expect(nota.querySelector('.calificacion__puesto')).toHaveTextContent(/^Puesto 10$/)
+  })
+
+  it('Abandono, Calculando y Sin Nota muestran su etiqueta y el Puesto cuando lo hay (KAN-98)', () => {
+    equipo([
+      completo(1, { estado: 'ABANDONO', nota: null, puesto: 10 }),
+      completo(2, { estado: 'PENDIENTE', nota: null, puesto: null }),
+      completo(3, { estado: 'COLA_NO_EVALUABLE', nota: null, puesto: null }),
+    ])
+    const celdas = [...document.querySelectorAll('.participante__nota')]
+    expect(celdas[0]).toHaveTextContent(/Abandono.*Puesto 10/)
+    expect(celdas[1]).toHaveTextContent('Calculando')
+    expect(celdas[2]).toHaveTextContent('Sin Nota')
+  })
+
   it('sin muertes el ratio es Perfecto; sin datos de centinelas, guion', () => {
     equipo([completo(5, { asesinatos: 3, muertes: 0, asistencias: 2 })])
     const fila = screen.getAllByRole('listitem')[0]
