@@ -15,7 +15,7 @@ export type Documentos = { privacidad: Documento; terminos: Documento }
 const es: Documentos = {
   privacidad: {
     titulo: 'Política de privacidad',
-    actualizado: 'Última actualización: 6 de diciembre de 2026',
+    actualizado: 'Última actualización: 16 de diciembre de 2026',
     secciones: [
       {
         titulo: 'Quiénes somos',
@@ -33,6 +33,18 @@ const es: Documentos = {
           'El PUUID, un identificador técnico que asigna Riot. Lo usamos internamente y no lo mostramos.',
           'El historial de partidas y sus estadísticas públicas, incluidas las de los demás participantes de cada partida.',
           'Las notas, puestos y rasgos de estilo que calculamos a partir de esas estadísticas.',
+          'El rango (tier, división, puntos de liga, victorias y derrotas) del Perfil buscado y de los participantes de sus partidas, que pedimos a Riot al buscar o actualizar el Perfil y cuando alguien abre el detalle de una partida.',
+        ],
+      },
+      {
+        titulo: 'Ranking y jugadores que no usaron GenLoL',
+        parrafos: [
+          'El ranking muestra a los jugadores de los tiers más altos (Master, Grandmaster y Challenger) de las regiones disponibles en el sitio, aunque nunca hayan usado GenLoL ni nadie los haya buscado. De la API pública de Riot Games obtenemos y guardamos:',
+        ],
+        lista: [
+          'El PUUID, que usamos internamente y no mostramos.',
+          'El Riot ID (nombre y etiqueta) y el ícono de invocador.',
+          'El tier, la división, los puntos de liga (LP), las victorias y derrotas en las colas Solo/Duo y Flex y otros indicadores públicos de la liga, como si está en racha.',
         ],
       },
       {
@@ -45,7 +57,7 @@ const es: Documentos = {
       {
         titulo: 'Para qué los usamos',
         parrafos: [
-          'Solo para mostrar el historial, el detalle de cada partida y el análisis de estilo de juego en este sitio. No vendemos ni cedemos datos, no los usamos para publicidad y no armamos perfiles de personas fuera de lo que muestra el sitio.',
+          'Solo para mostrar el historial, el detalle de cada partida, el análisis de estilo de juego y el ranking en este sitio. No vendemos ni cedemos datos, no los usamos para publicidad y no armamos perfiles de personas fuera de lo que muestra el sitio.',
           'Son datos que Riot publica a través de su API. Los tratamos por interés legítimo en ofrecer estadísticas del juego (artículo 6.1.f del RGPD) y como datos obtenidos de fuentes de acceso público (Ley 25.326 de Protección de Datos Personales de Argentina).',
         ],
       },
@@ -62,6 +74,7 @@ const es: Documentos = {
         titulo: 'Cuánto tiempo los guardamos',
         parrafos: [
           'No hay un plazo fijo: guardamos los Perfiles y las partidas mientras el servicio los use para mostrar estadísticas, igual que otros sitios de estadísticas del juego. Los eliminamos cuando lo pide su titular o cuando Riot Games nos informa que un jugador pidió borrar sus datos.',
+          'En el ranking, el tier, los LP y las victorias y derrotas se reemplazan en cada actualización. El Riot ID, el ícono y el PUUID de los jugadores del ranking siguen la misma regla que los Perfiles: sin plazo fijo, y los eliminamos a pedido del titular o cuando Riot Games nos informa una baja.',
         ],
       },
       {
@@ -69,6 +82,7 @@ const es: Documentos = {
         parrafos: [
           'Podés pedir acceso, rectificación o eliminación de tus datos, u oponerte a su tratamiento, escribiendo a {email} con tu Riot ID y región. Podemos pedirte una prueba de que la cuenta es tuya. Respondemos dentro de los plazos legales.',
           'Al eliminar un Perfil borramos su registro y las partidas guardadas en las que participó. Como esos datos son públicos en la API de Riot, pueden volver a guardarse si alguien busca ese Perfil o si se importan partidas de otros jugadores en las que también participó. Por ahora no podemos impedir que eso pase; si ocurre, podés volver a pedir la eliminación.',
+          'Si aparecés en el ranking, podés pedir que te excluyamos o que corrijamos tus datos escribiendo a {email} con tu Riot ID y región. Como el ranking se arma con los datos públicos de Riot, mientras sigas en esos tiers podés volver a aparecer en una actualización posterior; si pasa, podés volver a pedirlo.',
           'La Agencia de Acceso a la Información Pública, en su carácter de órgano de control de la Ley 25.326, tiene la atribución de atender las denuncias y reclamos de quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.',
         ],
       },
@@ -134,7 +148,7 @@ const es: Documentos = {
 const en: Documentos = {
   privacidad: {
     titulo: 'Privacy policy',
-    actualizado: 'Last updated: December 6, 2026',
+    actualizado: 'Last updated: December 16, 2026',
     secciones: [
       {
         titulo: 'Who we are',
@@ -152,6 +166,18 @@ const en: Documentos = {
           'The PUUID, a technical identifier assigned by Riot. We use it internally and never display it.',
           'The match history and its public statistics, including those of the other participants in each match.',
           'The ratings, ranks and play style traits we calculate from those statistics.',
+          'The rank (tier, division, league points, wins and losses) of the searched profile and of the participants in its matches, which we request from Riot when the profile is searched or updated and when someone opens a match details page.',
+        ],
+      },
+      {
+        titulo: 'Leaderboard and players who never used GenLoL',
+        parrafos: [
+          'The leaderboard shows players in the highest tiers (Master, Grandmaster and Challenger) of the regions available on the site, even if they never used GenLoL and nobody searched for them. From the public Riot Games API we fetch and store:',
+        ],
+        lista: [
+          'The PUUID, which we use internally and never display.',
+          'The Riot ID (name and tag) and summoner icon.',
+          'The tier, division, league points (LP), wins and losses in the Solo/Duo and Flex queues, and other public league indicators, such as whether they are on a winning streak.',
         ],
       },
       {
@@ -164,7 +190,7 @@ const en: Documentos = {
       {
         titulo: 'Why we use it',
         parrafos: [
-          'Only to show the match history, match details and play style analysis on this site. We do not sell or share data, use it for advertising, or build profiles of people beyond what the site displays.',
+          'Only to show the match history, match details, play style analysis and leaderboard on this site. We do not sell or share data, use it for advertising, or build profiles of people beyond what the site displays.',
           'This is data Riot publishes through its API. We process it based on our legitimate interest in providing game statistics (Article 6(1)(f) GDPR) and as data obtained from publicly accessible sources (Argentine Personal Data Protection Law 25,326).',
         ],
       },
@@ -181,6 +207,7 @@ const en: Documentos = {
         titulo: 'How long we keep it',
         parrafos: [
           'There is no fixed period: we keep profiles and matches for as long as the service uses them to show statistics, like other game statistics sites. We delete them when the owner asks, or when Riot Games tells us a player has requested deletion of their data.',
+          'On the leaderboard, tier, LP and wins and losses are replaced on every update. The Riot ID, icon and PUUID of leaderboard players follow the same rule as profiles: no fixed period, and we delete them when the owner asks or when Riot Games notifies us of a deletion request.',
         ],
       },
       {
@@ -188,6 +215,7 @@ const en: Documentos = {
         parrafos: [
           'You can ask to access, correct or delete your data, or object to its processing, by writing to {email} with your Riot ID and region. We may ask for proof that the account is yours. We reply within the legal deadlines.',
           'Deleting a profile removes its record and the stored matches it took part in. Since that data is public in the Riot API, it may be stored again if someone searches for that profile or if matches of other players it also took part in are imported. We cannot prevent that for now; if it happens, you can ask for deletion again.',
+          'If you appear on the leaderboard, you can ask us to exclude you or correct your data by writing to {email} with your Riot ID and region. Since the leaderboard is built from public Riot data, you may appear again in a later update while you remain in those tiers; if that happens, you can ask again.',
           "Argentina's Agency for Access to Public Information, as the supervisory authority under Law 25,326, handles complaints from anyone whose rights are affected by a breach of personal data protection rules.",
         ],
       },
