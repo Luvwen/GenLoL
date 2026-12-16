@@ -114,6 +114,8 @@ genlol:
     actualizar: 5
     # Rangos de los 10 Participantes de una Partida (KAN-79): hasta 10 llamadas a Riot por pedido, por eso más estricto que la búsqueda.
     rangos: 5
+    # Leaderboard Apex (KAN-91): lectura de hasta 100 jugadores por página; tope bajo contra el scraping de la lista completa.
+    leaderboard: 20
     distintos: 30
     ventana-enumeracion: 10m
     bloqueo: 10m

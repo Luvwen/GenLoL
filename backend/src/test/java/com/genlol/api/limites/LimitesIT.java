@@ -46,6 +46,7 @@ class LimitesIT {
         registro.add("genlol.limites.busqueda", () -> "10");
         registro.add("genlol.limites.actualizar", () -> "2");
         registro.add("genlol.limites.rangos", () -> "3");
+        registro.add("genlol.limites.leaderboard", () -> "3");
         registro.add("genlol.limites.distintos", () -> "4");
         registro.add("genlol.limites.saltos-proxy", () -> "1");
     }
@@ -118,6 +119,21 @@ class LimitesIT {
         // El detalle de la misma IP sigue en el nivel general (30), y otra IP no se ve afectada.
         assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.50").statusCode()).isEqualTo(404);
         assertThat(pedir("GET", "/partidas/LA2_9/rangos", "203.0.113.51").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void elLeaderboardTieneSuPropioTopePorIp() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            assertThat(pedir("GET", "/leaderboard", "203.0.113.70").statusCode()).isEqualTo(200);
+        }
+        var rechazo = pedir("GET", "/leaderboard", "203.0.113.70");
+        assertThat(rechazo.statusCode()).isEqualTo(429);
+        assertThat(rechazo.body()).contains("\"codigo\":\"LIMITE_EXCEDIDO\"");
+        assertThat(rechazo.headers().firstValue("Retry-After")).isPresent();
+
+        // Otra IP no se ve afectada, y la misma IP sigue leyendo el resto de la API (otro nivel).
+        assertThat(pedir("GET", "/leaderboard", "203.0.113.71").statusCode()).isEqualTo(200);
+        assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.70").statusCode()).isEqualTo(404);
     }
 
     @Test

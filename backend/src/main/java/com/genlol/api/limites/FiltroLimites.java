@@ -22,7 +22,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Límites por IP (KAN-25): toda la API pública, más estrictos en la búsqueda (puede importar desde
- * Riot), en los rangos de una Partida (KAN-79, llama a Riot) y en la Actualización, y bloqueo temporal ante enumeración. Al pasarse responde 429
+ * Riot), en los rangos de una Partida (KAN-79, llama a Riot), en la Actualización y en el leaderboard Apex (KAN-91,
+ * contra el scraping), y bloqueo temporal ante enumeración. Al pasarse responde 429
  * {@code LIMITE_EXCEDIDO} con Retry-After, sin llegar a los controladores.
  */
 @Component
@@ -34,6 +35,8 @@ class FiltroLimites extends OncePerRequestFilter {
     private static final Pattern LECTURA_SIN_RIOT = Pattern.compile("^/perfiles/([^/]+)/([^/]+)/(?:personajes/[^/]+/rasgos|resumen|lp|partidas)$");
     /** Rangos de los Participantes de una Partida (KAN-79): puede llamar a Riot hasta 10 veces por pedido. */
     private static final Pattern RANGOS_DE_PARTIDA = Pattern.compile("^/partidas/[^/]+/rangos$");
+    /** Leaderboard Apex (KAN-91): no llama a Riot en la lectura, pero un tope propio frena el scraping de listas. */
+    private static final Pattern LEADERBOARD = Pattern.compile("^/leaderboard$");
     private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
     private static final String CUERPO = """
             {"type":"about:blank","title":"Too Many Requests","status":429,\
@@ -63,7 +66,7 @@ class FiltroLimites extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest pedido) {
         String ruta = RutaPedido.de(pedido);
         return !props.habilitado() || "OPTIONS".equals(pedido.getMethod())
-                || !(ruta.startsWith("/perfiles/") || ruta.startsWith("/partidas/"));
+                || !(ruta.startsWith("/perfiles/") || ruta.startsWith("/partidas/") || ruta.startsWith("/leaderboard"));
     }
 
     @Override
@@ -95,6 +98,10 @@ class FiltroLimites extends OncePerRequestFilter {
         if (espera == 0 && "GET".equals(pedido.getMethod()) && RANGOS_DE_PARTIDA.matcher(ruta).matches()) {
             nivel = "rangos";
             espera = limitador.intentar("r|" + ip, props.rangos());
+        }
+        if (espera == 0 && "GET".equals(pedido.getMethod()) && LEADERBOARD.matcher(ruta).matches()) {
+            nivel = "leaderboard";
+            espera = limitador.intentar("l|" + ip, props.leaderboard());
         }
         Matcher enumerable = LECTURA_SIN_RIOT.matcher(ruta);
         if (espera == 0 && "GET".equals(pedido.getMethod()) && enumerable.matches()) {
