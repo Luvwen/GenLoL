@@ -6,8 +6,8 @@ import { claseNivel, nivelDeNota, nivelDePuesto, nivelDeWinrate } from '../nivel
 
 /**
  * Resumen arriba del listado (KAN-48), sobre las Partidas cargadas: crece con el scroll (20, 40, 60…).
- * V/D y % de victorias llevan el color del nivel del %; Nota y Puesto promedio, el suyo (escala de
- * KAN-55, KAN-58). El número siempre va como texto.
+ * V y D llevan colores fijos de los extremos de la escala (KAN-85: --nivel-8 y --nivel-1); el % de
+ * victorias, el color de su nivel; Nota y Puesto promedio, el suyo (KAN-55, KAN-58). El número siempre va como texto.
  */
 export function ResumenHistorial({ partidas }: { partidas: readonly PartidaResumen[] }) {
   const { t, idioma } = useIdioma()
@@ -21,8 +21,10 @@ export function ResumenHistorial({ partidas }: { partidas: readonly PartidaResum
       <dl className="resumen-historial__datos">
         <div className="resumen-historial__dato">
           <dt>{t('resumen.vd')}</dt>
-          <dd className={`resumen-historial__vd ${claseNivel(nivelDeWinrate(r.winrate))}`}>
-            {t('resumen.vdValor').replace('{v}', String(r.victorias)).replace('{d}', String(r.derrotas))}
+          <dd className="resumen-historial__vd">
+            <span className="nivel-8">{t('resumen.victorias').replace('{v}', String(r.victorias))}</span>
+            <span className="resumen-historial__separador"> · </span>
+            <span className="nivel-1">{t('resumen.derrotas').replace('{d}', String(r.derrotas))}</span>
           </dd>
         </div>
         <div className="resumen-historial__dato">

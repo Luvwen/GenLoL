@@ -159,7 +159,7 @@ describe('fila desplegable (KAN-68)', () => {
     expect(flecha()).toHaveAttribute('aria-expanded', 'true')
     expect(await screen.findByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true')
     expect(within(panel()).getByRole('group', { name: 'Equipo azul Victoria' })).toBeVisible()
-    expect(within(panel()).getByRole('link', { name: 'Ver Partida' })).toHaveAttribute(
+    expect(within(panel()).getByRole('link', { name: /^Ver Partida/ })).toHaveAttribute(
       'href',
       '/partida/LA2_1?jugador=Jugador%20Uno-LAS',
     )
@@ -167,6 +167,45 @@ describe('fila desplegable (KAN-68)', () => {
     await userEvent.click(screen.getByText('8 / 2 / 11'))
     expect(flecha()).toHaveAttribute('aria-expanded', 'false')
     expect(panel()).not.toBeVisible()
+  })
+
+  it('"Ver Partida ↗" es la 4ª entrada de la barra: un enlace a otra pestaña, no una pestaña con panel (KAN-84)', async () => {
+    api()
+    fila()
+    await userEvent.click(flecha())
+    const enlace = await within(panel()).findByRole('link', { name: /^Ver Partida/ })
+    expect(enlace).toHaveAccessibleName('Ver Partida (se abre en una pestaña nueva)')
+    expect(enlace).toHaveAttribute('target', '_blank')
+    expect(enlace).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(enlace).toHaveTextContent('↗')
+    expect(enlace).not.toHaveAttribute('role')
+    expect(enlace).not.toHaveAttribute('aria-controls')
+
+    const barra = within(panel()).getByRole('tablist').parentElement!
+    expect([...barra.children].at(-1)).toBe(enlace)
+    expect(within(panel()).getAllByRole('tab')).toHaveLength(3)
+  })
+
+  it('activar "Ver Partida" con Enter no cambia la pestaña activa del detalle (KAN-84)', async () => {
+    api()
+    fila()
+    await userEvent.click(flecha())
+    await userEvent.click(await screen.findByRole('tab', { name: 'Build' }))
+    const enlace = within(panel()).getByRole('link', { name: /^Ver Partida/ })
+    enlace.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('tab', { name: 'Build' })).toHaveAttribute('aria-selected', 'true')
+    expect(enlace).toHaveFocus()
+  })
+
+  it('mientras carga o si falla, "Ver Partida ↗" sigue disponible fuera de las pestañas', async () => {
+    api(() => new Response('', { status: 500 }))
+    fila()
+    await userEvent.click(flecha())
+    await within(panel()).findByRole('button', { name: 'Reintentar' })
+    const enlace = within(panel()).getByRole('link', { name: /^Ver Partida/ })
+    expect(enlace).toHaveAttribute('target', '_blank')
+    expect(within(panel()).queryByRole('tablist')).not.toBeInTheDocument()
   })
 
   it('la flecha abre y cierra con Enter y Espacio', async () => {

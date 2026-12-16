@@ -257,7 +257,8 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     renderizarPerfil()
 
     expect(await screen.findByRole('heading', { name: 'Resumen de las 20 Partidas' })).toBeInTheDocument()
-    expect(screen.getByText('10 V · 10 D')).toHaveClass('nivel-4')
+    expect(screen.getByText('10 V').closest('dd')).toHaveTextContent('10 V · 10 D')
+    expect(screen.getByText(/^50\s?%$/)).toHaveClass('nivel-4')
 
     // Dos avisos seguidos mientras carga: un solo pedido.
     await conCentinela()
@@ -274,7 +275,7 @@ describe('historial con scroll infinito, filtros y resumen (KAN-48)', () => {
     await conCentinela()
     verFinal()
     expect(await screen.findByRole('heading', { name: 'Resumen de las 45 Partidas' })).toBeInTheDocument()
-    expect(screen.getByText('23 V · 22 D')).toBeInTheDocument()
+    expect(screen.getByText('23 V').closest('dd')).toHaveTextContent('23 V · 22 D')
     expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
     expect(screen.getAllByText('No hay más Partidas.', { exact: false }).length).toBeGreaterThan(0)
 

@@ -48,7 +48,7 @@ async function simularApi(page: Page) {
   )
 }
 
-test('el Perfil carga el historial y "Ver Partida", en la fila desplegada, lleva al detalle', async ({ page }) => {
+test('el Perfil carga el historial y "Ver Partida", en la fila desplegada, abre el detalle en otra pestaña', async ({ page }) => {
   await simularApi(page)
   await page.goto('/perfil/la2/Jugador%20Uno-LAS')
 
@@ -57,8 +57,10 @@ test('el Perfil carga el historial y "Ver Partida", en la fila desplegada, lleva
   await expect(page.getByText('Sin Nota')).toBeVisible()
 
   await page.locator('.fila-partida').first().click()
-  await page.getByRole('link', { name: 'Ver Partida' }).click()
-  await expect(page).toHaveURL(/\/partida\/LA2_1\?jugador=Jugador%20Uno-LAS$/)
+  // Abre la Partida en otra pestaña del navegador (KAN-84) y el Perfil queda como estaba.
+  const [nueva] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: /^Ver Partida/ }).click()])
+  await expect(nueva).toHaveURL(/\/partida\/LA2_1\?jugador=Jugador%20Uno-LAS$/)
+  await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS$/)
 })
 
 test('en móvil no hay scroll horizontal y pasa axe', async ({ page }) => {

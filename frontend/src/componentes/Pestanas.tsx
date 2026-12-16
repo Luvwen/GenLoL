@@ -1,10 +1,11 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 
 export type Pestana = { id: string; texto: string }
 
 /**
  * Lista de pestañas con el patrón ARIA tablist: una sola pestaña en el orden de tabulación, flechas,
  * Inicio y Fin cambian y enfocan (KAN-48, KAN-49). El panel lo pone el llamador con `idPanel`.
+ * `extra` (KAN-84) va en la misma barra, después de las pestañas y fuera del tablist (p. ej. un enlace).
  */
 export function Pestanas({
   etiqueta,
@@ -12,6 +13,7 @@ export function Pestanas({
   activa,
   onCambio,
   idPanel,
+  extra,
 }: {
   etiqueta: string
   pestanas: readonly Pestana[]
@@ -19,6 +21,7 @@ export function Pestanas({
   activa: number
   onCambio: (indice: number) => void
   idPanel: string
+  extra?: ReactNode
 }) {
   const botones = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -42,8 +45,8 @@ export function Pestanas({
     elegir(destino)
   }
 
-  return (
-    <div className="pestanas" role="tablist" aria-label={etiqueta}>
+  const lista = (
+    <div className={extra ? 'pestanas__lista' : 'pestanas'} role="tablist" aria-label={etiqueta}>
       {pestanas.map((p, i) => (
         <button
           key={p.id}
@@ -63,6 +66,13 @@ export function Pestanas({
           {p.texto}
         </button>
       ))}
+    </div>
+  )
+  if (!extra) return lista
+  return (
+    <div className="pestanas">
+      {lista}
+      {extra}
     </div>
   )
 }
