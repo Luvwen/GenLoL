@@ -2737,7 +2737,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* En contenedores angostos la tabla hace scroll horizontal dentro del equipo, sin desbordar la página. */
+  /* Contenedor de la lista: por debajo de 58rem pasa al layout compacto (KAN-98); el scroll queda solo de resguardo. */
   .equipo-partida__tabla {
     /* Contiene los .solo-lector (absolutos): sin esto, los de las filas fuera de vista ensanchan la página. */
     position: relative;
