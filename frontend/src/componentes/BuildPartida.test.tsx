@@ -1,6 +1,6 @@
-import { screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import type { Recurso } from '../api/dataDragon'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { HabilidadesCampeon, Recurso } from '../api/dataDragon'
 import type { Participante } from '../api/partidas'
 import { en } from '../i18n/en'
 import { build, participante } from '../test-datos'
@@ -24,8 +24,10 @@ const RECURSOS = {
   ]),
 }
 const cargar = async () => RECURSOS
+const HABILIDADES = [recurso('Orbe del engaño'), recurso('Fuego zorruno'), recurso('Encanto'), recurso('Impulso espiritual')]
+const conHabilidades = vi.fn(async () => HABILIDADES)
 
-async function mostrar(cambios: Partial<Participante> = {}) {
+async function mostrar(cambios: Partial<Participante> = {}, cargarHabilidades: () => Promise<HabilidadesCampeon> = conHabilidades) {
   renderizar(
     <ProveedorRecursos cargar={cargar}>
       <BuildPartida
@@ -39,6 +41,7 @@ async function mostrar(cambios: Partial<Participante> = {}) {
           ...cambios,
         })}
         nivel={2}
+        cargar={cargarHabilidades}
       />
     </ProveedorRecursos>,
   )
@@ -113,12 +116,45 @@ describe('pestaña Build', () => {
   it('la grilla es una tabla: filas Q, W, E y R, una subida por nivel', async () => {
     const tarjeta = await mostrar()
     const tabla = within(tarjeta).getByRole('table')
-    expect(within(tabla).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Q', 'W', 'E', 'R'])
+    expect(within(tabla).getAllByRole('rowheader').map((h) => h.textContent?.trim())).toEqual(['Q', 'W', 'E', 'R'])
     expect(within(tabla).getAllByRole('columnheader')).toHaveLength(19)
     const niveles = (fila: string) =>
-      within(within(tabla).getByRole('rowheader', { name: fila }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent).filter(Boolean)
+      within(within(tabla).getByRole('rowheader', { name: new RegExp(`^${fila}`) }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent).filter(Boolean)
     expect(niveles('Q')).toEqual(['1', '4', '5'])
     expect(niveles('R')).toEqual(['6'])
+  })
+
+  it('cada habilidad muestra su ícono de Data Dragon con texto alternativo y la letra (KAN-83)', async () => {
+    conHabilidades.mockClear()
+    const tarjeta = await mostrar()
+    const filas = within(within(tarjeta).getByRole('table')).getAllByRole('rowheader')
+    expect(await within(filas[0]).findByRole('img', { name: 'Orbe del engaño' })).toBeInTheDocument()
+    expect(filas.map((f) => f.textContent?.trim())).toEqual(['Q', 'W', 'E', 'R'])
+    expect(within(filas[3]).getByRole('img', { name: 'Impulso espiritual' })).toHaveAttribute('src', HABILIDADES[3].imagen)
+    expect(filas[0]).toHaveAccessibleName('Q Orbe del engaño')
+    expect(conHabilidades).toHaveBeenCalledWith('es', 101)
+  })
+
+  it('si falla la carga de las habilidades quedan solo las letras', async () => {
+    const fallo = vi.fn(async () => {
+      throw new Error('404')
+    })
+    const tarjeta = await mostrar({}, fallo)
+    await waitFor(() => expect(fallo).toHaveBeenCalled())
+    await act(async () => {})
+    const filas = within(within(tarjeta).getByRole('table')).getAllByRole('rowheader')
+    expect(filas.map((f) => f.textContent)).toEqual(['Q', 'W', 'E', 'R'])
+    expect(within(filas[0]).queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('una habilidad mal formada o con la imagen rota cae a su letra', async () => {
+    const tarjeta = await mostrar({}, async () => [null, ...HABILIDADES.slice(1)])
+    const filas = within(within(tarjeta).getByRole('table')).getAllByRole('rowheader')
+    const icono = await within(filas[1]).findByRole('img', { name: 'Fuego zorruno' })
+    expect(within(filas[0]).queryByRole('img')).not.toBeInTheDocument()
+    fireEvent.error(icono)
+    expect(within(filas[1]).queryByRole('img')).not.toBeInTheDocument()
+    expect(filas[1].textContent).toBe('W')
   })
 
   it('sin build se ve lo guardado y el aviso', async () => {

@@ -1,18 +1,30 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { cargarHabilidades, type HabilidadesCampeon, type Recurso } from '../api/dataDragon'
 import type { EventoItem, Participante } from '../api/partidas'
 import { claveFragmento, comprasPorMinuto, filasDeArbol, filasDeFragmentos, HABILIDADES, nivelesDeGrilla, revisarBuild, urlFragmento, type Opcion } from '../build'
-import { useIdioma } from '../i18n/idioma'
+import { useIdioma, type Idioma } from '../i18n/idioma'
 import { QuienJugador } from './QuienJugador'
 import { IconoRecurso, RecursoConNombre, useRecursos } from './Recursos'
 import { Tarjeta } from './Tarjeta'
 
 const SLOTS = 7
 
+type CargarHabilidades = (idioma: Idioma, campeonId: number) => Promise<HabilidadesCampeon>
+
 /**
  * Build de un Participante (KAN-70): ítems finales, hechizos, runas, compras por minuto y habilidades
  * por nivel. Sin `build` (Partida anterior a KAN-69) se ve lo ya guardado y un aviso.
  */
-export function BuildPartida({ participante: p, nivel }: { participante: Participante; nivel: 2 | 3 }) {
+export function BuildPartida({
+  participante: p,
+  nivel,
+  cargar = cargarHabilidades,
+}: {
+  participante: Participante
+  nivel: 2 | 3
+  /** Para tests: reemplaza la descarga de las habilidades del campeón. */
+  cargar?: CargarHabilidades
+}) {
   const { t } = useIdioma()
   const id = useId()
   const build = revisarBuild(p.build)
@@ -64,7 +76,7 @@ export function BuildPartida({ participante: p, nivel }: { participante: Partici
             <Compras compras={build.compras} />
           </Seccion>
           <Seccion titulo={t('build.habilidades')} nivel={nivel}>
-            <Habilidades habilidades={build.habilidades} />
+            <Habilidades habilidades={build.habilidades} campeonId={p.campeonId} cargar={cargar} />
           </Seccion>
         </>
       )}
@@ -197,8 +209,33 @@ function Compras({ compras }: { compras: readonly EventoItem[] | null }) {
   )
 }
 
-function Habilidades({ habilidades }: { habilidades: readonly number[] | null }) {
+/** Habilidades del campeón en el idioma activo (KAN-83); null mientras cargan o si falló la descarga. */
+function useHabilidadesCampeon(campeonId: number, cargar: CargarHabilidades): HabilidadesCampeon | null {
+  const { idioma } = useIdioma()
+  const [estado, setEstado] = useState<{ clave: string; habilidades: HabilidadesCampeon } | null>(null)
+  const clave = `${idioma}:${campeonId}`
+
+  useEffect(() => {
+    let vigente = true
+    cargar(idioma, campeonId).then(
+      (habilidades) => {
+        if (vigente) setEstado({ clave: `${idioma}:${campeonId}`, habilidades })
+      },
+      () => {
+        // Data Dragon caído o campeón desconocido: quedan las letras.
+      },
+    )
+    return () => {
+      vigente = false
+    }
+  }, [idioma, campeonId, cargar])
+
+  return estado?.clave === clave ? estado.habilidades : null
+}
+
+function Habilidades({ habilidades, campeonId, cargar }: { habilidades: readonly number[] | null; campeonId: number; cargar: CargarHabilidades }) {
   const { t } = useIdioma()
+  const iconos = useHabilidadesCampeon(campeonId, cargar)
   if (!habilidades?.length) return <p className="detalle__ayuda">{t(habilidades ? 'build.ningunaHabilidad' : 'build.sinHabilidades')}</p>
   const niveles = nivelesDeGrilla(habilidades)
   return (
@@ -221,7 +258,9 @@ function Habilidades({ habilidades }: { habilidades: readonly number[] | null })
         <tbody>
           {HABILIDADES.map((letra, i) => (
             <tr key={letra} className={letra === 'R' ? 'habilidades__definitiva' : undefined}>
-              <th scope="row">{letra}</th>
+              <th scope="row">
+                <EncabezadoHabilidad letra={letra} habilidad={iconos?.[i] ?? null} />
+              </th>
               {niveles.map((n) =>
                 habilidades[n - 1] === i + 1 ? (
                   <td key={n} className="habilidades__subida">
@@ -236,5 +275,27 @@ function Habilidades({ habilidades }: { habilidades: readonly number[] | null })
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** Ícono de la habilidad con su letra encima; sin ícono (cargando, falla o imagen rota), solo la letra. */
+function EncabezadoHabilidad({ letra, habilidad }: { letra: string; habilidad: Recurso | null }) {
+  const [rota, setRota] = useState<string | null>(null)
+  if (!habilidad || rota === habilidad.imagen) return <>{letra}</>
+  return (
+    // La letra va primero en el DOM: el encabezado de fila se lee "Q Orbe del engaño".
+    <span className="habilidades__habilidad" title={habilidad.nombre}>
+      <span className="habilidades__letra">{letra}</span>{' '}
+      <img
+        className="habilidades__icono"
+        src={habilidad.imagen}
+        alt={habilidad.nombre}
+        width={24}
+        height={24}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setRota(habilidad.imagen)}
+      />
+    </span>
   )
 }
