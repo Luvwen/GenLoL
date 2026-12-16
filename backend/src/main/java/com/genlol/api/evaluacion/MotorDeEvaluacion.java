@@ -64,7 +64,7 @@ public final class MotorDeEvaluacion {
         // Orden fijo de entrada: las sumas en double no dependen del orden en que llegan.
         List<DatosPartida.Participante> todos = partida.participantes().stream()
                 .sorted(Comparator.comparingLong(DatosPartida.Participante::id)).toList();
-        Map<Long, Map<Metrica, Double>> valores = valores(todos, partida.duracionSegundos());
+        Map<Long, Map<Metrica, Double>> valores = CalculoMetricas.valores(todos, partida.duracionSegundos());
         List<DatosPartida.Participante> evaluados = todos.stream().filter(p -> !p.abandono()).toList();
 
         Map<Metrica, Double> promedios = new EnumMap<>(Metrica.class);
@@ -127,39 +127,11 @@ public final class MotorDeEvaluacion {
         return BigDecimal.valueOf(acotado).setScale(4, RoundingMode.HALF_UP);
     }
 
-    /** Valor crudo de cada Métrica por Participante. Ninguna división puede dar NaN ni infinito. */
-    private static Map<Long, Map<Metrica, Double>> valores(List<DatosPartida.Participante> todos, int duracionSegundos) {
-        double minutos = Math.max(duracionSegundos, 1) / 60.0;
-        Map<Short, Integer> killsPorEquipo = new HashMap<>();
-        Map<Short, Long> danoPorEquipo = new HashMap<>();
-        for (DatosPartida.Participante p : todos) {
-            killsPorEquipo.merge(p.equipo(), p.asesinatos(), Integer::sum);
-            danoPorEquipo.merge(p.equipo(), (long) p.danoCampeones(), Long::sum);
-        }
-        Map<Long, Map<Metrica, Double>> valores = new HashMap<>();
-        for (DatosPartida.Participante p : todos) {
-            Map<Metrica, Double> v = new EnumMap<>(Metrica.class);
-            v.put(Metrica.KDA, (p.asesinatos() + p.asistencias()) / (double) Math.max(p.muertes(), 1));
-            v.put(Metrica.PARTICIPACION_KILLS, dividir(p.asesinatos() + p.asistencias(), killsPorEquipo.get(p.equipo())));
-            v.put(Metrica.PORCENTAJE_DANO, dividir(p.danoCampeones(), danoPorEquipo.get(p.equipo())));
-            v.put(Metrica.ORO_POR_MINUTO, p.oro() / minutos);
-            v.put(Metrica.CS_POR_MINUTO, p.cs() / minutos);
-            v.put(Metrica.VISION, (double) p.puntajeVision());
-            v.put(Metrica.OBJETIVOS, (double) p.danoObjetivos());
-            valores.put(p.id(), v);
-        }
-        return valores;
-    }
-
     static double puntaje(double valor, double promedio) {
         if (promedio <= 0) {
             return NEUTRO;
         }
         return Math.min(valor / promedio, TOPE_RELATIVO) / TOPE_RELATIVO;
-    }
-
-    private static double dividir(double a, double b) {
-        return b <= 0 ? 0 : Math.min(a / b, 1);
     }
 
     private static BigDecimal acotar(BigDecimal nota) {

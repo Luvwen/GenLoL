@@ -64,7 +64,7 @@ class BackfillBuildTest {
         BackfillItemsService items = mock(BackfillItemsService.class);
         BackfillBuildService build = mock(BackfillBuildService.class);
         DataSource base = mock(DataSource.class);
-        BackfillComando comando = new BackfillComando(items, build, base);
+        BackfillComando comando = new BackfillComando(items, build, mock(BackfillBenchmarkService.class), base);
 
         for (String[] args : new String[][] {{"--dry-run"}, {"--comando=otro", "--dry-run"},
                 {"--comando=items", "--comando=build"}}) {
@@ -89,7 +89,7 @@ class BackfillBuildTest {
             when(items.correr(any())).thenReturn(resultado);
             when(build.correr(any())).thenReturn(resultado);
 
-            new BackfillComando(items, build, base)
+            new BackfillComando(items, build, mock(BackfillBenchmarkService.class), base)
                     .run(new DefaultApplicationArguments("--comando=" + elegido, "--dry-run"));
 
             var simulacion = new BackfillItemsService.Opciones(true, null);

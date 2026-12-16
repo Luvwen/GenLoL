@@ -12,6 +12,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.genlol.api.benchmark.BenchmarkService;
 import com.genlol.api.estilo.RasgosService;
 import com.genlol.api.evaluacion.EvaluacionService;
 import com.genlol.api.riot.CronologiaRiot;
@@ -57,6 +58,7 @@ public class ImportacionService {
     private final IngestaRepositorio repositorio;
     private final EvaluacionService evaluacion;
     private final RasgosService rasgos;
+    private final BenchmarkService benchmarks;
     private final TransactionTemplate tx;
     private final IngestaProperties props;
     private final Semaphore cupos;
@@ -66,16 +68,17 @@ public class ImportacionService {
 
     @Autowired
     public ImportacionService(RiotClient riot, IngestaRepositorio repositorio, EvaluacionService evaluacion,
-            RasgosService rasgos, TransactionTemplate tx, IngestaProperties props) {
-        this(riot, repositorio, evaluacion, rasgos, tx, props, Clock.systemUTC());
+            RasgosService rasgos, BenchmarkService benchmarks, TransactionTemplate tx, IngestaProperties props) {
+        this(riot, repositorio, evaluacion, rasgos, benchmarks, tx, props, Clock.systemUTC());
     }
 
     ImportacionService(RiotClient riot, IngestaRepositorio repositorio, EvaluacionService evaluacion,
-            RasgosService rasgos, TransactionTemplate tx, IngestaProperties props, Clock reloj) {
+            RasgosService rasgos, BenchmarkService benchmarks, TransactionTemplate tx, IngestaProperties props, Clock reloj) {
         this.riot = riot;
         this.repositorio = repositorio;
         this.evaluacion = evaluacion;
         this.rasgos = rasgos;
+        this.benchmarks = benchmarks;
         this.tx = tx;
         this.props = props;
         this.cupos = new Semaphore(props.importacionesSimultaneas(), true);
@@ -140,8 +143,10 @@ public class ImportacionService {
             try {
                 long perfilId = tx.execute(s -> repositorio.guardarPerfilBuscado(cuenta.puuid(), plataforma.codigo(),
                         nombre, etiqueta));
-                int nuevas = importarPartidas(perfilId, cuenta.puuid(), plataforma);
+                // El rango va antes de las Partidas: los benchmarks (KAN-81) toman el tier del Perfil
+                // buscado al guardar cada Partida, y en la primera importación aún no hay otro registro.
                 registrarRango(perfilId, cuenta.puuid(), plataforma);
+                int nuevas = importarPartidas(perfilId, cuenta.puuid(), plataforma, false);
                 registrarInvocador(perfilId, cuenta.puuid(), plataforma);
                 tx.executeWithoutResult(s -> repositorio.marcarActualizado(perfilId, props.cooldown()));
                 return new Resultado(perfilId, false, nuevas);
@@ -171,7 +176,7 @@ public class ImportacionService {
                     "Hay muchas importaciones en curso, reintentar en unos segundos", null);
         }
         try {
-            return importarPartidas(perfilId, puuid, plataforma);
+            return importarPartidas(perfilId, puuid, plataforma, true);
         } catch (DataAccessException | TransactionException e) {
             throw new IngestaException.Reintentable(IngestaException.Reintentable.Motivo.BASE,
                     "Error al guardar la importación, reintentar más tarde", e);
@@ -247,7 +252,7 @@ public class ImportacionService {
         return valor != null && valor >= minimo && valor <= maximo ? valor.intValue() : null;
     }
 
-    private int importarPartidas(long perfilId, String puuid, Plataforma plataforma) {
+    private int importarPartidas(long perfilId, String puuid, Plataforma plataforma, boolean registrarRangoSiSeCorta) {
         List<String> ids;
         try {
             ids = riot.idsDePartidas(puuid, plataforma, 0, props.partidasIniciales());
@@ -294,7 +299,8 @@ public class ImportacionService {
         } catch (RuntimeException e) {
             // Importación cortada (Riot, base): las Partidas ya guardadas quedan con su snapshot de
             // rango, sin otra llamada a League-v4 en este flujo (el llamador no llega a registrarlo).
-            if (nuevas > 0) {
+            // En la importación inicial el rango ya se registró antes de las Partidas.
+            if (nuevas > 0 && registrarRangoSiSeCorta) {
                 try {
                     registrarRango(perfilId, puuid, plataforma);
                 } catch (RuntimeException r) {
@@ -333,11 +339,12 @@ public class ImportacionService {
         for (int intento = 1; ; intento++) {
             try {
                 // Se evalúa en la misma transacción: no quedan Partidas guardadas sin su Nota. Las
-                // medias de los rasgos de estilo (KAN-29) también: nunca cuentan una Partida a medias.
+                // medias de los rasgos de estilo (KAN-29) y los benchmarks (KAN-81) también: nunca cuentan una Partida a medias.
                 return Boolean.TRUE.equals(tx.execute(s -> repositorio.guardarPartida(partida)
                         .map(id -> {
                             evaluacion.evaluar(id);
                             rasgos.acumular(id);
+                            benchmarks.acumular(id);
                             return true;
                         })
                         .orElse(false)));

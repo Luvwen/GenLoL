@@ -23,11 +23,12 @@ import org.springframework.stereotype.Component;
 
 /**
  * Comando manual de los backfills de Partidas: {@code items} (ítems, runas y hechizos, KAN-60) y
- * {@code build} (runas completas, orden de compra y habilidades, KAN-69). Existe solo con el perfil de Spring {@code backfill} (apagado por defecto) y no abre ninguna ruta HTTP:
+ * {@code build} (runas completas, orden de compra y habilidades, KAN-69) y
+ * {@code benchmark} (benchmarks por tier y Rol, KAN-81, sin llamadas a Riot). Existe solo con el perfil de Spring {@code backfill} (apagado por defecto) y no abre ninguna ruta HTTP:
  * {@code application-backfill.yml} arranca la app sin servidor web.
  *
  * <pre>
- * --comando=items|build  qué backfill corre (obligatorio: no hay uno por defecto)
+ * --comando=items|build|benchmark  qué backfill corre (obligatorio: no hay uno por defecto)
  * --dry-run              solo cuenta las Partidas pendientes: no escribe ni llama a Riot
  * --max=N                procesa como mucho N Partidas
  * --backup=RUTA          copia de seguridad de scripts/backup-db.sh (obligatoria para escribir)
@@ -48,16 +49,19 @@ class BackfillComando implements ApplicationRunner {
 
     /** Los backfills disponibles; el nombre es el valor de --comando. */
     enum Comando {
-        ITEMS, BUILD
+        ITEMS, BUILD, BENCHMARK
     }
 
     private final BackfillItemsService items;
     private final BackfillBuildService build;
+    private final BackfillBenchmarkService benchmark;
     private final DataSource dataSource;
 
-    BackfillComando(BackfillItemsService items, BackfillBuildService build, DataSource dataSource) {
+    BackfillComando(BackfillItemsService items, BackfillBuildService build, BackfillBenchmarkService benchmark,
+            DataSource dataSource) {
         this.items = items;
         this.build = build;
+        this.benchmark = benchmark;
         this.dataSource = dataSource;
     }
 
@@ -77,6 +81,7 @@ class BackfillComando implements ApplicationRunner {
         Optional<BackfillItemsService.Resultado> resultado = switch (comando) {
             case ITEMS -> items.correr(opciones);
             case BUILD -> build.correr(opciones);
+            case BENCHMARK -> benchmark.correr(opciones);
         };
         BackfillItemsService.Resultado r = resultado
                 .orElseThrow(() -> new IllegalStateException("Ya hay otra corrida del backfill en curso"));
@@ -89,7 +94,8 @@ class BackfillComando implements ApplicationRunner {
         return switch (unico(args, "comando").orElse("")) {
             case "items" -> Comando.ITEMS;
             case "build" -> Comando.BUILD;
-            default -> throw new IllegalArgumentException("Falta --comando=items o --comando=build");
+            case "benchmark" -> Comando.BENCHMARK;
+            default -> throw new IllegalArgumentException("Falta --comando=items, --comando=build o --comando=benchmark");
         };
     }
 
