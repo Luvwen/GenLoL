@@ -585,13 +585,11 @@ for (const ancho of [1440, 360]) {
       return ids.filter((id, i) => ids.indexOf(id) !== i)
     })
     expect(repetidos).toEqual([])
+    // Se mide el detalle en reposo, con la animación "desplegar" terminada (KAN-96).
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
     const sinDesborde = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(await sinDesborde()).toBeLessThanOrEqual(0)
-    // Se mide con la animación "desplegar" (160 ms, con translate) terminada: durante el despliegue
-    // las cajas están corridas y la medición no sería la del detalle en reposo (KAN-96).
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
-    // Nada del detalle se sale de su fila. La lista de Equipos pasa a layout compacto en contenedores
-    // angostos (KAN-98): antes su min-width de 58rem la hacía más ancha que la fila (KAN-96).
+    // Nada del detalle se sale de su fila.
     expect(await filas.nth(0).evaluate((li) => [...li.querySelectorAll('.historial__detalle *:not(.solo-lector)')].filter((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right).length)).toBe(0)
     const { default: AxeBuilder } = await import('@axe-core/playwright')
     const axe = async () => (await new AxeBuilder({ page }).analyze()).violations
