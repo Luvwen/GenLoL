@@ -2,7 +2,7 @@
 -- a demanda con TTL de 1 h (ADR 0005). Solo se conserva el snapshot publicado de cada región y cola:
 -- al publicar uno nuevo, la app borra los anteriores (purga autorizada por el usuario en KAN-89).
 --
--- Rollback: el script db/rollback/V21__revert_snapshot_apex.sql (fuera de db/migration: Flyway no lo
+-- Rollback: el script db/rollback/revert_V20__snapshot_apex.sql (fuera de db/migration: Flyway no lo
 -- aplica solo). Se corre a mano o se copia a una migración V<n>__revert_snapshot_apex.sql. Borra
 -- datos: requiere el OK explícito del usuario y una copia de seguridad previa (scripts/backup-db.sh).
 -- Esta migración no se edita.

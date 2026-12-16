@@ -37,7 +37,7 @@ class RollbackSnapshotApexIT {
 
             try (Connection conexion = datos.getConnection()) {
                 ScriptUtils.executeSqlScript(conexion,
-                        new EncodedResource(new ClassPathResource("db/rollback/V21__revert_snapshot_apex.sql"),
+                        new EncodedResource(new ClassPathResource("db/rollback/revert_V20__snapshot_apex.sql"),
                                 StandardCharsets.UTF_8));
             }
 

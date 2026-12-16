@@ -33,6 +33,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** El snapshot Apex contra Postgres real (Testcontainers) y un Riot falso (WireMock). */
@@ -58,6 +59,16 @@ class ApexSnapshotIT {
     @Autowired
     ApexRepositorio repositorio;
 
+    @Autowired
+    PlatformTransactionManager tm;
+
+    /** Publica como quien tiene el lease tomado en {@code ahora}. */
+    private void publicarConLease(String region, int cola, List<FilaApex> filas, Instant ahora) {
+        jdbc.update("UPDATE apex_estado SET refresco_tomado_en = ? WHERE region_codigo = ? AND cola_id = ?",
+                java.sql.Timestamp.from(ahora), region, cola);
+        repositorio.publicar(region, cola, filas, ahora, ahora);
+    }
+
     @BeforeEach
     void limpiar() {
         riot.resetAll();
@@ -72,8 +83,15 @@ class ApexSnapshotIT {
                 List.of(new RiotClienteProperties.Limite(20, Duration.ofSeconds(1))), 5, Duration.ofSeconds(30));
         RiotClient cliente = new RiotClient(CLAVE, props, Clock.systemUTC(), Dormidor.REAL);
         // Ejecutor directo: el refresco corre en el hilo del test, para poder verificarlo.
-        return new ApexSnapshotService(cliente, repositorio, Clock.fixed(AHORA, java.time.ZoneOffset.UTC),
+        return new ApexSnapshotService(cliente, repositorio, lectura(), Clock.fixed(AHORA, java.time.ZoneOffset.UTC),
                 Duration.ofHours(1), Duration.ofMinutes(5), Runnable::run);
+    }
+
+    private org.springframework.transaction.support.TransactionTemplate lectura() {
+        var t = new org.springframework.transaction.support.TransactionTemplate(tm);
+        t.setReadOnly(true);
+        t.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return t;
     }
 
     private static String liga(String tier, String cola, String... puuids) {
@@ -154,9 +172,9 @@ class ApexSnapshotIT {
 
     @Test
     void publicarReemplazaAlAnteriorYConservaSoloElNuevo() {
-        repositorio.publicar("la2", 420, List.of(fila("a", 1), fila("b", 2)), AHORA);
-        repositorio.publicar("la2", 420, List.of(fila("c", 3)), AHORA.plusSeconds(10));
-        repositorio.publicar("na1", 420, List.of(fila("d", 4)), AHORA);      // otra región no se toca
+        publicarConLease("la2", 420, List.of(fila("a", 1), fila("b", 2)), AHORA);
+        publicarConLease("la2", 420, List.of(fila("c", 3)), AHORA.plusSeconds(10));
+        publicarConLease("na1", 420, List.of(fila("d", 4)), AHORA);      // otra región no se toca
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM apex_snapshot WHERE region_codigo = 'la2' AND cola_id = 420",
                 Integer.class)).isEqualTo(1);
@@ -168,16 +186,36 @@ class ApexSnapshotIT {
 
     @Test
     void unaPublicacionQueFallaAMitadDejaIntactoElAnterior() {
-        repositorio.publicar("la2", 420, List.of(fila("viejo", 1)), AHORA);
+        publicarConLease("la2", 420, List.of(fila("viejo", 1)), AHORA);
 
         // PUUID repetido: rompe la clave primaria a mitad del insert de entradas.
-        assertThatThrownBy(() -> repositorio.publicar("la2", 420, List.of(fila("x", 1), fila("x", 2)), AHORA.plusSeconds(60)))
+        assertThatThrownBy(() -> publicarConLease("la2", 420, List.of(fila("x", 1), fila("x", 2)), AHORA.plusSeconds(60)))
                 .isInstanceOf(org.springframework.dao.DataAccessException.class);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM apex_snapshot", Integer.class)).isEqualTo(1);
         assertThat(repositorio.jugadores("la2")).extracting(JugadorApex::puuid).containsExactly("viejo");
         assertThat(repositorio.estados("la2").get(ColaApex.SOLO))
                 .isEqualTo(new EstadoColaApex(EstadoApex.DISPONIBLE, AHORA));
+    }
+
+    @Test
+    void quienPierdeElLeaseNoPublicaNiPisaElEstadoDelQueLoTomoDespues() {
+        Duration ttl = Duration.ofHours(1);
+        Duration lease = Duration.ofMinutes(5);
+        Instant tomadoA = AHORA;
+        Instant tomadoB = AHORA.plus(Duration.ofMinutes(6));
+        assertThat(repositorio.tomarRefresco("la2", 420, tomadoA, ttl, lease)).isTrue();
+        assertThat(repositorio.tomarRefresco("la2", 420, tomadoB, ttl, lease)).isTrue();      // venció A, toma B
+
+        assertThatThrownBy(() -> repositorio.publicar("la2", 420, List.of(fila("a", 1)), tomadoB, tomadoA))
+                .hasMessageContaining("Lease del refresco Apex perdido");
+        repositorio.registrarFalla("la2", 420, tomadoB.plus(Duration.ofMinutes(1)), tomadoA);      // no hace nada
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM apex_snapshot", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM apex_entrada", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT refresco_tomado_en FROM apex_estado WHERE region_codigo = 'la2' "
+                + "AND cola_id = 420", java.sql.Timestamp.class).toInstant()).isEqualTo(tomadoB);
+        assertThat(repositorio.fallasConsecutivas("la2", 420)).isZero();
     }
 
     @Test
@@ -189,11 +227,11 @@ class ApexSnapshotIT {
         assertThat(repositorio.tomarRefresco("la2", 420, AHORA.plusSeconds(60), ttl, lease)).isFalse();      // tomado
         assertThat(repositorio.tomarRefresco("la2", 420, AHORA.plus(Duration.ofMinutes(6)), ttl, lease)).isTrue();   // lease vencido
 
-        repositorio.publicar("la2", 420, List.of(fila("a", 1)), AHORA);
+        publicarConLease("la2", 420, List.of(fila("a", 1)), AHORA);
         assertThat(repositorio.tomarRefresco("la2", 420, AHORA.plus(Duration.ofMinutes(59)), ttl, lease)).isFalse();    // reciente
         assertThat(repositorio.tomarRefresco("la2", 420, AHORA.plus(Duration.ofMinutes(61)), ttl, lease)).isTrue();     // vencido
 
-        repositorio.registrarFalla("la2", 420, AHORA.plus(Duration.ofMinutes(100)));
+        repositorio.registrarFalla("la2", 420, AHORA.plus(Duration.ofMinutes(100)), AHORA.plus(Duration.ofMinutes(61)));
         assertThat(repositorio.fallasConsecutivas("la2", 420)).isEqualTo(1);
         assertThat(repositorio.tomarRefresco("la2", 420, AHORA.plus(Duration.ofMinutes(90)), ttl, lease)).isFalse();    // en espera
         assertThat(repositorio.tomarRefresco("la2", 420, AHORA.plus(Duration.ofMinutes(101)), ttl, lease)).isTrue();
@@ -202,7 +240,7 @@ class ApexSnapshotIT {
 
     @Test
     void unRiotCaidoNoPublicaConservaElAnteriorYRegistraFalla() {
-        repositorio.publicar("br1", 420, List.of(fila("viejo", 1)), AHORA.minus(Duration.ofHours(3)));
+        publicarConLease("br1", 420, List.of(fila("viejo", 1)), AHORA.minus(Duration.ofHours(3)));
         riot.stubFor(get(urlEqualTo("/lol/league/v4/challengerleagues/by-queue/RANKED_SOLO_5x5"))
                 .willReturn(aResponse().withStatus(503)));
         stubDeRiot("RANKED_FLEX_SR", liga("CHALLENGER", "x"), liga("GRANDMASTER", "x"), liga("MASTER", "x", PUUID_A));

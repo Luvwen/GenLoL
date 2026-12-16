@@ -27,6 +27,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Snapshot Apex (Challenger + Grandmaster + Master) de Solo/Duo y Flex por región (KAN-89, ADR 0005).
@@ -59,18 +63,21 @@ public class ApexSnapshotService {
     private final Clock reloj;
     private final Duration ttl;
     private final Duration lease;
+    private final TransactionOperations lectura;
     private final Executor ejecutor;
     private final ExecutorService propio;
     private final ConcurrentHashMap<String, Boolean> enCurso = new ConcurrentHashMap<>();
 
     @Autowired
-    public ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio,
+    public ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, PlatformTransactionManager tm,
             @Value("${genlol.apex.ttl:1h}") Duration ttl, @Value("${genlol.apex.lease:5m}") Duration lease) {
-        this(riot, repositorio, Clock.systemUTC(), ttl, lease, Executors.newVirtualThreadPerTaskExecutor());
+        this(riot, repositorio, transaccionDeLectura(tm), Clock.systemUTC(), ttl, lease,
+                Executors.newVirtualThreadPerTaskExecutor());
     }
 
-    ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, Clock reloj, Duration ttl, Duration lease,
-            Executor ejecutor) {
+    ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, TransactionOperations lectura, Clock reloj,
+            Duration ttl, Duration lease, Executor ejecutor) {
+        this.lectura = lectura;
         this.riot = riot;
         this.repositorio = repositorio;
         this.reloj = reloj;
@@ -78,6 +85,14 @@ public class ApexSnapshotService {
         this.lease = lease;
         this.ejecutor = ejecutor;
         this.propio = ejecutor instanceof ExecutorService servicio ? servicio : null;
+    }
+
+    /** Solo lectura y REPEATABLE_READ: estados y jugadores salen de la misma foto aunque se publique en medio. */
+    private static TransactionTemplate transaccionDeLectura(PlatformTransactionManager tm) {
+        TransactionTemplate plantilla = new TransactionTemplate(tm);
+        plantilla.setReadOnly(true);
+        plantilla.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return plantilla;
     }
 
     @PreDestroy
@@ -100,9 +115,11 @@ public class ApexSnapshotService {
         for (ColaApex cola : ColaApex.values()) {
             refrescarSiVencido(region, cola);
         }
-        Map<ColaApex, EstadoColaApex> estados = repositorio.estados(region.codigo());
-        return new SnapshotApex(region, estados.get(ColaApex.SOLO), estados.get(ColaApex.FLEX),
-                repositorio.jugadores(region.codigo()));
+        return lectura.execute(status -> {
+            Map<ColaApex, EstadoColaApex> estados = repositorio.estados(region.codigo());
+            return new SnapshotApex(region, estados.get(ColaApex.SOLO), estados.get(ColaApex.FLEX),
+                    repositorio.jugadores(region.codigo()));
+        });
     }
 
     /** No bloquea: si toca refrescar, lo lanza en otro hilo. */
@@ -113,10 +130,11 @@ public class ApexSnapshotService {
         }
         boolean lanzado = false;
         try {
-            if (repositorio.tomarRefresco(region.codigo(), cola.colaId(), reloj.instant(), ttl, lease)) {
+            Instant tomadoEn = reloj.instant();
+            if (repositorio.tomarRefresco(region.codigo(), cola.colaId(), tomadoEn, ttl, lease)) {
                 ejecutor.execute(() -> {
                     try {
-                        refrescar(region, cola);
+                        refrescar(region, cola, tomadoEn);
                     } finally {
                         enCurso.remove(clave);
                     }
@@ -134,32 +152,36 @@ public class ApexSnapshotService {
     }
 
     /** Baja las tres ligas y publica el snapshot nuevo; ante cualquier falla conserva el anterior. Nunca lanza. */
-    void refrescar(Plataforma region, ColaApex cola) {
+    void refrescar(Plataforma region, ColaApex cola, Instant tomadoEn) {
         long inicio = System.nanoTime();
         try {
             Map<TierApex, LigaApexRiot> ligas = new EnumMap<>(TierApex.class);
             for (TierApex tier : TierApex.values()) {
                 Optional<LigaApexRiot> liga = riot.ligaApexSiHayCupo(region, cola, tier);
                 if (liga.isEmpty()) {
-                    fallar(region, cola, "SinCupo");
+                    fallar(region, cola, "SinCupo", tomadoEn);
                     return;
                 }
                 ligas.put(tier, liga.get());
             }
             Collection<FilaApex> filas = MapeoApex.unir(ligas);
-            repositorio.publicar(region.codigo(), cola.colaId(), filas, reloj.instant());
+            if (filas.isEmpty()) {
+                fallar(region, cola, "Vacio", tomadoEn);      // nunca se reemplaza un snapshot por uno vacío
+                return;
+            }
+            repositorio.publicar(region.codigo(), cola.colaId(), filas, reloj.instant(), tomadoEn);
             log.info("Snapshot Apex publicado: región={} cola={} entradas={} duración={} ms", region.codigo(), cola,
                     filas.size(), Duration.ofNanos(System.nanoTime() - inicio).toMillis());
         } catch (RuntimeException e) {
-            fallar(region, cola, e.getClass().getSimpleName());
+            fallar(region, cola, e.getClass().getSimpleName(), tomadoEn);
         }
     }
 
-    private void fallar(Plataforma region, ColaApex cola, String tipo) {
+    private void fallar(Plataforma region, ColaApex cola, String tipo, Instant tomadoEn) {
         try {
             int fallas = repositorio.fallasConsecutivas(region.codigo(), cola.colaId());
             Instant proximo = reloj.instant().plus(backoff(fallas));
-            repositorio.registrarFalla(region.codigo(), cola.colaId(), proximo);
+            repositorio.registrarFalla(region.codigo(), cola.colaId(), proximo, tomadoEn);
             log.warn("Snapshot Apex sin refrescar: región={} cola={} error={} fallas={}", region.codigo(), cola, tipo,
                     fallas + 1);
         } catch (RuntimeException e) {
@@ -170,10 +192,7 @@ public class ApexSnapshotService {
 
     /** 1 min × 2^fallas, con tope de 30 min. */
     static Duration backoff(int fallas) {
-        if (fallas >= 5) {
-            return BACKOFF_MAXIMO;
-        }
-        Duration espera = BACKOFF_INICIAL.multipliedBy(1L << Math.max(0, fallas));
+        Duration espera = BACKOFF_INICIAL.multipliedBy(1L << Math.min(Math.max(0, fallas), 5));
         return espera.compareTo(BACKOFF_MAXIMO) > 0 ? BACKOFF_MAXIMO : espera;
     }
 }

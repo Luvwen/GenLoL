@@ -38,6 +38,7 @@ import com.genlol.api.riot.TierApex;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionOperations;
 
 class ApexSnapshotServiceTest {
 
@@ -53,7 +54,7 @@ class ApexSnapshotServiceTest {
     private final Executor manual = pendientes::add;
 
     private ApexSnapshotService servicio(Executor ejecutor) {
-        return new ApexSnapshotService(riot, repositorio, reloj, TTL, LEASE, ejecutor);
+        return new ApexSnapshotService(riot, repositorio, TransactionOperations.withoutTransaction(), reloj, TTL, LEASE, ejecutor);
     }
 
     private static LigaApexRiot liga(TierApex tier, String puuid) {
@@ -91,7 +92,7 @@ class ApexSnapshotServiceTest {
         verify(riot, never()).ligaApexSiHayCupo(any(), any(), any());
         pendientes.forEach(Runnable::run);
         verify(riot, times(6)).ligaApexSiHayCupo(eq(Plataforma.LA2), any(), any());      // 3 tiers x 2 colas
-        verify(repositorio, times(2)).publicar(eq("la2"), anyInt(), any(), eq(AHORA));
+        verify(repositorio, times(2)).publicar(eq("la2"), anyInt(), any(), eq(AHORA), eq(AHORA));
     }
 
     @Test
@@ -103,7 +104,7 @@ class ApexSnapshotServiceTest {
 
         assertThat(pendientes).isEmpty();
         verify(riot, never()).ligaApexSiHayCupo(any(), any(), any());
-        verify(repositorio, never()).publicar(anyString(), anyInt(), any(), any());
+        verify(repositorio, never()).publicar(anyString(), anyInt(), any(), any(), any());
     }
 
     @Test
@@ -141,8 +142,8 @@ class ApexSnapshotServiceTest {
             refrescos.shutdownNow();
         }
 
-        verify(repositorio, times(1)).publicar(eq("br1"), eq(420), any(), any());
-        verify(repositorio, times(1)).publicar(eq("br1"), eq(440), any(), any());
+        verify(repositorio, times(1)).publicar(eq("br1"), eq(420), any(), any(), any());
+        verify(repositorio, times(1)).publicar(eq("br1"), eq(440), any(), any(), any());
         assertThat(llamadas.get()).isEqualTo(6);        // 3 tiers x 2 colas, una sola vez
     }
 
@@ -158,9 +159,9 @@ class ApexSnapshotServiceTest {
 
         assertThat(snapshot.solo().estado()).isEqualTo(EstadoApex.CARGANDO);
         pendientes.forEach(Runnable::run);
-        verify(repositorio, never()).publicar(anyString(), anyInt(), any(), any());
-        verify(repositorio).registrarFalla("la1", 420, AHORA.plus(Duration.ofMinutes(4)));      // 1 min x 2^2
-        verify(repositorio).registrarFalla("la1", 440, AHORA.plus(Duration.ofMinutes(4)));
+        verify(repositorio, never()).publicar(anyString(), anyInt(), any(), any(), any());
+        verify(repositorio).registrarFalla("la1", 420, AHORA.plus(Duration.ofMinutes(4)), AHORA);      // 1 min x 2^2
+        verify(repositorio).registrarFalla("la1", 440, AHORA.plus(Duration.ofMinutes(4)), AHORA);
     }
 
     @Test
@@ -178,26 +179,40 @@ class ApexSnapshotServiceTest {
         when(riot.ligaApexSiHayCupo(eq(Plataforma.LA2), any(), any())).thenThrow(new RiotException.NoDisponible("HTTP 503", null));
         ApexSnapshotService servicio = servicio(manual);
 
-        servicio.refrescar(Plataforma.LA2, ColaApex.SOLO);
-        servicio.refrescar(Plataforma.NA1, ColaApex.SOLO);
+        servicio.refrescar(Plataforma.LA2, ColaApex.SOLO, AHORA);
+        servicio.refrescar(Plataforma.NA1, ColaApex.SOLO, AHORA);
 
-        verify(repositorio).registrarFalla(eq("la2"), eq(420), any());
-        verify(repositorio, never()).publicar(eq("la2"), anyInt(), any(), any());
+        verify(repositorio).registrarFalla(eq("la2"), eq(420), any(), eq(AHORA));
+        verify(repositorio, never()).publicar(eq("la2"), anyInt(), any(), any(), any());
         ArgumentCaptor<java.util.Collection<FilaApex>> filas = ArgumentCaptor.forClass(java.util.Collection.class);
-        verify(repositorio).publicar(eq("na1"), eq(420), filas.capture(), eq(AHORA));
+        verify(repositorio).publicar(eq("na1"), eq(420), filas.capture(), eq(AHORA), eq(AHORA));
         assertThat(filas.getValue()).hasSize(3);
-        verify(repositorio, never()).registrarFalla(eq("na1"), anyInt(), any());
+        verify(repositorio, never()).registrarFalla(eq("na1"), anyInt(), any(), any());
     }
 
     @Test
     void unaFallaAlPublicarConservaElAnteriorYRegistraLaFalla() {
         rivalConDatos();
         org.mockito.Mockito.doThrow(new IllegalStateException("boom")).when(repositorio)
-                .publicar(anyString(), anyInt(), any(), any());
+                .publicar(anyString(), anyInt(), any(), any(), any());
 
-        servicio(manual).refrescar(Plataforma.BR1, ColaApex.FLEX);
+        servicio(manual).refrescar(Plataforma.BR1, ColaApex.FLEX, AHORA);
 
-        verify(repositorio).registrarFalla(eq("br1"), eq(440), any());
+        verify(repositorio).registrarFalla(eq("br1"), eq(440), any(), any());
+    }
+
+    @Test
+    void unaLigaVaciaNoPublicaRegistraFallaYConservaElAnterior() {
+        for (TierApex tier : TierApex.values()) {
+            when(riot.ligaApexSiHayCupo(any(), any(), eq(tier)))
+                    .thenReturn(Optional.of(new LigaApexRiot(tier.name(), "q", List.of())));
+        }
+        when(repositorio.fallasConsecutivas("na1", 420)).thenReturn(0);
+
+        servicio(manual).refrescar(Plataforma.NA1, ColaApex.SOLO, AHORA);
+
+        verify(repositorio, never()).publicar(anyString(), anyInt(), any(), any(), any());
+        verify(repositorio).registrarFalla("na1", 420, AHORA.plus(Duration.ofMinutes(1)), AHORA);
     }
 
     @Test
