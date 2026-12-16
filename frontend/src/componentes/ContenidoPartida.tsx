@@ -1,4 +1,4 @@
-import { Fragment, useId } from 'react'
+import { Fragment, useId, type ReactNode } from 'react'
 import type { Participante, Partida, Rasgos } from '../api/partidas'
 import { equiposDe, VISTAS, type Vista } from '../detalle'
 import { formatoNota } from '../formato'
@@ -30,6 +30,7 @@ export function ContenidoPartida({
   nivel = 2,
   onCambio,
   cargarRangos,
+  enlace,
 }: {
   partida: Partida
   vista: Vista
@@ -44,6 +45,8 @@ export function ContenidoPartida({
   onCambio: (vista: Vista, elegido: Participante | undefined) => void
   /** Pide los rangos de los 10 jugadores; se inyecta en los tests. */
   cargarRangos?: CargarRangos
+  /** Enlace que va en la barra de pestañas, después de ellas (KAN-84). */
+  enlace?: ReactNode
 }) {
   const { t } = useIdioma()
   const id = useId()
@@ -78,6 +81,7 @@ export function ContenidoPartida({
         activa={VISTAS.indexOf(vista)}
         onCambio={(i) => onCambio(VISTAS[i], elegido)}
         idPanel={idPanel}
+        extra={enlace}
       />
 
       <div id={idPanel} role="tabpanel" aria-labelledby={idPestana(vista)} className="detalle__panel">

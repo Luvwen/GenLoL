@@ -27,6 +27,7 @@ export const es = {
   'estado.error': 'Algo salió mal. Probá de nuevo en un rato.',
   'estado.reintentar': 'Reintentar',
   'estado.vacio': 'No hay nada para mostrar.',
+  'enlace.nuevaPestana': '(se abre en una pestaña nueva)',
   'api.estado': 'API:',
   'api.comprobando': 'Comprobando…',
   'api.conectada': 'Conectada',
