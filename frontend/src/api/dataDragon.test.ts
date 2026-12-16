@@ -255,6 +255,29 @@ describe('ítems, hechizos y runas (KAN-48)', () => {
     expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/item.json'))).toBe(false)
   })
 
+  it('extrae la estructura de los árboles solo con runas válidas', async () => {
+    simularTodo()
+    const r = await cargarRecursos('es')
+    expect([...r.arboles.entries()]).toEqual([[8100, [[8112]]]])
+  })
+
+  it('una caché vieja sin árboles o con formato inválido se ignora y se vuelve a descargar', async () => {
+    for (const cambio of [(g: Record<string, unknown>) => delete g.arboles, (g: Record<string, unknown>) => (g.arboles = [[8100, 'x']])]) {
+      localStorage.clear()
+      reiniciarRecursos()
+      simularTodo()
+      await cargarRecursos('es')
+      reiniciarRecursos()
+      const guardado = JSON.parse(localStorage.getItem('genlol.ddragon.recursos.es')!)
+      cambio(guardado)
+      localStorage.setItem('genlol.ddragon.recursos.es', JSON.stringify(guardado))
+      const fetchMock = simularTodo()
+      const r = await cargarRecursos('es')
+      expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/runesReforged.json'))).toBe(true)
+      expect(r.arboles.get(8100)).toEqual([[8112]])
+    }
+  })
+
   it('sin localStorage disponible sigue funcionando', async () => {
     simularTodo()
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

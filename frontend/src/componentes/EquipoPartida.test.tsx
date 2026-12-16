@@ -15,6 +15,7 @@ const recursos: Recursos = {
   items: new Map([[3089, { nombre: 'Sombrero', imagen: 'https://ddragon.leagueoflegends.com/cdn/26.23.1/img/item/3089.png' }]]),
   hechizos: new Map([[4, { nombre: 'Destello', imagen: 'https://ddragon.leagueoflegends.com/cdn/26.23.1/img/spell/SummonerFlash.png' }]]),
   runas: new Map([[8112, { nombre: 'Electrocutar', imagen: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/E.png' }]]),
+  arboles: new Map(),
 }
 
 const azul: Equipo = { equipo: 100, gano: true, asesinatos: 31, torres: 9, inhibidores: 2, dragones: 3, heraldos: 1, barones: 1 }

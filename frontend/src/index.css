@@ -2195,7 +2195,8 @@
   }
 
   /* Nota y rasgos ocupa un tercio del detalle, alineada a la izquierda (KAN-87); en pantallas angostas, todo el ancho. */
-  .detalle__rasgos {
+  .detalle__rasgos,
+  .detalle__build {
     width: calc(100% / 3);
     min-width: 22rem;
     justify-self: start;
@@ -2226,7 +2227,8 @@
   }
 
   @media (max-width: 45rem) {
-    .detalle__rasgos {
+    .detalle__rasgos,
+    .detalle__build {
       width: 100%;
       min-width: 0;
     }
@@ -2439,10 +2441,55 @@
 
   .build__arbol {
     display: grid;
+    flex: 1 1 9rem;
     align-content: start;
     gap: var(--espacio-2);
-    min-width: 10rem;
+    min-width: 0;
     font-size: var(--texto-sm);
+  }
+
+  /* Árbol de runas como en el cliente (KAN-82): filas de opciones; las no elegidas, atenuadas. */
+  .build__filas {
+    display: grid;
+    gap: var(--espacio-3);
+  }
+
+  .build__fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--espacio-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .build__fila--clave {
+    padding-bottom: var(--espacio-2);
+    border-bottom: 1px solid var(--borde);
+  }
+
+  .build__opcion {
+    display: inline-flex;
+  }
+
+  .build__opcion--apagada {
+    opacity: 0.3;
+    filter: grayscale(1);
+  }
+
+  .build__fila .icono {
+    border-radius: 50%;
+  }
+
+  .build__fila .icono--28 {
+    width: 28px;
+    height: 28px;
+  }
+
+  .build__fila .icono--36 {
+    width: 36px;
+    height: 36px;
   }
 
   .build__etiqueta {
