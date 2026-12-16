@@ -95,6 +95,30 @@ describe('aviso legal, privacidad y términos', () => {
     }
   })
 
+  it('la privacidad describe los datos de la v2 en ES y EN: rango e historial, ícono, build, otros jugadores y almacenamiento local (KAN-43)', async () => {
+    app('/privacidad')
+    expect(screen.getByRole('heading', { level: 2, name: 'Qué mostramos de los demás jugadores' })).toBeInTheDocument()
+    for (const texto of [/Cada vez que lo consultamos y cambió respecto del anterior guardamos un registro nuevo/, /El ícono y el nivel de invocador del Perfil/, /las compras y ventas de objetos con su momento, el orden de habilidades/, /"Jugaste con"/, /"duo probable"/, /tus búsquedas recientes \(podés borrarlas con "Borrar recientes"\)/, /objetos, hechizos y runas de Data Dragon/, /no lo combinamos con datos de otras fuentes/, /su historial de rangos y las partidas guardadas en las que participó, con los objetos/]) {
+      expect(screen.getByText(texto)).toBeInTheDocument()
+    }
+    expect(screen.queryByText(/no armamos perfiles de personas/)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
+    expect(screen.getByRole('heading', { level: 2, name: 'What we show about other players' })).toBeInTheDocument()
+    for (const texto of [/Each time we fetch it and it changed since the previous one/, /The profile icon and summoner level/, /item purchases and sales with their timing, skill order/, /"Played with"/, /"probable duo"/, /your recent searches \(you can remove them with "Clear recent"\)/, /items, spells and runes from Data Dragon/, /we do not combine it with data from other sources/, /its rank history and the stored matches it took part in, with their items/]) {
+      expect(screen.getByText(texto)).toBeInTheDocument()
+    }
+  })
+
+  it('la retención no declara plazos nuevos y la fecha de actualización coincide en ES y EN (KAN-43)', () => {
+    for (const idioma of ['es', 'en'] as const) {
+      const texto = DOCUMENTOS[idioma].privacidad.secciones.flatMap((s) => [...s.parrafos, ...(s.lista ?? [])]).join(' ')
+      expect(texto).not.toMatch(/\b\d+\s*(días|meses|años|days|months|years)\b/)
+    }
+    expect(DOCUMENTOS.es.privacidad.actualizado).toContain('16 de diciembre de 2026')
+    expect(DOCUMENTOS.en.privacidad.actualizado).toContain('December 16, 2026')
+  })
+
   it('cambia de idioma en caliente', async () => {
     renderizar(
       <>
