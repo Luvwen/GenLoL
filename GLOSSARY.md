@@ -64,6 +64,10 @@ _Avoid_: ladder, leaderboard, sync
 La vista de la web que muestra el Snapshot Apex de una región, a la que se llega desde el menú lateral. Es el nombre de la pantalla, no del dato: para la foto de los jugadores se dice Snapshot Apex.
 _Avoid_: ranking, tabla
 
+**Resumen Apex**:
+Los roles (hasta 2) y los 3 campeones más jugados de un jugador del Snapshot Apex, calculados de sus últimas 10 partidas ranked de Solo/Duo y Flex (mínimo 5). Solo se guarda el agregado: nunca las Partidas ni los demás participantes. Se completa de a poco a baja prioridad y se recalcula a los 3 días (ADR 0006).
+_Avoid_: stats del jugador, mains
+
 ### Evaluación
 
 **Nota**:
