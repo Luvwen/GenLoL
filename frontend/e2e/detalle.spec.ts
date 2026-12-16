@@ -160,7 +160,12 @@ test('flujo completo: buscar, abrir el Perfil y ver el detalle con Nota, Puesto 
   const tarjeta = page.getByRole('region', { name: 'Jugador Uno#LAS' })
   await expect(tarjeta.getByText('Puesto 1 de 10')).toBeVisible()
   await expect(tarjeta.getByText('Desglose de la Nota')).toBeVisible()
-  await expect(tarjeta.getByRole('term')).toHaveCount(3)
+  // Desglose vs tier (KAN-87): una barra por métrica, con su nombre en el texto accesible.
+  const metricas = tarjeta.locator('.vs-tier__metricas')
+  await expect(metricas.getByRole('img')).toHaveCount(3)
+  for (const nombre of ['KDA', 'Participación en kills', 'Puntaje de visión']) {
+    await expect(metricas.getByRole('img', { name: nombre })).toHaveCount(1)
+  }
   // Estilo de juego del consultado: Fortalezas y Puntos débiles, con "muere poco" en palabras.
   const estilo = tarjeta.getByRole('region', { name: 'Estilo de juego' })
   await expect(estilo.getByText('CS a los 10 minutos')).toBeVisible()
