@@ -252,7 +252,7 @@ for (const ancho of [360, 1440]) {
     // Build (KAN-70): sigue el elegido, a la vista en la lista aunque sea del segundo equipo.
     await page.getByRole('tab', { name: 'Build' }).click()
     const build = page.getByRole('region', { name: 'Jugador 7#LAS' })
-    await expect(build.getByText('Fuerza adaptable')).toBeVisible()
+    await expect(build.getByRole('img', { name: 'Fuerza adaptable' })).toBeVisible()
     await expect(build.getByText('Venta')).toHaveCount(1)
     await expect(build.getByRole('table')).toBeVisible()
     await expect(page.getByRole('button', { name: /Jugador 7#LAS/ })).toBeInViewport({ ratio: 1 })
@@ -260,7 +260,7 @@ for (const ancho of [360, 1440]) {
     expect(await sinDesborde(), `desborde en Build a ${ancho}px`).toBeLessThanOrEqual(0)
     // La grilla y la lista se desplazan dentro de su recuadro.
     const seDesplaza = (s: string) => page.locator(s).evaluate((e) => e.scrollWidth > e.clientWidth)
-    expect(await seDesplaza('.build__grilla')).toBe(ancho === 360)
+    expect(await seDesplaza('.build__grilla')).toBe(true) // la pestaña Build ocupa un tercio (KAN-82): la grilla siempre se desplaza
     expect(await seDesplaza('.personajes')).toBe(ancho === 360)
     expect((await new AxeBuilder({ page }).analyze()).violations, 'axe en Build').toEqual([])
 

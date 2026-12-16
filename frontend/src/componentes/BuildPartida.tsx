@@ -1,9 +1,9 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { EventoItem, Participante } from '../api/partidas'
-import { claveFragmento, comprasPorMinuto, HABILIDADES, nivelesDeGrilla, revisarBuild } from '../build'
+import { claveFragmento, comprasPorMinuto, filasDeArbol, filasDeFragmentos, HABILIDADES, nivelesDeGrilla, revisarBuild, urlFragmento, type Opcion } from '../build'
 import { useIdioma } from '../i18n/idioma'
 import { QuienJugador } from './QuienJugador'
-import { IconoRecurso, RecursoConNombre } from './Recursos'
+import { IconoRecurso, RecursoConNombre, useRecursos } from './Recursos'
 import { Tarjeta } from './Tarjeta'
 
 const SLOTS = 7
@@ -50,18 +50,9 @@ export function BuildPartida({ participante: p, nivel }: { participante: Partici
           <p className="detalle__ayuda">{t('build.sinRunas')}</p>
         ) : (
           <div className="build__runas">
-            <Arbol titulo={t('build.principal')} estilo={estiloPrincipal} runas={runasPrincipales} />
-            <Arbol titulo={t('build.secundaria')} estilo={estiloSecundario} runas={runasSecundarias} />
-            {fragmentos.length > 0 && (
-              <div className="build__arbol">
-                <p className="build__etiqueta">{t('build.fragmentos')}</p>
-                <ul className="build__lista">
-                  {fragmentos.map((f, i) => (
-                    <li key={i}>{t(claveFragmento(f)).replace('{id}', String(f))}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <Arbol titulo={t('build.principal')} estilo={estiloPrincipal} runas={runasPrincipales} secundaria={false} />
+            <Arbol titulo={t('build.secundaria')} estilo={estiloSecundario} runas={runasSecundarias} secundaria />
+            {fragmentos.length > 0 && <Fragmentos fragmentos={fragmentos} />}
           </div>
         )}
         {!sinRunas && faltanRunas && <p className="detalle__ayuda">{t('build.runasIncompletas')}</p>}
@@ -91,8 +82,11 @@ function Seccion({ titulo, nivel, children }: { titulo: string; nivel: 2 | 3; ch
   )
 }
 
-function Arbol({ titulo, estilo, runas }: { titulo: string; estilo: number | null; runas: readonly number[] }) {
+/** Una rama: encabezado con el estilo y el árbol como en el cliente; sin árbol disponible, las runas elegidas en lista. */
+function Arbol({ titulo, estilo, runas, secundaria }: { titulo: string; estilo: number | null; runas: readonly number[]; secundaria: boolean }) {
+  const recursos = useRecursos()
   if (estilo === null && runas.length === 0) return null
+  const filas = filasDeArbol(recursos?.arboles, estilo, runas, secundaria)
   return (
     <div className="build__arbol">
       <p className="build__etiqueta">{titulo}</p>
@@ -101,16 +95,83 @@ function Arbol({ titulo, estilo, runas }: { titulo: string; estilo: number | nul
           <RecursoConNombre tipo="runas" id={estilo} />
         </p>
       )}
-      {runas.length > 0 && (
-        <ul className="build__lista">
-          {runas.map((r, i) => (
-            <li key={i}>
-              <RecursoConNombre tipo="runas" id={r} />
-            </li>
+      {filas ? (
+        <div className="build__filas">
+          {filas.map((fila, i) => (
+            <ul key={i} className={!secundaria && i === 0 ? 'build__fila build__fila--clave' : 'build__fila'}>
+              {fila.map((o) => (
+                <OpcionArbol key={o.id} opcion={o}>
+                  <IconoRecurso tipo="runas" id={o.id} tamano={!secundaria && i === 0 ? 36 : 28} />
+                </OpcionArbol>
+              ))}
+            </ul>
           ))}
-        </ul>
+        </div>
+      ) : (
+        runas.length > 0 && (
+          <ul className="build__lista">
+            {runas.map((r, i) => (
+              <li key={i}>
+                <RecursoConNombre tipo="runas" id={r} />
+              </li>
+            ))}
+          </ul>
+        )
       )}
     </div>
+  )
+}
+
+/** Elegida a color y con nombre; el resto atenuada y fuera del árbol de accesibilidad. */
+function OpcionArbol({ opcion, children }: { opcion: Opcion; children: ReactNode }) {
+  return opcion.elegida ? (
+    <li className="build__opcion">{children}</li>
+  ) : (
+    <li className="build__opcion build__opcion--apagada" aria-hidden="true">
+      {children}
+    </li>
+  )
+}
+
+/** Tres filas de fragmentos con su ícono; los íconos son una lista cerrada del código. */
+function Fragmentos({ fragmentos }: { fragmentos: readonly number[] }) {
+  const { t } = useIdioma()
+  return (
+    <div className="build__arbol">
+      <p className="build__etiqueta">{t('build.fragmentos')}</p>
+      <div className="build__filas">
+        {filasDeFragmentos(fragmentos).map((fila, i) => (
+          <ul key={i} className="build__fila">
+            {fila.map((o) => (
+              <OpcionArbol key={o.id} opcion={o}>
+                <IconoFragmento id={o.id} />
+              </OpcionArbol>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function IconoFragmento({ id }: { id: number }) {
+  const { t } = useIdioma()
+  const [rota, setRota] = useState(false)
+  const url = urlFragmento(id)
+  const nombre = t(claveFragmento(id)).replace('{id}', String(id))
+  if (!url || rota) return <span className="icono icono--22 icono--marcador" role="img" aria-label={nombre} title={nombre} data-testid="icono-marcador" />
+  return (
+    <img
+      className="icono icono--22"
+      src={url}
+      alt={nombre}
+      title={nombre}
+      width={22}
+      height={22}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setRota(true)}
+    />
   )
 }
 

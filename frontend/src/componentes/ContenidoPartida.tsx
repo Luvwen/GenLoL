@@ -117,7 +117,9 @@ export function ContenidoPartida({
               onElegir={(p) => onCambio(vista, p)}
             />
             {vista === 'build' ? (
-              <BuildPartida participante={mostrado} nivel={nivel} />
+              <div className="detalle__build">
+                <BuildPartida participante={mostrado} nivel={nivel} />
+              </div>
             ) : (
               <div className="detalle__rasgos">
                 <TarjetaJugador participante={mostrado} partida={partida} nivel={nivel} />

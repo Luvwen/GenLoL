@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Build } from './api/partidas'
-import { claveFragmento, comprasPorMinuto, nivelesDeGrilla, revisarBuild } from './build'
+import { claveFragmento, comprasPorMinuto, filasDeArbol, filasDeFragmentos, nivelesDeGrilla, revisarBuild, urlFragmento } from './build'
 import { build } from './test-datos'
 
 describe('revisión de la build', () => {
@@ -46,4 +46,41 @@ it('la grilla tiene 18 niveles, o más si el jugador los pasó', () => {
 it('un fragmento fuera de la lista cerrada se ve como desconocido', () => {
   expect(claveFragmento(5008)).toBe('build.fragmento.fuerzaAdaptable')
   expect(claveFragmento(9999)).toBe('build.fragmento.desconocido')
+})
+
+describe('fragmentos y árbol de runas (KAN-82)', () => {
+  it('tres filas con la opción elegida de cada una', () => {
+    const filas = filasDeFragmentos([5008, 5010, 5011])
+    expect(filas.map((f) => f.map((o) => o.id))).toEqual([[5008, 5005, 5007], [5008, 5010, 5001], [5011, 5013, 5001]])
+    expect(filas.map((f) => f.filter((o) => o.elegida).map((o) => o.id))).toEqual([[5008], [5010], [5011]])
+  })
+
+  it('un fragmento viejo o desconocido se agrega a su fila como elegido', () => {
+    const filas = filasDeFragmentos([5008, 5002, 9999])
+    expect(filas[1].at(-1)).toEqual({ id: 5002, elegida: true })
+    expect(filas[2].at(-1)).toEqual({ id: 9999, elegida: true })
+    expect(filasDeFragmentos([]).flat().some((o) => o.elegida)).toBe(false)
+  })
+
+  it('el ícono del fragmento sale de una lista cerrada en Data Dragon', () => {
+    expect(urlFragmento(5008)).toBe('https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png')
+    expect(urlFragmento(9999)).toBeNull()
+  })
+
+  const arboles = new Map([[8100, [[1, 2], [3, 4], [5, 6], [7, 8]]]])
+
+  it('la rama principal lleva todos los slots y la secundaria, sin el de piedras clave', () => {
+    expect(filasDeArbol(arboles, 8100, [1, 3, 5, 7], false)).toHaveLength(4)
+    const sec = filasDeArbol(arboles, 8100, [3, 5], true)!
+    expect(sec.map((f) => f.map((o) => o.id))).toEqual([[3, 4], [5, 6], [7, 8]])
+    expect(sec.flat().filter((o) => o.elegida).map((o) => o.id)).toEqual([3, 5])
+  })
+
+  it('sin árbol, sin estilo o con una runa que no está en él da null', () => {
+    expect(filasDeArbol(undefined, 8100, [1], false)).toBeNull()
+    expect(filasDeArbol(arboles, 8999, [1], false)).toBeNull()
+    expect(filasDeArbol(arboles, null, [], false)).toBeNull()
+    expect(filasDeArbol(arboles, 8100, [1, 99], false)).toBeNull()
+    expect(filasDeArbol(arboles, 8100, [1], true)).toBeNull()
+  })
 })

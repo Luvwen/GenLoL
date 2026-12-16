@@ -1,3 +1,4 @@
+import { DATA_DRAGON, type Recursos } from './api/dataDragon'
 import type { Build, EventoItem } from './api/partidas'
 import type { Clave } from './i18n/es'
 
@@ -28,6 +29,65 @@ const FRAGMENTOS: ReadonlyMap<number, Clave> = new Map([
 ])
 
 export const claveFragmento = (id: number): Clave => FRAGMENTOS.get(id) ?? 'build.fragmento.desconocido'
+
+/** Archivos de los íconos de fragmentos (KAN-82): constantes del código, nunca algo que venga del servidor. */
+const ARCHIVOS_FRAGMENTO: ReadonlyMap<number, string> = new Map([
+  [5008, 'StatModsAdaptiveForceIcon.png'],
+  [5005, 'StatModsAttackSpeedIcon.png'],
+  [5007, 'StatModsCDRScalingIcon.png'],
+  [5010, 'StatModsMovementSpeedIcon.png'],
+  [5001, 'StatModsHealthScalingIcon.png'],
+  [5011, 'StatModsHealthPlusIcon.png'],
+  [5013, 'StatModsTenacityIcon.png'],
+  [5002, 'StatModsArmorIcon.png'],
+  [5003, 'StatModsMagicResIcon.MagicResist_Fix.png'],
+])
+
+/** Ícono del fragmento en Data Dragon; null si el id no es uno conocido (se ve el marcador con texto). */
+export function urlFragmento(id: number): string | null {
+  const archivo = ARCHIVOS_FRAGMENTO.get(id)
+  return archivo ? `${DATA_DRAGON}/cdn/img/perk-images/StatMods/${archivo}` : null
+}
+
+/** Opciones de cada fila de fragmentos en el parche actual: ofensiva, flexible y defensiva. */
+const FILAS_FRAGMENTOS: readonly (readonly number[])[] = [
+  [5008, 5005, 5007],
+  [5008, 5010, 5001],
+  [5011, 5013, 5001],
+]
+
+export type Opcion = { id: number; elegida: boolean }
+
+/**
+ * Las tres filas de fragmentos con la opción elegida de cada una. El fragmento i es el de la fila i; si
+ * no es una de las opciones actuales (parche viejo o id desconocido) se agrega a su fila como elegido.
+ */
+export function filasDeFragmentos(fragmentos: readonly number[]): Opcion[][] {
+  return FILAS_FRAGMENTOS.map((opciones, i) => {
+    const elegido = fragmentos[i]
+    const fila = opciones.map((id) => ({ id, elegida: id === elegido }))
+    return elegido === undefined || opciones.includes(elegido) ? fila : [...fila, { id: elegido, elegida: true }]
+  })
+}
+
+/**
+ * Filas de un árbol de runas con las elegidas marcadas. La rama principal muestra todos los slots (el
+ * primero es el de piedras clave); la secundaria, sin ese. null si no hay árbol para el estilo o alguna
+ * elegida no está en él: el llamador muestra entonces la lista plana de lo elegido.
+ */
+export function filasDeArbol(
+  arboles: Recursos['arboles'] | undefined,
+  estilo: number | null,
+  elegidas: readonly number[],
+  secundaria: boolean,
+): Opcion[][] | null {
+  const slots = estilo === null ? undefined : arboles?.get(estilo)
+  if (!slots?.length) return null
+  const filas = (secundaria ? slots.slice(1) : slots).map((fila) => fila.map((id) => ({ id, elegida: elegidas.includes(id) })))
+  const mostradas = new Set(filas.flat().map((o) => o.id))
+  if (filas.length === 0 || !elegidas.every((id) => mostradas.has(id))) return null
+  return filas
+}
 
 const esEntero = (v: unknown, minimo: number, maximo: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= minimo && v <= maximo

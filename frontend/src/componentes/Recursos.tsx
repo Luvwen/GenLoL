@@ -38,7 +38,10 @@ export function ProveedorRecursos({ children, cargar = cargarRecursos }: Props) 
   return <ContextoRecursos.Provider value={recursos}>{children}</ContextoRecursos.Provider>
 }
 
-type Tipo = keyof Recursos
+/** Recursos cargados del idioma activo; null mientras cargan o si falló la descarga. */
+export const useRecursos = () => useContext(ContextoRecursos)
+
+type Tipo = 'items' | 'hechizos' | 'runas'
 
 const ETIQUETA: Record<Tipo, Clave> = { items: 'recurso.item', hechizos: 'recurso.hechizo', runas: 'recurso.runa' }
 

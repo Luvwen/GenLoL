@@ -162,6 +162,8 @@ export type Recursos = {
   hechizos: ReadonlyMap<number, Recurso>
   /** Runas y estilos (árboles) por id de perk. */
   runas: ReadonlyMap<number, Recurso>
+  /** Árboles de runas (KAN-82): id de estilo → slots en orden (el primero es el de piedras clave), cada uno con los ids de sus runas. */
+  arboles: ReadonlyMap<number, readonly (readonly number[])[]>
 }
 
 /** Nombre de archivo o ruta relativa de imagen: sin esquema, sin "..", sin barra inicial. */
@@ -173,7 +175,9 @@ export const archivoValido = (archivo: unknown): archivo is string =>
   typeof archivo === 'string' && archivo.length <= 200 && ARCHIVO.test(archivo) && !archivo.includes('..') && !archivo.includes('//')
 
 type Entrada = [number, string, string]
-type GuardadoRecursos = { version: string; guardado: number; items: Entrada[]; hechizos: Entrada[]; runas: Entrada[] }
+type ArbolGuardado = [number, number[][]]
+type Listas = { items: Entrada[]; hechizos: Entrada[]; runas: Entrada[]; arboles: ArbolGuardado[] }
+type GuardadoRecursos = Listas & { version: string; guardado: number }
 
 const recursosEnMemoria = new Map<Idioma, Recursos>()
 const recursosEnVuelo = new Map<Idioma, Promise<Recursos>>()
@@ -219,7 +223,7 @@ async function descargarRecursos(
     pedirJson(`${base}/summoner.json`).then(extraerHechizos, () => null),
     pedirJson(`${base}/runesReforged.json`).then(extraerRunas, () => null),
   ])
-  const listas = { items: items ?? [], hechizos: hechizos ?? [], runas: runas ?? [] }
+  const listas: Listas = { items: items ?? [], hechizos: hechizos ?? [], runas: runas?.runas ?? [], arboles: runas?.arboles ?? [] }
   if (listas.items.length + listas.hechizos.length + listas.runas.length === 0) throw new Error('recursos de Data Dragon vacíos')
   const completos = items !== null && hechizos !== null && runas !== null
   // Como el catálogo de campeones: nunca se guarda un error, solo descargas completas.
@@ -261,29 +265,55 @@ function extraerHechizos(datos: unknown): Entrada[] {
   })
 }
 
-/** runesReforged.json: árboles con slots de runas; cada uno con id, name e icon (ruta relativa). */
-function extraerRunas(datos: unknown): Entrada[] {
-  if (!Array.isArray(datos)) return []
+/** runesReforged.json: árboles con slots de runas; cada uno con id, name e icon (ruta relativa). También arma la estructura de cada árbol. */
+function extraerRunas(datos: unknown): { runas: Entrada[]; arboles: ArbolGuardado[] } {
+  if (!Array.isArray(datos)) return { runas: [], arboles: [] }
   const salida: Entrada[] = []
+  const arboles: ArbolGuardado[] = []
   for (const arbol of datos.slice(0, 10) as unknown[]) {
     const a = (arbol ?? {}) as { id?: unknown; name?: unknown; icon?: unknown; slots?: unknown }
     const e = entrada(a.id, a.name, a.icon)
     if (e) salida.push(e)
     if (!Array.isArray(a.slots)) continue
+    const filas: number[][] = []
     for (const slot of a.slots.slice(0, 6) as unknown[]) {
       const runas = (slot as { runes?: unknown } | null)?.runes
       if (!Array.isArray(runas)) continue
+      const fila: number[] = []
       for (const r of runas.slice(0, 6) as unknown[]) {
         const runa = (r ?? {}) as { id?: unknown; name?: unknown; icon?: unknown }
         const er = entrada(runa.id, runa.name, runa.icon)
-        if (er) salida.push(er)
+        if (er) {
+          salida.push(er)
+          fila.push(er[0])
+        }
       }
+      if (fila.length > 0) filas.push(fila)
     }
+    if (e && filas.length > 0) arboles.push([e[0], filas])
+  }
+  return { runas: salida, arboles }
+}
+
+/** Revalida los árboles guardados; null si el formato no es el esperado (caché vieja o adulterada). */
+function revalidarArboles(crudo: unknown, runas: ReadonlySet<number>): ArbolGuardado[] | null {
+  if (!Array.isArray(crudo) || crudo.length > 10) return null
+  const salida: ArbolGuardado[] = []
+  for (const a of crudo as unknown[]) {
+    if (!Array.isArray(a) || a.length !== 2 || typeof a[0] !== 'number' || !Array.isArray(a[1]) || a[1].length > 6) return null
+    if (!runas.has(a[0])) continue
+    const filas: number[][] = []
+    for (const f of a[1] as unknown[]) {
+      if (!Array.isArray(f) || f.length > 6 || !f.every((x) => typeof x === 'number')) return null
+      const validas = (f as number[]).filter((x) => runas.has(x))
+      if (validas.length > 0) filas.push(validas)
+    }
+    if (filas.length > 0) salida.push([a[0], filas])
   }
   return salida
 }
 
-function armarRecursos(version: string, { items, hechizos, runas }: Omit<GuardadoRecursos, 'version' | 'guardado'>): Recursos {
+function armarRecursos(version: string, { items, hechizos, runas, arboles }: Listas): Recursos {
   const mapa = (lista: Entrada[], url: (archivo: string) => string) =>
     new Map(lista.map(([id, nombre, archivo]) => [id, { nombre, imagen: url(archivo) }]))
   return {
@@ -291,6 +321,7 @@ function armarRecursos(version: string, { items, hechizos, runas }: Omit<Guardad
     hechizos: mapa(hechizos, (a) => `${DATA_DRAGON}/cdn/${version}/img/spell/${a}`),
     // Las runas no llevan versión en la ruta de la imagen.
     runas: mapa(runas, (a) => `${DATA_DRAGON}/cdn/img/${a}`),
+    arboles: new Map(arboles),
   }
 }
 
@@ -313,7 +344,10 @@ function leerRecursos(idioma: Idioma, version: string, ahora: number): Recursos 
     const items = revalidar(g.items)
     const hechizos = revalidar(g.hechizos)
     const runas = revalidar(g.runas)
-    return items.length + hechizos.length + runas.length > 0 ? armarRecursos(version, { items, hechizos, runas }) : null
+    // Una caché anterior a KAN-82 (sin árboles) o con otro formato se trata como ausente: se vuelve a descargar.
+    const arboles = revalidarArboles(g.arboles, new Set(runas.map(([id]) => id)))
+    if (!arboles) return null
+    return items.length + hechizos.length + runas.length > 0 ? armarRecursos(version, { items, hechizos, runas, arboles }) : null
   } catch {
     return null
   }
