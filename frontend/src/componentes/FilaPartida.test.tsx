@@ -10,6 +10,7 @@ import { ProveedorRecursos } from './Recursos'
 
 const catalogo: Catalogo = new Map([
   [103, { nombre: 'Ahri', imagen: 'https://ddragon.leagueoflegends.com/cdn/26.23.1/img/champion/Ahri.png' }],
+  [136, { nombre: 'Aurelion Sol', imagen: 'https://ddragon.leagueoflegends.com/cdn/26.23.1/img/champion/AurelionSol.png' }],
   [64, { nombre: 'Lee Sin', imagen: 'https://ddragon.leagueoflegends.com/cdn/26.23.1/img/champion/LeeSin.png' }],
 ])
 
@@ -68,6 +69,17 @@ describe('fila del historial v2 (KAN-48)', () => {
     // (8 + 11) / 2
     expect(within(tarjeta).getByText('9,50')).toBeInTheDocument()
     expect(within(tarjeta).getByText('Clasificatoria Solo/Dúo')).toBeInTheDocument()
+  })
+
+  it('con campeón de nombre largo y cola larga, el DOM muestra todo completo (KAN-95)', async () => {
+    fila(partida({ campeonId: 136, rol: 'JUNGLE', gano: false, duracionSegundos: 1102, cola: { id: 420, nombre: 'Clasificatoria Solo/Dúo', evaluable: true } }))
+    const tarjeta = document.querySelector<HTMLElement>('.fila-partida')!
+    expect(within(tarjeta).getByText('Derrota')).toBeInTheDocument()
+    expect(within(tarjeta).getByText('Clasificatoria Solo/Dúo')).toBeInTheDocument()
+    expect(tarjeta.querySelector('.fila-partida__fecha')).toHaveTextContent('1 dic 2026')
+    expect(tarjeta.querySelector('.fila-partida__duracion')).toHaveTextContent('18:22 · Jungla')
+    const enlace = await screen.findByRole('link', { name: 'Tu estilo con Aurelion Sol' })
+    expect(enlace).toHaveTextContent('Tu estilo con Aurelion Sol')
   })
 
   it('la Nota lleva el color de su nivel (8,7 → 7) y el Puesto se ve al lado', () => {

@@ -165,6 +165,24 @@ describe('resúmenes', () => {
     expect(celdas[3]).toHaveTextContent('Nota 6,9')
   })
 
+  it('cada fila de campeón tiene 4 celdas en el mismo orden: campeón, KDA, WR y partidas, Nota (KAN-95)', () => {
+    renderizar(
+      <ResumenCampeones
+        campeones={[campeon({ campeonId: 1 }), campeon({ campeonId: 2, partidas: 1, winrate: 100, kda: 10.25, notaPromedio: null })]}
+        region="la2"
+        riotId={RIOT_ID}
+      />,
+    )
+    const filas = screen.getAllByRole('link').map((l) => Array.from(l.querySelectorAll(':scope > .fila-campeon__celda')))
+    for (const celdas of filas) expect(celdas).toHaveLength(4)
+    expect(filas[0][1]).toHaveTextContent('KDA 3,60Promedio de asesinatos, muertes y asistencias: 7,1/4,2/8,0')
+    expect(filas[0][2]).toHaveTextContent('58 % de victorias24 partidas')
+    expect(filas[0][3]).toHaveTextContent('Nota 6,9')
+    expect(filas[1][1]).toHaveTextContent('KDA 10,25')
+    expect(filas[1][2]).toHaveTextContent('100 % de victorias1 partida')
+    expect(filas[1][3]).toHaveTextContent('—')
+  })
+
   it('la Nota de la 4ª columna lleva el color de su nivel', () => {
     renderizar(<ResumenCampeones campeones={[campeon({ notaPromedio: 7 })]} region="la2" riotId={RIOT_ID} />)
     const celdas = screen.getByRole('link').querySelectorAll(':scope > .fila-campeon__celda')
