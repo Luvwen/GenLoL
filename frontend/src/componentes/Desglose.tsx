@@ -119,7 +119,7 @@ export function DesgloseVsTier({ metricas, benchmark, rol }: PropsVsTier) {
         {ordenadas.map(({ metrica, valor }) => {
           const conocida = METRICAS.includes(metrica)
           const promedio = promedios.get(metrica)
-          const valido = promedio !== undefined && Number.isFinite(promedio.promedio) && promedio.promedio > 0
+          const valido = promedio !== undefined && Number.isFinite(promedio.promedio)
           const referencia = valido ? promedio.promedio : NaN
           const tope = Math.max(...[valor, referencia].filter((n) => typeof n === 'number' && Number.isFinite(n) && n > 0), 0)
           const textoValor = formatoMetrica(metrica, valor, idioma)

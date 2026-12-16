@@ -78,7 +78,7 @@ describe('DesgloseVsTier', () => {
     const benchmark = {
       tier: 'GOLD',
       metricas: [
-        { metrica: 'KDA' as const, promedio: 0, respaldo: false },
+        { metrica: 'KDA' as const, promedio: NaN, respaldo: false },
         { metrica: 'PARTICIPACION_KILLS' as const, promedio: NaN, respaldo: false },
         { metrica: 'PORCENTAJE_DANO' as const, promedio: 0, respaldo: false },
         { metrica: 'ORO_POR_MINUTO' as const, promedio: Infinity, respaldo: false },
@@ -90,5 +90,16 @@ describe('DesgloseVsTier', () => {
     expect(screen.getByRole('img', { name: 'KDA: sin datos · promedio sin datos' })).toBeInTheDocument()
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(5)
     for (const el of container.querySelectorAll<HTMLElement>('[style]')) expect(el.style.height).toMatch(/^\d+(\.\d+)?%$/)
+  })
+
+  it('un promedio real de 0 es válido: se muestra "0" y las alturas con tope 0 son 0%', () => {
+    const metricas = [{ metrica: 'VISION', valor: 0, referencia: 1 }]
+    const benchmark = { tier: 'GOLD', metricas: [{ metrica: 'VISION' as const, promedio: 0, respaldo: false }] }
+    const { container } = renderizar(<DesgloseVsTier metricas={metricas} benchmark={benchmark} rol="TOP" />)
+
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
+    expect(screen.getByRole('img', { name: 'Puntaje de visión: 0 · promedio Oro 0' })).toBeInTheDocument()
+    expect(screen.getAllByText('0').length).toBeGreaterThanOrEqual(2)
+    for (const el of container.querySelectorAll<HTMLElement>('[style]')) expect(el.style.height).toBe('0%')
   })
 })

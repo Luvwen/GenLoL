@@ -2076,6 +2076,7 @@
   .rasgos__lados {
     display: grid;
     gap: var(--espacio-4);
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   }
 
   .rasgos__titulo {
@@ -2092,10 +2093,8 @@
     color: var(--peligro);
   }
 
-  /* Rasgos destacados como chips (KAN-87); la comparación con la media va como texto secundario dentro del chip. */
   .rasgos__lista {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
     gap: var(--espacio-2);
     margin: 0;
     padding: 0;
@@ -2105,19 +2104,10 @@
   .rasgos__item {
     display: grid;
     gap: 0.125rem;
-    padding: var(--espacio-1) var(--espacio-3);
-    border: 1px solid var(--borde);
-    border-radius: 999px;
+    padding: var(--espacio-2) var(--espacio-3);
+    border-radius: var(--radio-chico);
     background: var(--superficie-alta);
     font-size: var(--texto-sm);
-  }
-
-  .rasgos__lado--fortaleza .rasgos__item {
-    border-color: var(--exito);
-  }
-
-  .rasgos__lado--debil .rasgos__item {
-    border-color: var(--peligro);
   }
 
   .rasgos__nombre {
@@ -2209,6 +2199,30 @@
     width: calc(100% / 3);
     min-width: 22rem;
     justify-self: start;
+  }
+
+  /* Rasgos destacados como chips apilados (KAN-87), solo en el detalle de la Partida. */
+  .detalle__rasgos .rasgos__lados {
+    grid-template-columns: none;
+  }
+
+  .detalle__rasgos .rasgos__lista {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .detalle__rasgos .rasgos__item {
+    padding: var(--espacio-1) var(--espacio-3);
+    border: 1px solid var(--borde);
+    border-radius: 999px;
+  }
+
+  .detalle__rasgos .rasgos__lado--fortaleza .rasgos__item {
+    border-color: var(--exito);
+  }
+
+  .detalle__rasgos .rasgos__lado--debil .rasgos__item {
+    border-color: var(--peligro);
   }
 
   @media (max-width: 45rem) {
