@@ -28,11 +28,14 @@ const enMemoria = new Map<Idioma, Catalogo>()
 /** Versión validada del último catálogo armado (descargado o leído de la caché). */
 let versionVigente: string | null = null
 const enVuelo = new Map<Idioma, Promise<Catalogo>>()
+/** Id de texto de Data Dragon por clave numérica (KAN-83): es el mismo en todos los idiomas. */
+const idsPorClave = new Map<number, string>()
 
 /** Solo para tests: olvida la caché en memoria y las peticiones en vuelo. */
 export function reiniciarCatalogo() {
   enMemoria.clear()
   enVuelo.clear()
+  idsPorClave.clear()
   versionVigente = null
 }
 
@@ -120,6 +123,7 @@ function extraer(datos: unknown): [number, string, string][] {
 
 function armar(version: string, campeones: [number, string, string][]): Catalogo {
   versionVigente = version
+  for (const [clave, id] of campeones) idsPorClave.set(clave, id)
   return new Map(campeones.map(([clave, id, nombre]) => [clave, { nombre, imagen: urlImagen(version, id) }]))
 }
 
@@ -359,4 +363,50 @@ function guardarRecursos(idioma: Idioma, valor: GuardadoRecursos) {
   } catch {
     // Sin almacenamiento (o lleno): queda la caché en memoria de esta visita.
   }
+}
+
+/*
+ * Habilidades de un campeón (KAN-83): champion/{id}.json, pedido solo al ver el orden de habilidades.
+ * Una sola petición por campeón e idioma (en memoria); una falla no se guarda y la próxima vista reintenta.
+ */
+
+/** Q, W, E y R en orden; null en la posición que llegó mal formada. */
+export type HabilidadesCampeon = readonly (Recurso | null)[]
+
+const habilidadesEnMemoria = new Map<string, Promise<HabilidadesCampeon>>()
+
+/** Solo para tests. */
+export function reiniciarHabilidades() {
+  habilidadesEnMemoria.clear()
+}
+
+export function cargarHabilidades(idioma: Idioma, campeonId: number): Promise<HabilidadesCampeon> {
+  const clave = `${idioma}:${campeonId}`
+  const guardada = habilidadesEnMemoria.get(clave)
+  if (guardada) return guardada
+  const promesa = (async () => {
+    const version = await cargarVersion(idioma)
+    const id = idsPorClave.get(campeonId)
+    // Campeón fuera del catálogo (nuevo o id desconocido): sin petición, quedan las letras.
+    if (!id) throw new Error(`campeón ${campeonId} fuera del catálogo`)
+    const datos = await pedirJson(`${DATA_DRAGON}/cdn/${version}/data/${LOCALES[idioma]}/champion/${encodeURIComponent(id)}.json`)
+    const habilidades = extraerHabilidades(datos, id, version)
+    if (habilidades.every((h) => h === null)) throw new Error('habilidades de Data Dragon vacías')
+    return habilidades
+  })()
+  habilidadesEnMemoria.set(clave, promesa)
+  promesa.catch(() => habilidadesEnMemoria.delete(clave))
+  return promesa
+}
+
+function extraerHabilidades(datos: unknown, id: string, version: string): HabilidadesCampeon {
+  const campeon = ((datos as { data?: Record<string, unknown> } | null)?.data ?? {})[id] as { spells?: unknown } | undefined
+  const spells = Array.isArray(campeon?.spells) ? campeon.spells : []
+  return [0, 1, 2, 3].map((i) => {
+    const s = (spells[i] ?? {}) as { name?: unknown; image?: { full?: unknown } }
+    if (typeof s.name !== 'string' || s.name.trim() === '' || s.name.length > MAX_RECURSO) return null
+    const archivo = s.image?.full
+    if (!archivoValido(archivo)) return null
+    return { nombre: s.name, imagen: `${DATA_DRAGON}/cdn/${version}/img/spell/${archivo}` }
+  })
 }

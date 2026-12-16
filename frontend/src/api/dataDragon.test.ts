@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cargarCatalogo, cargarRecursos, cargarVersion, DATA_DRAGON, reiniciarCatalogo, reiniciarRecursos, urlIcono } from './dataDragon'
+import {
+  cargarCatalogo,
+  cargarHabilidades,
+  cargarRecursos,
+  cargarVersion,
+  DATA_DRAGON,
+  reiniciarCatalogo,
+  reiniciarHabilidades,
+  reiniciarRecursos,
+  urlIcono,
+} from './dataDragon'
 
 const CHAMPION = {
   data: {
@@ -285,5 +295,74 @@ describe('ítems, hechizos y runas (KAN-48)', () => {
     })
     await expect(cargarRecursos('en')).resolves.toMatchObject({ items: expect.any(Map) })
     setItem.mockRestore()
+  })
+})
+
+describe('habilidades de un campeón (KAN-83)', () => {
+  const spell = (name: unknown, full: unknown) => ({ name, image: { full } })
+  const WUKONG = {
+    data: {
+      MonkeyKing: {
+        spells: [
+          spell('Golpe aplastante', 'MonkeyKingDoubleAttack.png'),
+          spell('Guerrero embaucador', 'https://evil.example/x.png'),
+          spell('Nimbo', 'MonkeyKingNimbus.png'),
+          spell('Ciclón', 'MonkeyKingSpinToWin.png'),
+        ],
+      },
+    },
+  }
+
+  function simularCampeon(respuesta: () => Response = () => json(WUKONG)) {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/versions.json')) return json(['26.23.1'])
+      if (url.endsWith('/champion.json')) return json(CHAMPION)
+      return respuesta()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  beforeEach(() => {
+    reiniciarCatalogo()
+    reiniciarHabilidades()
+    localStorage.clear()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lee Q, W, E y R de champion/{id}.json y arma las URLs solo con archivos validados', async () => {
+    const fetchMock = simularCampeon()
+    const habilidades = await cargarHabilidades('es', 62)
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe(`${DATA_DRAGON}/cdn/26.23.1/data/es_MX/champion/MonkeyKing.json`)
+    expect(habilidades).toEqual([
+      { nombre: 'Golpe aplastante', imagen: `${DATA_DRAGON}/cdn/26.23.1/img/spell/MonkeyKingDoubleAttack.png` },
+      null,
+      { nombre: 'Nimbo', imagen: `${DATA_DRAGON}/cdn/26.23.1/img/spell/MonkeyKingNimbus.png` },
+      { nombre: 'Ciclón', imagen: `${DATA_DRAGON}/cdn/26.23.1/img/spell/MonkeyKingSpinToWin.png` },
+    ])
+  })
+
+  it('una sola carga por campeón, también con pedidos simultáneos', async () => {
+    const fetchMock = simularCampeon()
+    await Promise.all([cargarHabilidades('es', 62), cargarHabilidades('es', 62)])
+    await cargarHabilidades('es', 62)
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/champion/MonkeyKing.json'))).toHaveLength(1)
+  })
+
+  it('un campeón fuera del catálogo falla sin pedir su archivo', async () => {
+    const fetchMock = simularCampeon()
+    await expect(cargarHabilidades('es', 999)).rejects.toThrow()
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/champion/'))).toBe(false)
+  })
+
+  it('un 404 o un archivo malformado falla sin cachear la falla', async () => {
+    let respuesta = () => json({}, 404)
+    const fetchMock = simularCampeon(() => respuesta())
+    await expect(cargarHabilidades('es', 62)).rejects.toThrow()
+    respuesta = () => json({ data: { MonkeyKing: { spells: 'nada' } } })
+    await expect(cargarHabilidades('es', 62)).rejects.toThrow()
+    respuesta = () => json(WUKONG)
+    await expect(cargarHabilidades('es', 62)).resolves.toHaveLength(4)
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/champion/MonkeyKing.json'))).toHaveLength(3)
   })
 })
