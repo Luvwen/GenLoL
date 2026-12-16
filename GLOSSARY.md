@@ -57,7 +57,7 @@ El Tier, la división y los LP de un Perfil en una cola de ranked en un momento 
 _Avoid_: elo, rank, MMR
 
 **Snapshot Apex**:
-La foto de Retador, Gran Maestro y Maestro de Solo/Duo y Flex de una región (LAS, LAN, NA o BR), con cada jugador cruzado entre las dos colas por PUUID. Se actualiza a demanda cuando alguien la lee y tiene más de 1 hora; solo se conserva la última publicada. A diferencia de la Actualización de un Perfil, es de una región entera y no de una persona; para este caso el código habla de "refresco del snapshot".
+La foto de Retador, Gran Maestro y Maestro de Solo/Duo y Flex de una región (LAS, LAN, NA o BR), con cada jugador cruzado entre las dos colas por PUUID. Se actualiza a demanda cuando alguien la lee y tiene más de 1 hora; solo se conserva la última publicada. A diferencia de la Actualización de un Perfil, es de una región entera y no de una persona; para este caso el código habla de "refresco del snapshot". Como League-v4 solo trae PUUID, el Riot ID y el ícono de cada jugador se completan de a poco al leer el snapshot, a baja prioridad y con backoff por jugador; el código habla de "enriquecimiento".
 _Avoid_: ladder, leaderboard, sync
 
 ### Evaluación

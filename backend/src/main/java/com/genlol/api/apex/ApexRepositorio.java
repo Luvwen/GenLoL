@@ -2,6 +2,7 @@ package com.genlol.api.apex;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +31,10 @@ public class ApexRepositorio {
     private static final Logger log = LoggerFactory.getLogger(ApexRepositorio.class);
 
     private static final int LOTE = 1_000;
+
+    /** Espera tras la primera falla de un jugador y tope de la espera (KAN-90). */
+    static final Duration BACKOFF_JUGADOR_INICIAL = Duration.ofMinutes(10);
+    static final Duration BACKOFF_JUGADOR_MAXIMO = Duration.ofHours(24);
 
     private static final String INSERTAR_ENTRADA = """
             INSERT INTO apex_entrada (snapshot_id, puuid, tier_codigo, liga_puntos, division, victorias, derrotas,
@@ -130,6 +135,91 @@ public class ApexRepositorio {
                 .param("region", region).param("cola", cola).update();
     }
 
+    /**
+     * Toma el ciclo de enriquecimiento (KAN-90) de forma atómica: solo si ya hay un snapshot publicado y
+     * nadie lo tomó dentro de {@code lease}. El lease no se suelta al terminar: así también es el intervalo
+     * mínimo entre ciclos de esa región y cola, también con varias instancias.
+     *
+     * @return true si este llamador debe correr el ciclo
+     */
+    boolean tomarEnriquecimiento(String region, int cola, Instant ahora, Duration lease) {
+        return jdbc.sql("""
+                UPDATE apex_estado SET enriquecimiento_tomado_en = :ahora
+                WHERE region_codigo = :region AND cola_id = :cola
+                  AND snapshot_publicado_id IS NOT NULL
+                  AND (enriquecimiento_tomado_en IS NULL OR enriquecimiento_tomado_en < :vencimientoLease)""")
+                .param("ahora", ts(ahora))
+                .param("vencimientoLease", ts(ahora.minus(lease)))
+                .param("region", region).param("cola", cola)
+                .update() == 1;
+    }
+
+    /**
+     * PUUID del snapshot publicado que falta enriquecer: sin fila en {@code apex_jugador} o con la consulta
+     * vencida ({@code ttl}), sin estar en espera por una falla. Del mejor al peor: tier, luego LP.
+     */
+    List<String> pendientesDeEnriquecer(String region, int cola, Instant ahora, Duration ttl, int limite) {
+        return jdbc.sql("""
+                SELECT e.puuid
+                FROM apex_entrada e
+                JOIN apex_estado st ON st.snapshot_publicado_id = e.snapshot_id
+                JOIN tier t ON t.codigo = e.tier_codigo
+                LEFT JOIN apex_jugador j ON j.puuid = e.puuid
+                WHERE st.region_codigo = :region AND st.cola_id = :cola
+                  AND (j.puuid IS NULL OR j.consultado_en IS NULL OR j.consultado_en < :vencimientoTtl)
+                  AND (j.proximo_intento_en IS NULL OR j.proximo_intento_en <= :ahora)
+                ORDER BY t.orden DESC, e.liga_puntos DESC, e.puuid
+                LIMIT :limite""")
+                .param("region", region).param("cola", cola)
+                .param("ahora", ts(ahora)).param("vencimientoTtl", ts(ahora.minus(ttl)))
+                .param("limite", limite)
+                .query(String.class).list();
+    }
+
+    /**
+     * Guarda el Riot ID (ya validado). Con la fila existente solo cambia nombre y etiqueta; el ícono, la
+     * fecha de consulta y las fallas quedan como estaban: solo {@link #guardarIcono} (la consulta completa)
+     * las reinicia, así un summoner-v4 que falla siempre mantiene su backoff creciente.
+     */
+    void guardarCuenta(String puuid, String nombreJuego, String etiqueta) {
+        jdbc.sql("""
+                INSERT INTO apex_jugador (puuid, nombre_juego, etiqueta) VALUES (:puuid, :nombre, :etiqueta)
+                ON CONFLICT (puuid) DO UPDATE
+                SET nombre_juego = EXCLUDED.nombre_juego, etiqueta = EXCLUDED.etiqueta""")
+                .param("puuid", puuid).param("nombre", nombreJuego).param("etiqueta", etiqueta).update();
+    }
+
+    /**
+     * Cierra la consulta del jugador: guarda el ícono y la fecha. Un ícono nulo (inválido o faltante) no pisa
+     * el guardado.
+     */
+    void guardarIcono(String puuid, Integer iconoId, Instant ahora) {
+        jdbc.sql("""
+                INSERT INTO apex_jugador (puuid, icono_id, consultado_en) VALUES (:puuid, :icono, :ahora)
+                ON CONFLICT (puuid) DO UPDATE
+                SET icono_id = COALESCE(EXCLUDED.icono_id, apex_jugador.icono_id), consultado_en = EXCLUDED.consultado_en,
+                    fallas = 0, proximo_intento_en = NULL""")
+                .param("puuid", puuid).param("icono", iconoId, Types.INTEGER).param("ahora", ts(ahora)).update();
+    }
+
+    /**
+     * Suma una falla del jugador y lo deja en espera con backoff exponencial (10 min × 2^fallas, tope 24 h).
+     * No toca nombre, etiqueta ni ícono guardados.
+     */
+    void registrarFalla(String puuid, Instant ahora) {
+        jdbc.sql("""
+                INSERT INTO apex_jugador (puuid, fallas, proximo_intento_en)
+                VALUES (:puuid, 1, CAST(:ahora AS timestamptz) + make_interval(secs => :inicial))
+                ON CONFLICT (puuid) DO UPDATE
+                SET fallas = apex_jugador.fallas + 1,
+                    proximo_intento_en = CAST(:ahora AS timestamptz) + make_interval(secs =>
+                        LEAST(:inicial * power(2, LEAST(apex_jugador.fallas, 10)), :maximo))""")
+                .param("puuid", puuid).param("ahora", ts(ahora))
+                .param("inicial", (double) BACKOFF_JUGADOR_INICIAL.toSeconds())
+                .param("maximo", (double) BACKOFF_JUGADOR_MAXIMO.toSeconds())
+                .update();
+    }
+
     int fallasConsecutivas(String region, int cola) {
         return jdbc.sql("SELECT fallas_consecutivas FROM apex_estado WHERE region_codigo = :region AND cola_id = :cola")
                 .param("region", region).param("cola", cola).query(Integer.class).optional().orElse(0);
@@ -158,7 +248,10 @@ public class ApexRepositorio {
         return estados;
     }
 
-    /** Los jugadores de los dos snapshots publicados, cruzados por PUUID; nulo en la cola donde no están. */
+    /**
+     * Los jugadores de los dos snapshots publicados, cruzados por PUUID; nulo en la cola donde no están.
+     * Con su Riot ID e ícono si ya se enriquecieron (KAN-90), nulos si no.
+     */
     List<JugadorApex> jugadores(String region) {
         return jdbc.sql("""
                 WITH solo AS (
@@ -174,12 +267,15 @@ public class ApexRepositorio {
                        s.tier_codigo AS s_tier, s.liga_puntos AS s_lp, s.division AS s_div, s.victorias AS s_v,
                        s.derrotas AS s_d, s.veterano AS s_ve, s.inactivo AS s_in, s.nuevo AS s_nu, s.racha AS s_ra,
                        f.tier_codigo AS f_tier, f.liga_puntos AS f_lp, f.division AS f_div, f.victorias AS f_v,
-                       f.derrotas AS f_d, f.veterano AS f_ve, f.inactivo AS f_in, f.nuevo AS f_nu, f.racha AS f_ra
+                       f.derrotas AS f_d, f.veterano AS f_ve, f.inactivo AS f_in, f.nuevo AS f_nu, f.racha AS f_ra,
+                       j.nombre_juego, j.etiqueta, j.icono_id
                 FROM solo s
-                FULL OUTER JOIN flex f ON s.puuid = f.puuid""")
+                FULL OUTER JOIN flex f ON s.puuid = f.puuid
+                LEFT JOIN apex_jugador j ON j.puuid = COALESCE(s.puuid, f.puuid)""")
                 .param("region", region)
                 .param("colaSolo", ColaApex.SOLO.colaId()).param("colaFlex", ColaApex.FLEX.colaId())
-                .query((rs, n) -> new JugadorApex(rs.getString("puuid"), entrada(rs, "s"), entrada(rs, "f")))
+                .query((rs, n) -> new JugadorApex(rs.getString("puuid"), entrada(rs, "s"), entrada(rs, "f"),
+                        rs.getString("nombre_juego"), rs.getString("etiqueta"), (Integer) rs.getObject("icono_id")))
                 .list();
     }
 

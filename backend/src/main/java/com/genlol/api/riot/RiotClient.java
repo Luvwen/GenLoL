@@ -34,6 +34,7 @@ public class RiotClient {
     private static final Logger log = LoggerFactory.getLogger(RiotClient.class);
 
     static final String CUENTA_POR_RIOT_ID = "/riot/account/v1/accounts/by-riot-id/{nombre}/{etiqueta}";
+    static final String CUENTA_POR_PUUID = "/riot/account/v1/accounts/by-puuid/{puuid}";
     static final String IDS_DE_PARTIDAS = "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}";
     static final String PARTIDA = "/lol/match/v5/matches/{id}";
     static final String CRONOLOGIA = "/lol/match/v5/matches/{id}/timeline";
@@ -109,6 +110,26 @@ public class RiotClient {
         return ejecutar(plataforma.clusterCuentas().host(), "cuenta", CUENTA_POR_RIOT_ID,
                 Map.of("nombre", riotId.nombre(), "etiqueta", riotId.etiqueta()),
                 ParameterizedTypeReference.forType(CuentaRiot.class));
+    }
+
+    /**
+     * Account-v1 por PUUID con baja prioridad (KAN-90): para completar el Riot ID de los jugadores Apex.
+     * No espera ni reintenta: sin cupo inmediato devuelve vacío sin llamar a Riot. Un 404 lanza
+     * {@link RiotException.NoEncontrado}; un 429, un error de Riot o el circuito abierto lanzan
+     * {@link RiotException.NoDisponible} (el 429 además frena al host); 401/403, {@link RiotException.ClaveInvalida}.
+     * Un 2xx sin cuerpo lanza {@link RiotException.RespuestaInvalida}.
+     *
+     * @return la cuenta, o vacío si no hubo cupo
+     */
+    public Optional<CuentaRiot> cuentaPorPuuidSiHayCupo(String puuid, Plataforma plataforma) {
+        validar(PUUID, puuid, "PUUID");
+        try {
+            CuentaRiot cuenta = ejecutar(plataforma.clusterCuentas().host(), "cuenta_por_puuid_terceros",
+                    CUENTA_POR_PUUID, Map.of("puuid", puuid), ParameterizedTypeReference.forType(CuentaRiot.class), true);
+            return Optional.of(sinCuerpoInvalido(cuenta));
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
     }
 
     /** Match-v5: ids de las Partidas de un PUUID, de la más nueva a la más vieja. */
@@ -199,6 +220,23 @@ public class RiotClient {
     }
 
     /**
+     * Summoner-v4 con baja prioridad (KAN-90): ícono y nivel de un PUUID que no es el del usuario que
+     * busca. Mismas reglas que {@link #cuentaPorPuuidSiHayCupo}, en el host de la plataforma.
+     *
+     * @return el invocador, o vacío si no hubo cupo
+     */
+    public Optional<InvocadorRiot> invocadorSiHayCupo(String puuid, Plataforma plataforma) {
+        validar(PUUID, puuid, "PUUID");
+        try {
+            InvocadorRiot invocador = ejecutar(plataforma.codigo(), "invocador_terceros", INVOCADOR,
+                    Map.of("puuid", puuid), ParameterizedTypeReference.forType(InvocadorRiot.class), true);
+            return Optional.of(sinCuerpoInvalido(invocador));
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
      * @param host     host de Riot (cluster o plataforma): también es la clave del límite de tasa
      * @param endpoint nombre fijo del endpoint para la métrica de cuota
      */
@@ -222,7 +260,7 @@ public class RiotClient {
             ParameterizedTypeReference<T> tipo, boolean bajaPrioridad) {
         if (bajaPrioridad) {
             if (!circuito.cerrado()) {
-                throw new RiotException.NoDisponible("demasiadas fallas seguidas, reintentar más tarde", null);
+                throw new RiotException.NoDisponible("demasiadas fallas seguidas, reintentar más tarde", null, true);
             }
         } else {
             circuito.verificar();
@@ -298,7 +336,8 @@ public class RiotClient {
                 } else {
                     circuito.falla();
                 }
-                throw new RiotException.NoDisponible(estado == -1 ? "error de red" : "HTTP " + estado, null);
+                throw new RiotException.NoDisponible(estado == -1 ? "error de red" : "HTTP " + estado, null,
+                        bajaPrioridad && estado == 429);
             }
             Duration espera;
             if (estado == 429) {
@@ -327,6 +366,14 @@ public class RiotClient {
             }
         }
         return false;
+    }
+
+    /** Un 2xx sin cuerpo no es "sin cupo": es una respuesta inservible de ese pedido. */
+    private static <T> T sinCuerpoInvalido(T cuerpo) {
+        if (cuerpo == null) {
+            throw new RiotException.RespuestaInvalida();
+        }
+        return cuerpo;
     }
 
     private static void validar(Pattern patron, String valor, String nombre) {
