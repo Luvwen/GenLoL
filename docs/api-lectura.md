@@ -56,13 +56,17 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `fortalezas` y `puntosDebiles` tienen hasta 3 elementos cada una. Cada elemento trae `rasgo`, `valor`, `media`, `diferenciaPorcentual` y `muestra` (cuántas Partidas forman la media).
   - `diferenciaPorcentual` viene orientada: positiva es mejor. En `MUERTES` ("muere poco"), −92 se lee "muere un 92 % más que la media".
   - Se calculan con dos consultas por Partida, sin importar cuántos Participantes tenga.
-- **Rasgos por personaje** (KAN-32): se miran las últimas 20 Partidas del jugador con ese personaje,
-  solo del Rol que más jugó con él (a igual cantidad, el de la Partida más reciente) y solo las
-  clasificables (cola evaluable, sin Remake ni Abandono, con Rol). Por rasgo, el valor es el
-  promedio de esas Partidas y cuenta con al menos 5; se compara contra la media del personaje y Rol
-  con las mismas reglas que en el detalle. Solo el estado actual, sin evolución.
-  - `estado` vale `OK` (con `rol`, `partidasUsadas` y las listas, que pueden venir vacías) o `DATOS_INSUFICIENTES` (menos de 5 Partidas o sin media con qué comparar).
-  - Con `DATOS_INSUFICIENTES` la respuesta tiene siempre la misma forma: `rol` null, `partidasUsadas` 0 y listas vacías, para no revelar cuánto jugó.
+- **Rasgos por personaje** (KAN-32, KAN-86): se miran todas las Partidas del jugador con ese personaje
+  en la temporada en curso, solo de Solo/Duo (420) y Flex (440), sin Remake ni Abandono, con Rol y
+  con algún valor de rasgo. Sin tope de cantidad ni elección de Rol: entran los Roles que haya
+  jugado. Sin temporada vigente, ninguna Partida. Cada Partida se compara contra la media de su
+  propio personaje y Rol: por rasgo, ratio = valor / media; se promedian los ratios y el promedio se
+  compara contra 1 con el mismo umbral (±30 %), tope (3 por lado) y sentido que en el detalle. La
+  media se acepta con cualquier cantidad de Partidas (al menos 1). Una media en 0 o por debajo de la
+  mínima del rasgo no aporta a ese rasgo. Solo el estado actual, sin evolución.
+  - `estado` vale `OK` (con `rol`, `partidasUsadas` y las listas, que pueden venir vacías) o `DATOS_INSUFICIENTES` (ninguna Partida de Solo/Duo o Flex con el personaje en la temporada, o ninguna con media comparable). Una sola Partida alcanza.
+  - `partidasUsadas` son las Partidas consideradas. `rol` es el Rol si todas son del mismo y null si son de Roles distintos. En cada rasgo, `valor` y `media` son los promedios de las Partidas que aportaron y `muestra` cuántas fueron.
+  - Con `DATOS_INSUFICIENTES` la respuesta tiene siempre la misma forma: `rol` null, `partidasUsadas` 0 y listas vacías.
   - `campeonId` es el id numérico de Riot (1 a 99999); otro valor da 400.
 - **Perfil: ícono, nivel y rango** (KAN-39):
   - `iconoId` y `nivel` son los de Summoner-v4, consultado al buscar o actualizar (como máximo cada 10 minutos, KAN-56). Valen null si Riot todavía no los devolvió.

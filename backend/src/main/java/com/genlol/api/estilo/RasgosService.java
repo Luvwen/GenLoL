@@ -1,10 +1,9 @@
 package com.genlol.api.estilo;
 
-import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -75,39 +74,38 @@ public class RasgosService {
         return salida;
     }
 
-    /** Partidas que se miran por personaje (las más recientes) y mínimo para mostrar algo (KAN-32). */
-    static final int ULTIMAS_DEL_PERSONAJE = 20;
-    static final int MINIMO_DEL_PERSONAJE = 5;
+    /** Colas que cuentan para el estilo con un personaje: Solo/Duo (420) y Flex (440). */
+    static final Set<Integer> COLAS_DEL_PERSONAJE = Set.of(420, 440);
 
     /**
-     * Rasgos de un jugador con un personaje (KAN-32): sus últimas {@value #ULTIMAS_DEL_PERSONAJE}
-     * Partidas clasificables con él, solo del Rol que más jugó. Por rasgo, el valor es el promedio
-     * simple de las Partidas que lo tienen y cuenta solo con al menos {@value #MINIMO_DEL_PERSONAJE};
-     * se clasifica contra la media del personaje y Rol con las mismas reglas que por Partida. Solo el
-     * estado actual: sin evolución.
+     * Rasgos de un jugador con un personaje (KAN-32, KAN-86): todas sus Partidas de Solo/Duo y Flex con
+     * él en la temporada en curso, de cualquier Rol, sin Remake ni Abandono y con algún valor. Cada
+     * Partida se compara contra la media de su personaje y su Rol (promedio de ratios, ver
+     * {@link Clasificador#clasificarPorRatio}) con una sola consulta de medias para todos los Roles.
+     * Alcanza una Partida y una media de cualquier muestra. Solo el estado actual: sin evolución.
+     * {@code rol} es el Rol si todas las Partidas son del mismo, y null si son de Roles distintos.
      *
      * @param perfilId id interno del Perfil, ya resuelto por quien llama
      */
     @Transactional(readOnly = true)
     public RasgosDePersonaje dePersonaje(long perfilId, int campeonId) {
-        List<MediasRepositorio.Participante> partidas = repositorio.ultimasDelPersonaje(perfilId, campeonId,
-                ULTIMAS_DEL_PERSONAJE).stream().filter(RasgosService::clasificable).toList();
-        if (partidas.size() < MINIMO_DEL_PERSONAJE) {
+        List<MediasRepositorio.Participante> partidas = repositorio
+                .delPersonajeEnLaTemporada(perfilId, campeonId, COLAS_DEL_PERSONAJE).stream()
+                .filter(RasgosService::clasificable).toList();
+        if (partidas.isEmpty()) {
             return RasgosDePersonaje.INSUFICIENTES;
         }
-        Map<Rasgo, Double> promedios = new EnumMap<>(Rasgo.class);
-        for (Rasgo rasgo : Rasgo.values()) {
-            double[] valores = partidas.stream().map(p -> p.valores().get(rasgo)).filter(v -> v != null)
-                    .mapToDouble(Double::doubleValue).toArray();
-            if (valores.length >= MINIMO_DEL_PERSONAJE) {
-                promedios.put(rasgo, Arrays.stream(valores).average().orElseThrow());
-            }
-        }
-        String rol = partidas.getFirst().rol();
-        RasgosDeEstilo clasificados = Clasificador.clasificar(promedios, repositorio.medias(campeonId, rol));
+        Map<String, Map<Rasgo, Clasificador.Media>> medias = repositorio.mediasDelPersonaje(campeonId);
+        List<Clasificador.Observacion> observaciones = partidas.stream()
+                .map(p -> new Clasificador.Observacion(p.valores(), medias.getOrDefault(p.rol(), Map.of())))
+                .toList();
+        RasgosDeEstilo clasificados = Clasificador.clasificarPorRatio(observaciones);
         if (clasificados.estado() == RasgosDeEstilo.Estado.SIN_DATOS) {
             return RasgosDePersonaje.INSUFICIENTES;
         }
+        String rol = partidas.stream().map(MediasRepositorio.Participante::rol).distinct().count() == 1
+                ? partidas.getFirst().rol()
+                : null;
         return new RasgosDePersonaje(RasgosDePersonaje.Estado.OK, rol, partidas.size(), clasificados.fortalezas(),
                 clasificados.puntosDebiles());
     }

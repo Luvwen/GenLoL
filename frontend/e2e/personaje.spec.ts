@@ -63,7 +63,7 @@ test('del historial a los rasgos del personaje y de vuelta al Perfil, con teclad
 
   await expect(page).toHaveURL(/\/perfil\/la2\/Jugador%20Uno-LAS\/personaje\/103$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Campeón 103' })).toBeVisible()
-  await expect(page.getByText('Basado en tus últimas 18 Partidas con este personaje en Mid.')).toBeVisible()
+  await expect(page.getByText('Basado en tus 18 Partidas de Solo/Duo y Flex de esta temporada con este personaje en Mid.')).toBeVisible()
   await expect(page.getByText('CS a los 10 minutos')).toBeVisible()
   await expect(page.getByText('muere un 92 % más que la media')).toBeVisible()
 
@@ -91,7 +91,7 @@ test('acceso directo: error con reintento, datos insuficientes y personaje invá
     json: { estado: 'DATOS_INSUFICIENTES', campeonId: 103, rol: null, partidasUsadas: 0, fortalezas: [], puntosDebiles: [] },
   }
   await page.getByRole('button', { name: 'Reintentar' }).click()
-  await expect(page.getByText('Necesitás al menos 5 Partidas evaluables con este personaje en tu Rol más jugado.')).toBeVisible()
+  await expect(page.getByText('Todavía no jugaste Solo/Duo ni Flex con este personaje esta temporada.')).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 
   await page.goto('/perfil/la2/Jugador%20Uno-LAS/personaje/abc')

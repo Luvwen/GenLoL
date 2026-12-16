@@ -156,9 +156,10 @@ final class Respuestas {
     }
 
     /**
-     * Rasgos de un jugador con un personaje (KAN-32). Misma forma siempre: con
-     * {@code DATOS_INSUFICIENTES} las listas van vacías, {@code rol} null y {@code partidasUsadas} 0,
-     * así no se sabe cuánto jugó.
+     * Rasgos de un jugador con un personaje (KAN-32, KAN-86). Misma forma siempre: con
+     * {@code DATOS_INSUFICIENTES} las listas van vacías, {@code rol} null y {@code partidasUsadas} 0.
+     * Con {@code OK}, {@code partidasUsadas} son las Partidas de Solo/Duo y Flex de la temporada
+     * consideradas, y {@code rol} es el Rol si todas son del mismo y null si son de Roles distintos.
      */
     record RasgosPersonaje(String estado, int campeonId, String rol, int partidasUsadas, List<Rasgo> fortalezas,
             List<Rasgo> puntosDebiles) {

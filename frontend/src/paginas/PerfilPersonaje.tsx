@@ -119,7 +119,11 @@ function Contenido({ carga, onReintentar }: { carga: Carga; onReintentar: () => 
       const { rasgos } = carga
       if (rasgos.estado !== 'OK') return <Vacio texto={t('personaje.insuficientes')} />
       const rol = rasgos.rol && ROLES.has(rasgos.rol) ? t(`rol.${rasgos.rol}` as Clave) : null
-      const base = (rol ? t('personaje.basado') : t('personaje.basadoSinRol'))
+      const una = rasgos.partidasUsadas === 1
+      const clave = rol
+        ? una ? 'personaje.basadoUna' : 'personaje.basado'
+        : una ? 'personaje.basadoUnaSinRol' : 'personaje.basadoSinRol'
+      const base = t(clave)
         .replace('{partidas}', String(rasgos.partidasUsadas))
         .replace('{rol}', rol ?? '')
       return (

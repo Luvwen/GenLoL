@@ -107,11 +107,12 @@ class LecturaController {
 
     /**
      * {@code GET /perfiles/la2/Nombre-TAG/personajes/103/rasgos}: Fortalezas y Puntos débiles del
-     * jugador con ese personaje, sobre sus últimas 20 Partidas en el Rol que más jugó (KAN-32). No
+     * jugador con ese personaje, sobre todas sus Partidas de Solo/Duo y Flex de la temporada en curso, de
+     * cualquier Rol, cada una contra la media de su Rol (KAN-32, KAN-86). No
      * importa: un Perfil no guardado da 404, como el historial.
      */
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "OK o DATOS_INSUFICIENTES (menos de 5 Partidas)"),
+            @ApiResponse(responseCode = "200", description = "OK o DATOS_INSUFICIENTES (ninguna Partida de Solo/Duo o Flex con el personaje en la temporada)"),
             @ApiResponse(responseCode = "400", description = "PARAMETRO_INVALIDO", content = @Content(
                     mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "404", description = "PERFIL_NO_ENCONTRADO (no importa: usar GET del Perfil)",

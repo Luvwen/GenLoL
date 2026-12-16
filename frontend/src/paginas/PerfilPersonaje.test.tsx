@@ -70,7 +70,7 @@ describe('perfil por personaje', () => {
     const { container } = pantalla()
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Campeón 103' })).toBeInTheDocument()
-    expect(screen.getByText('Basado en tus últimas 18 Partidas con este personaje en Mid.')).toBeInTheDocument()
+    expect(screen.getByText('Basado en tus 18 Partidas de Solo/Duo y Flex de esta temporada con este personaje en Mid.')).toBeInTheDocument()
     const estilo = screen.getByRole('region', { name: 'Estilo de juego' })
     expect(within(estilo).getByRole('heading', { level: 3, name: 'Fortalezas' })).toBeInTheDocument()
     expect(within(estilo).getByText('muere un 92 % más que la media')).toBeInTheDocument()
@@ -78,15 +78,31 @@ describe('perfil por personaje', () => {
     expect((await axe.run(container, sinContraste)).violations).toEqual([])
   })
 
-  it('con menos de 5 Partidas avisa que faltan datos, sin Rol ni cantidad', async () => {
+  it('sin Partidas de Solo/Duo ni Flex en la temporada avisa que faltan datos, sin Rol ni cantidad', async () => {
     responder({ estado: 200, cuerpo: INSUFICIENTES })
     const { container } = pantalla()
 
     expect(
-      await screen.findByText('Necesitás al menos 5 Partidas evaluables con este personaje en tu Rol más jugado.'),
+      await screen.findByText('Todavía no jugaste Solo/Duo ni Flex con este personaje esta temporada.'),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Basado en/)).not.toBeInTheDocument()
     expect((await axe.run(container, sinContraste)).violations).toEqual([])
+  })
+
+  it('con una sola Partida y Roles mixtos (rol null) muestra el texto singular sin Rol', async () => {
+    responder({ estado: 200, cuerpo: datos({ rol: null, partidasUsadas: 1 }) })
+    pantalla()
+    expect(
+      await screen.findByText('Basado en tu Partida de Solo/Duo o Flex de esta temporada con este personaje.'),
+    ).toBeInTheDocument()
+  })
+
+  it('con varias Partidas de Roles mixtos (rol null) no menciona un Rol', async () => {
+    responder({ estado: 200, cuerpo: datos({ rol: null, partidasUsadas: 5 }) })
+    pantalla()
+    expect(
+      await screen.findByText('Basado en tus 5 Partidas de Solo/Duo y Flex de esta temporada con este personaje.'),
+    ).toBeInTheDocument()
   })
 
   it('parejo con la media: dice que no hay rasgos destacados', async () => {
