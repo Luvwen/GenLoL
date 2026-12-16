@@ -33,15 +33,15 @@ const es: Documentos = {
           'El PUUID, un identificador técnico que asigna Riot. Lo usamos internamente y no lo mostramos.',
           'El historial de partidas y sus estadísticas públicas, incluidas las de los demás participantes de cada partida.',
           'Las notas, puestos y rasgos de estilo que calculamos a partir de esas estadísticas.',
-          'El rango (tier, división, puntos de liga, victorias y derrotas) del Perfil buscado y de los participantes de sus partidas, que pedimos a Riot al buscar o actualizar el Perfil y cuando alguien abre el detalle de una partida. Guardamos un registro nuevo cada vez que el rango cambia: así mostramos la evolución de LP.',
+          'El rango (tier, división, puntos de liga, victorias y derrotas) del Perfil buscado y de los participantes de sus partidas, que pedimos a Riot al buscar o actualizar el Perfil y cuando alguien abre el detalle de una partida. Cada vez que lo consultamos y cambió respecto del anterior guardamos un registro nuevo: así mostramos la evolución de LP.',
           'El ícono y el nivel de invocador del Perfil, que pedimos a Riot al buscarlo o actualizarlo.',
-          'De cada participante de cada partida: los objetos, las runas, los hechizos de invocador, el orden de compra y de habilidades, el daño, las centinelas y el nivel de invocador que tenía en esa partida.',
+          'De cada participante de cada partida: los objetos, las runas, los hechizos de invocador, las compras y ventas de objetos con su momento, el orden de habilidades, el daño, las centinelas y el nivel de invocador que tenía en esa partida.',
         ],
       },
       {
         titulo: 'Qué mostramos de los demás jugadores',
         parrafos: [
-          'En el historial y en el detalle de cada partida mostramos el Riot ID, el rango, las estadísticas, la Nota y los rasgos de estilo de todos los participantes, no solo del Perfil buscado.',
+          'De todos los participantes, no solo del Perfil buscado: en el historial mostramos el Riot ID y el campeón; en el detalle de cada partida, además, el rango, las estadísticas, la Nota y los rasgos de estilo.',
           'Con las partidas guardadas calculamos, al momento de mostrarlas, con quién jugó el Perfil ("Jugaste con") y qué jugadores son "duo probable": los que compartieron equipo en dos o más partidas guardadas. Estas inferencias no se guardan ni usan el PUUID en lo que se muestra.',
         ],
       },
@@ -60,7 +60,7 @@ const es: Documentos = {
         titulo: 'Datos técnicos',
         parrafos: [
           'Para limitar abusos usamos tu dirección IP en memoria durante unos minutos; no la guardamos. Los registros técnicos de nuestro servidor no incluyen Riot ID, PUUID ni la IP en claro: solo un seudónimo que no se puede revertir. El proveedor de alojamiento puede registrar la IP en sus propios registros por un tiempo breve.',
-          'No usamos cookies, publicidad ni herramientas de seguimiento o analítica. Tu navegador guarda localmente el idioma, la región elegida, si la barra lateral está colapsada, tus búsquedas recientes (podés borrarlas con "Borrar recientes") y una copia de los nombres e imágenes de campeones, objetos, hechizos y runas de Data Dragon; esos datos no se nos envían.',
+          'No usamos cookies, publicidad ni herramientas de seguimiento o analítica. Tu navegador guarda localmente el idioma, la región elegida, si la barra lateral está colapsada, tus búsquedas recientes (podés borrarlas con "Borrar recientes") y una copia de los nombres y referencias a imágenes de campeones, objetos, hechizos y runas de Data Dragon. Durante la visita guarda también, en el almacenamiento de sesión, la posición de desplazamiento de cada página. Esos datos no se nos envían.',
         ],
       },
       {
@@ -74,7 +74,7 @@ const es: Documentos = {
         titulo: 'Proveedores',
         parrafos: ['Para funcionar dependemos de estos proveedores, que procesan datos fuera de Argentina, principalmente en Estados Unidos:'],
         lista: [
-          'Riot Games: origen de los datos del juego. El navegador carga los nombres e imágenes de campeones, objetos, hechizos, runas y habilidades desde su servicio Data Dragon: Riot recibe tu dirección IP al servirlos, pero no la dirección de la página que estás viendo.',
+          'Riot Games: origen de los datos del juego. El navegador carga los nombres e imágenes de campeones, objetos, hechizos, runas, habilidades e íconos de invocador desde su servicio Data Dragon: Riot recibe tu dirección IP al servirlos, pero no la dirección de la página que estás viendo.',
           'Render: alojamiento del sitio y del servidor, en Estados Unidos.',
           'Neon: base de datos.',
         ],
@@ -175,15 +175,15 @@ const en: Documentos = {
           'The PUUID, a technical identifier assigned by Riot. We use it internally and never display it.',
           'The match history and its public statistics, including those of the other participants in each match.',
           'The ratings, ranks and play style traits we calculate from those statistics.',
-          'The rank (tier, division, league points, wins and losses) of the searched profile and of the participants in its matches, which we request from Riot when the profile is searched or updated and when someone opens a match details page. We store a new record every time the rank changes: this is how we show LP over time.',
+          'The rank (tier, division, league points, wins and losses) of the searched profile and of the participants in its matches, which we request from Riot when the profile is searched or updated and when someone opens a match details page. Each time we fetch it and it changed since the previous one we store a new record: this is how we show LP over time.',
           'The profile icon and summoner level, which we request from Riot when the profile is searched or updated.',
-          'For each participant in each match: items, runes, summoner spells, item purchase and skill order, damage, wards and the summoner level they had in that match.',
+          'For each participant in each match: items, runes, summoner spells, item purchases and sales with their timing, skill order, damage, wards and the summoner level they had in that match.',
         ],
       },
       {
         titulo: 'What we show about other players',
         parrafos: [
-          'In the match history and match details we show the Riot ID, rank, statistics, rating and play style traits of every participant, not only of the searched profile.',
+          'For every participant, not only the searched profile: in the match history we show the Riot ID and champion; in match details, also the rank, statistics, rating and play style traits.',
           'From stored matches we calculate, when displaying them, who the profile played with ("Played with") and which players are a "probable duo": those who were on the same team in two or more stored matches. These inferences are not stored and do not use the PUUID in what is shown.',
         ],
       },
@@ -202,7 +202,7 @@ const en: Documentos = {
         titulo: 'Technical data',
         parrafos: [
           'To prevent abuse we keep your IP address in memory for a few minutes; we do not store it. Our server logs do not include Riot IDs, PUUIDs or plain IP addresses: only a pseudonym that cannot be reversed. Our hosting provider may record the IP in its own logs for a short time.',
-          'We do not use cookies, ads, tracking or analytics tools. Your browser stores locally the language, the selected region, whether the sidebar is collapsed, your recent searches (you can remove them with "Clear recent") and a copy of the names and images of champions, items, spells and runes from Data Dragon; that data is never sent to us.',
+          'We do not use cookies, ads, tracking or analytics tools. Your browser stores locally the language, the selected region, whether the sidebar is collapsed, your recent searches (you can remove them with "Clear recent") and a copy of the names and image references of champions, items, spells and runes from Data Dragon. During your visit it also keeps the scroll position of each page in session storage. That data is never sent to us.',
         ],
       },
       {
@@ -216,7 +216,7 @@ const en: Documentos = {
         titulo: 'Service providers',
         parrafos: ['We rely on these providers, which process data outside Argentina, mainly in the United States:'],
         lista: [
-          'Riot Games: source of the game data. Your browser loads the names and images of champions, items, spells, runes and abilities from its Data Dragon service: Riot receives your IP address when serving them, but not the address of the page you are viewing.',
+          'Riot Games: source of the game data. Your browser loads the names and images of champions, items, spells, runes, abilities and summoner profile icons from its Data Dragon service: Riot receives your IP address when serving them, but not the address of the page you are viewing.',
           'Render: hosting for the site and the server, in the United States.',
           'Neon: database.',
         ],

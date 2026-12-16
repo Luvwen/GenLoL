@@ -98,14 +98,14 @@ describe('aviso legal, privacidad y términos', () => {
   it('la privacidad describe los datos de la v2 en ES y EN: rango e historial, ícono, build, otros jugadores y almacenamiento local (KAN-43)', async () => {
     app('/privacidad')
     expect(screen.getByRole('heading', { level: 2, name: 'Qué mostramos de los demás jugadores' })).toBeInTheDocument()
-    for (const texto of [/Guardamos un registro nuevo cada vez que el rango cambia/, /El ícono y el nivel de invocador del Perfil/, /los objetos, las runas, los hechizos de invocador, el orden de compra y de habilidades/, /"Jugaste con"/, /"duo probable"/, /tus búsquedas recientes \(podés borrarlas con "Borrar recientes"\)/, /objetos, hechizos y runas de Data Dragon/, /no lo combinamos con datos de otras fuentes/, /su historial de rangos y las partidas guardadas en las que participó, con los objetos/]) {
+    for (const texto of [/Cada vez que lo consultamos y cambió respecto del anterior guardamos un registro nuevo/, /El ícono y el nivel de invocador del Perfil/, /las compras y ventas de objetos con su momento, el orden de habilidades/, /"Jugaste con"/, /"duo probable"/, /tus búsquedas recientes \(podés borrarlas con "Borrar recientes"\)/, /objetos, hechizos y runas de Data Dragon/, /no lo combinamos con datos de otras fuentes/, /su historial de rangos y las partidas guardadas en las que participó, con los objetos/]) {
       expect(screen.getByText(texto)).toBeInTheDocument()
     }
     expect(screen.queryByText(/no armamos perfiles de personas/)).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(screen.getByRole('heading', { level: 2, name: 'What we show about other players' })).toBeInTheDocument()
-    for (const texto of [/We store a new record every time the rank changes/, /The profile icon and summoner level/, /items, runes, summoner spells, item purchase and skill order/, /"Played with"/, /"probable duo"/, /your recent searches \(you can remove them with "Clear recent"\)/, /items, spells and runes from Data Dragon/, /we do not combine it with data from other sources/, /its rank history and the stored matches it took part in, with their items/]) {
+    for (const texto of [/Each time we fetch it and it changed since the previous one/, /The profile icon and summoner level/, /item purchases and sales with their timing, skill order/, /"Played with"/, /"probable duo"/, /your recent searches \(you can remove them with "Clear recent"\)/, /items, spells and runes from Data Dragon/, /we do not combine it with data from other sources/, /its rank history and the stored matches it took part in, with their items/]) {
       expect(screen.getByText(texto)).toBeInTheDocument()
     }
   })
