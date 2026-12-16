@@ -7,3 +7,5 @@ GenLoL no paga infraestructura hasta que el producto se sostenga solo. Por eso t
 - La API se duerme tras 15 minutos sin tráfico, así que la primera petición después de una pausa es lenta.
 
 Cuando haya ingresos se revisan estas renuncias. La primera candidata es volver a la sincronización periódica.
+
+Reemplazado parcialmente por ADR 0005 (snapshot Apex).

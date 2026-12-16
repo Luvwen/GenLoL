@@ -56,6 +56,10 @@ _Avoid_: liga, elo
 El Tier, la división y los LP de un Perfil en una cola de ranked en un momento dado. Se registra para el Perfil buscado y, desde KAN-79, también bajo demanda para los demás Participantes de una Partida (pestaña Equipos). El rango final de una Temporada es el último que se registró antes de que termine.
 _Avoid_: elo, rank, MMR
 
+**Snapshot Apex**:
+La foto de Retador, Gran Maestro y Maestro de Solo/Duo y Flex de una región (LAS, LAN, NA o BR), con cada jugador cruzado entre las dos colas por PUUID. Se actualiza a demanda cuando alguien la lee y tiene más de 1 hora; solo se conserva la última publicada. A diferencia de la Actualización de un Perfil, es de una región entera y no de una persona; para este caso el código habla de "refresco del snapshot".
+_Avoid_: ladder, leaderboard, sync
+
 ### Evaluación
 
 **Nota**:

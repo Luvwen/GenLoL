@@ -46,6 +46,9 @@ erDiagram
 | `tier` | Tiers de Riot en orden (`orden`) y si tienen divisiones | `codigo` |
 | `rango_registro` | Historial de rango de un Perfil buscado por cola: tier, división, LP, victorias y derrotas. Se inserta solo si algo cambió respecto del último registro de esa cola | `id` (serie por `(perfil_id, cola_id, registrado_en)`) |
 | `rasgo_media` | Suma y cantidad de cada rasgo por campeón y Rol (media = suma / cantidad); se actualiza al guardar cada Partida, en la misma transacción | `(campeon_id, rol_codigo, rasgo_codigo)` |
+| `apex_snapshot` | Una foto del Apex de una región y cola: cuándo se creó y cuántas entradas tiene (KAN-89). Solo se conserva la publicada | `id` |
+| `apex_entrada` | Un jugador de un snapshot Apex: PUUID, tier, LP, división, victorias, derrotas y banderas de Riot (KAN-89) | `(snapshot_id, puuid)` |
+| `apex_estado` | Por región y cola: snapshot publicado, cuándo se actualizó y el control del refresco (toma, fallas, próximo intento; KAN-89) | `(region_codigo, cola_id)` |
 
 ## Decisiones
 
@@ -305,3 +308,13 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 
 - **Derivados, sin columnas**: dos jugadores del mismo equipo en una Partida son duo probable si jugaron juntos, en el mismo equipo, 2 o más Partidas guardadas. Se calcula al leer el historial y solo para los jugadores de la página pedida.
 - **Índice**: V13 agrega `participante (partida_id, equipo)` para buscar los compañeros de equipo de una Partida. El conteo de Partidas juntos usa `participante (perfil_id)` y la clave única `(partida_id, perfil_id)`, y corta en 2.
+
+## Snapshot Apex (V20, KAN-89)
+
+- **Qué es**: Challenger, Grandmaster y Master de Solo/Duo (420) y Flex (440) de LAS, LAN, NA y BR, de League-v4. Se refresca a demanda con un TTL de 1 h, sin worker ni cron (ADR 0005).
+- **Tablas**: `apex_snapshot` (una foto por región y cola), `apex_entrada` (hasta ~13.000 por foto; `ON DELETE CASCADE` desde el snapshot; `tier_codigo` referencia `tier`) y `apex_estado` (una fila por región y cola, sembrada en V20: 4 regiones × 2 colas).
+- **Cruce Solo/Flex**: por `puuid`, al leer (`FULL OUTER JOIN` de los dos snapshots publicados). El jugador ausente de una cola queda en nulo en esa cola.
+- **Publicación atómica y purga automática** (autorizada por el usuario en KAN-89): al publicar un snapshot nuevo, en la misma transacción se actualiza `apex_estado` y se borran los snapshots anteriores de esa región y cola. Solo se conserva el publicado: con ~40.000 filas por refresco, guardar una copia por hora llenaría Neon Free en pocos días. Si la publicación falla, el anterior queda intacto.
+- **Control del refresco**: `refresco_tomado_en` (lease de 5 min) evita refrescos simultáneos; `fallas_consecutivas` y `proximo_intento_en` aplican un backoff exponencial (1 a 30 min) tras una falla, sin tocar lo publicado.
+- **Privacidad**: guarda PUUID de jugadores públicos del Apex; no se loguean.
+- **Rollback**: el script `backend/src/main/resources/db/rollback/revert_V20__snapshot_apex.sql` (fuera de `db/migration`, Flyway no lo aplica solo) elimina las tres tablas. Borra datos: requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`); se copia a una migración nueva `V<n>__revert_snapshot_apex.sql` para aplicarlo.

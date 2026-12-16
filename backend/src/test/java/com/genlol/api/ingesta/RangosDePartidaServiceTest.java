@@ -234,14 +234,20 @@ class RangosDePartidaServiceTest {
     void laCacheTieneTamanoMaximoYEvictaLaMasVieja() {
         servicio.cerrar();
         servicio = nuevo(2);
-        partidaDe(3);
         when(repositorio.rangoReciente(anyLong(), anyInt(), any())).thenReturn(Optional.empty());
         when(riot.rangosSiHayCupo(any(), any())).thenReturn(Optional.of(List.of(SOLO)));
 
-        servicio.deLaPartida("LA2_1");
+        // En secuencia (no vía deLaPartida, que resuelve en paralelo) para que el orden de
+        // inserción y evicción sea determinista.
+        for (int n = 0; n < 3; n++) {
+            servicio.rangoDe(participante(n), Plataforma.LA2);
+        }
         verify(riot, times(3)).rangosSiHayCupo(any(), any());
 
-        servicio.deLaPartida("LA2_1");          // entran 2 de 3: el primero se evictó y se vuelve a pedir
+        servicio.rangoDe(participante(2), Plataforma.LA2);     // sigue en la cache
+        verify(riot, times(3)).rangosSiHayCupo(any(), any());
+
+        servicio.rangoDe(participante(0), Plataforma.LA2);     // el más viejo se evictó: se vuelve a pedir
         verify(riot, times(4)).rangosSiHayCupo(any(), any());
     }
 

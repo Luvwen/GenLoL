@@ -460,4 +460,40 @@ class RiotClientIT {
         riot.stubFor(get(urlEqualTo("/lol/league/v4/entries/by-puuid/abc-123")).willReturn(okJson("[]")));
         assertThat(cliente.rangos("abc-123", Plataforma.LA2)).isEmpty();
     }
+
+    // League-v4 Apex de baja prioridad (KAN-89).
+
+    @Test
+    void ligaApexSiHayCupoVaALaRutaDeLaColaYElTierConLaClaveEnLaCabecera() {
+        riot.stubFor(get(urlEqualTo("/lol/league/v4/masterleagues/by-queue/RANKED_FLEX_SR")).willReturn(okJson("""
+                {"tier":"MASTER","queue":"RANKED_FLEX_SR","name":"viejo","entries":[
+                 {"puuid":"p-1","leaguePoints":120,"rank":"I","wins":10,"losses":8,"veteran":true,"inactive":false,
+                  "freshBlood":false,"hotStreak":true,"campoNuevo":1}]}""")));
+
+        LigaApexRiot liga = cliente().ligaApexSiHayCupo(Plataforma.NA1, ColaApex.FLEX, TierApex.MASTER).orElseThrow();
+
+        assertThat(liga.tier()).isEqualTo("MASTER");
+        assertThat(liga.entries()).containsExactly(
+                new EntradaApexRiot("p-1", 120, "I", 10, 8, true, false, false, true));
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/lol/league/v4/masterleagues/by-queue/RANKED_FLEX_SR"))
+                .withHeader("X-Riot-Token", equalTo(CLAVE)));
+        assertThat(riot.getAllServeEvents()).allSatisfy(e -> assertThat(e.getRequest().getUrl()).doesNotContain(CLAVE));
+    }
+
+    @Test
+    void ligaApexSiHayCupoSinCupoInmediatoDevuelveVacioSinLlamarNiEsperar() {
+        riot.stubFor(get(urlPathMatching("/lol/league/v4/challengerleagues/by-queue/.*"))
+                .willReturn(okJson("{\"tier\":\"CHALLENGER\",\"queue\":\"RANKED_SOLO_5x5\",\"entries\":[]}")));
+        RiotClient cliente = cliente();
+        int atendidas = 0;
+        for (int i = 0; i < 30; i++) {
+            if (cliente.ligaApexSiHayCupo(Plataforma.LA2, ColaApex.SOLO, TierApex.CHALLENGER).isPresent()) {
+                atendidas++;
+            }
+        }
+
+        assertThat(atendidas).isEqualTo(14);        // 20 por segundo menos el 30 % reservado a las búsquedas
+        riot.verify(14, getRequestedFor(urlPathMatching("/lol/league/v4/challengerleagues/by-queue/.*")));
+        assertThat(reloj.esperas).isEmpty();
+    }
 }

@@ -39,6 +39,8 @@ public class RiotClient {
     static final String CRONOLOGIA = "/lol/match/v5/matches/{id}/timeline";
     static final String RANGOS = "/lol/league/v4/entries/by-puuid/{puuid}";
     static final String INVOCADOR = "/lol/summoner/v4/summoners/by-puuid/{puuid}";
+    /** {liga} y {cola} salen siempre de {@link TierApex#segmento()} y {@link ColaApex#codigoRiot()}, nunca de un texto externo. */
+    static final String LIGA_APEX = "/lol/league/v4/{liga}/by-queue/{cola}";
 
     /** Tope de cada respuesta. La más grande es la cronología, de un par de MB. */
     static final long MAXIMO_BYTES = 8L * 1024 * 1024;
@@ -164,6 +166,26 @@ public class RiotClient {
             return Optional.empty();
         }
         return Optional.of(rangos == null ? List.of() : rangos);
+    }
+
+    /**
+     * League-v4 Apex con baja prioridad (KAN-89): la liga completa de un tier Apex en una cola, para el
+     * snapshot. Igual que {@link #rangosSiHayCupo}: no espera ni reintenta; sin cupo inmediato devuelve
+     * vacío sin llamar a Riot, y con el circuito abierto o si Riot falla lanza {@link RiotException}.
+     * Usa el host de la plataforma; la cola y el tier son enums, así que nada externo llega a la URL.
+     *
+     * @return la liga, o vacío si no hubo cupo
+     */
+    public Optional<LigaApexRiot> ligaApexSiHayCupo(Plataforma plataforma, ColaApex cola, TierApex tier) {
+        LigaApexRiot liga;
+        try {
+            liga = ejecutar(plataforma.codigo(), "liga_apex", LIGA_APEX,
+                    Map.of("liga", tier.segmento(), "cola", cola.codigoRiot()),
+                    ParameterizedTypeReference.forType(LigaApexRiot.class), true);
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
+        return Optional.of(liga == null ? new LigaApexRiot(tier.name(), cola.codigoRiot(), List.of()) : liga);
     }
 
     /**
