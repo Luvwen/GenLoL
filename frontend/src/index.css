@@ -823,6 +823,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .resumen-historial__separador {
+    color: var(--texto-suave);
+  }
+
   /* Clases de nivel (KAN-55): solo color de texto; el número va siempre visible. */
   .nivel-1 {
     color: var(--nivel-1);
