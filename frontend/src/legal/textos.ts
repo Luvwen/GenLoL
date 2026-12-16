@@ -33,7 +33,16 @@ const es: Documentos = {
           'El PUUID, un identificador técnico que asigna Riot. Lo usamos internamente y no lo mostramos.',
           'El historial de partidas y sus estadísticas públicas, incluidas las de los demás participantes de cada partida.',
           'Las notas, puestos y rasgos de estilo que calculamos a partir de esas estadísticas.',
-          'El rango (tier, división, puntos de liga, victorias y derrotas) del Perfil buscado y de los participantes de sus partidas, que pedimos a Riot al buscar o actualizar el Perfil y cuando alguien abre el detalle de una partida.',
+          'El rango (tier, división, puntos de liga, victorias y derrotas) del Perfil buscado y de los participantes de sus partidas, que pedimos a Riot al buscar o actualizar el Perfil y cuando alguien abre el detalle de una partida. Guardamos un registro nuevo cada vez que el rango cambia: así mostramos la evolución de LP.',
+          'El ícono y el nivel de invocador del Perfil, que pedimos a Riot al buscarlo o actualizarlo.',
+          'De cada participante de cada partida: los objetos, las runas, los hechizos de invocador, el orden de compra y de habilidades, el daño, las centinelas y el nivel de invocador que tenía en esa partida.',
+        ],
+      },
+      {
+        titulo: 'Qué mostramos de los demás jugadores',
+        parrafos: [
+          'En el historial y en el detalle de cada partida mostramos el Riot ID, el rango, las estadísticas, la Nota y los rasgos de estilo de todos los participantes, no solo del Perfil buscado.',
+          'Con las partidas guardadas calculamos, al momento de mostrarlas, con quién jugó el Perfil ("Jugaste con") y qué jugadores son "duo probable": los que compartieron equipo en dos o más partidas guardadas. Estas inferencias no se guardan ni usan el PUUID en lo que se muestra.',
         ],
       },
       {
@@ -51,13 +60,13 @@ const es: Documentos = {
         titulo: 'Datos técnicos',
         parrafos: [
           'Para limitar abusos usamos tu dirección IP en memoria durante unos minutos; no la guardamos. Los registros técnicos de nuestro servidor no incluyen Riot ID, PUUID ni la IP en claro: solo un seudónimo que no se puede revertir. El proveedor de alojamiento puede registrar la IP en sus propios registros por un tiempo breve.',
-          'No usamos cookies, publicidad ni herramientas de seguimiento o analítica. Tu navegador guarda localmente el idioma, la región elegida y una copia de los nombres de los campeones; esos datos no se nos envían.',
+          'No usamos cookies, publicidad ni herramientas de seguimiento o analítica. Tu navegador guarda localmente el idioma, la región elegida, si la barra lateral está colapsada, tus búsquedas recientes (podés borrarlas con "Borrar recientes") y una copia de los nombres e imágenes de campeones, objetos, hechizos y runas de Data Dragon; esos datos no se nos envían.',
         ],
       },
       {
         titulo: 'Para qué los usamos',
         parrafos: [
-          'Solo para mostrar el historial, el detalle de cada partida, el análisis de estilo de juego y el ranking en este sitio. No vendemos ni cedemos datos, no los usamos para publicidad y no armamos perfiles de personas fuera de lo que muestra el sitio.',
+          'Solo para mostrar el historial, el detalle de cada partida, el análisis de estilo de juego y el ranking en este sitio. No vendemos ni cedemos datos y no los usamos para publicidad. De cada jugador mostramos únicamente lo descrito arriba, armado con datos de la API de Riot: no lo combinamos con datos de otras fuentes.',
           'Son datos que Riot publica a través de su API. Los tratamos por interés legítimo en ofrecer estadísticas del juego (artículo 6.1.f del RGPD) y como datos obtenidos de fuentes de acceso público (Ley 25.326 de Protección de Datos Personales de Argentina).',
         ],
       },
@@ -65,7 +74,7 @@ const es: Documentos = {
         titulo: 'Proveedores',
         parrafos: ['Para funcionar dependemos de estos proveedores, que procesan datos fuera de Argentina, principalmente en Estados Unidos:'],
         lista: [
-          'Riot Games: origen de los datos del juego. El navegador carga los nombres e imágenes de los campeones desde su servicio Data Dragon: Riot recibe tu dirección IP al servirlos, pero no la dirección de la página que estás viendo.',
+          'Riot Games: origen de los datos del juego. El navegador carga los nombres e imágenes de campeones, objetos, hechizos, runas y habilidades desde su servicio Data Dragon: Riot recibe tu dirección IP al servirlos, pero no la dirección de la página que estás viendo.',
           'Render: alojamiento del sitio y del servidor, en Estados Unidos.',
           'Neon: base de datos.',
         ],
@@ -73,7 +82,7 @@ const es: Documentos = {
       {
         titulo: 'Cuánto tiempo los guardamos',
         parrafos: [
-          'No hay un plazo fijo: guardamos los Perfiles y las partidas mientras el servicio los use para mostrar estadísticas, igual que otros sitios de estadísticas del juego. Los eliminamos cuando lo pide su titular o cuando Riot Games nos informa que un jugador pidió borrar sus datos.',
+          'No hay un plazo fijo: guardamos los Perfiles, su historial de rangos y las partidas mientras el servicio los use para mostrar estadísticas, igual que otros sitios de estadísticas del juego. Los eliminamos cuando lo pide su titular o cuando Riot Games nos informa que un jugador pidió borrar sus datos.',
           'En el ranking, el tier, los LP y las victorias y derrotas se reemplazan en cada actualización. El Riot ID, el ícono y el PUUID de los jugadores del ranking siguen la misma regla que los Perfiles: sin plazo fijo, y los eliminamos a pedido del titular o cuando Riot Games nos informa una baja.',
         ],
       },
@@ -81,7 +90,7 @@ const es: Documentos = {
         titulo: 'Tus derechos y cómo eliminar un Perfil',
         parrafos: [
           'Podés pedir acceso, rectificación o eliminación de tus datos, u oponerte a su tratamiento, escribiendo a {email} con tu Riot ID y región. Podemos pedirte una prueba de que la cuenta es tuya. Respondemos dentro de los plazos legales.',
-          'Al eliminar un Perfil borramos su registro y las partidas guardadas en las que participó. Como esos datos son públicos en la API de Riot, pueden volver a guardarse si alguien busca ese Perfil o si se importan partidas de otros jugadores en las que también participó. Por ahora no podemos impedir que eso pase; si ocurre, podés volver a pedir la eliminación.',
+          'Al eliminar un Perfil borramos su registro, su historial de rangos y las partidas guardadas en las que participó, con los objetos, runas y estadísticas de cada una. Como esos datos son públicos en la API de Riot, pueden volver a guardarse si alguien busca ese Perfil o si se importan partidas de otros jugadores en las que también participó. Por ahora no podemos impedir que eso pase; si ocurre, podés volver a pedir la eliminación.',
           'Si aparecés en el ranking, podés pedir que te excluyamos o que corrijamos tus datos escribiendo a {email} con tu Riot ID y región. Como el ranking se arma con los datos públicos de Riot, mientras sigas en esos tiers podés volver a aparecer en una actualización posterior; si pasa, podés volver a pedirlo.',
           'La Agencia de Acceso a la Información Pública, en su carácter de órgano de control de la Ley 25.326, tiene la atribución de atender las denuncias y reclamos de quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.',
         ],
@@ -166,7 +175,16 @@ const en: Documentos = {
           'The PUUID, a technical identifier assigned by Riot. We use it internally and never display it.',
           'The match history and its public statistics, including those of the other participants in each match.',
           'The ratings, ranks and play style traits we calculate from those statistics.',
-          'The rank (tier, division, league points, wins and losses) of the searched profile and of the participants in its matches, which we request from Riot when the profile is searched or updated and when someone opens a match details page.',
+          'The rank (tier, division, league points, wins and losses) of the searched profile and of the participants in its matches, which we request from Riot when the profile is searched or updated and when someone opens a match details page. We store a new record every time the rank changes: this is how we show LP over time.',
+          'The profile icon and summoner level, which we request from Riot when the profile is searched or updated.',
+          'For each participant in each match: items, runes, summoner spells, item purchase and skill order, damage, wards and the summoner level they had in that match.',
+        ],
+      },
+      {
+        titulo: 'What we show about other players',
+        parrafos: [
+          'In the match history and match details we show the Riot ID, rank, statistics, rating and play style traits of every participant, not only of the searched profile.',
+          'From stored matches we calculate, when displaying them, who the profile played with ("Played with") and which players are a "probable duo": those who were on the same team in two or more stored matches. These inferences are not stored and do not use the PUUID in what is shown.',
         ],
       },
       {
@@ -184,13 +202,13 @@ const en: Documentos = {
         titulo: 'Technical data',
         parrafos: [
           'To prevent abuse we keep your IP address in memory for a few minutes; we do not store it. Our server logs do not include Riot IDs, PUUIDs or plain IP addresses: only a pseudonym that cannot be reversed. Our hosting provider may record the IP in its own logs for a short time.',
-          'We do not use cookies, ads, tracking or analytics tools. Your browser stores the language, the selected region and a copy of champion names locally; that data is never sent to us.',
+          'We do not use cookies, ads, tracking or analytics tools. Your browser stores locally the language, the selected region, whether the sidebar is collapsed, your recent searches (you can remove them with "Clear recent") and a copy of the names and images of champions, items, spells and runes from Data Dragon; that data is never sent to us.',
         ],
       },
       {
         titulo: 'Why we use it',
         parrafos: [
-          'Only to show the match history, match details, play style analysis and leaderboard on this site. We do not sell or share data, use it for advertising, or build profiles of people beyond what the site displays.',
+          'Only to show the match history, match details, play style analysis and leaderboard on this site. We do not sell or share data or use it for advertising. For each player we show only what is described above, built from Riot API data: we do not combine it with data from other sources.',
           'This is data Riot publishes through its API. We process it based on our legitimate interest in providing game statistics (Article 6(1)(f) GDPR) and as data obtained from publicly accessible sources (Argentine Personal Data Protection Law 25,326).',
         ],
       },
@@ -198,7 +216,7 @@ const en: Documentos = {
         titulo: 'Service providers',
         parrafos: ['We rely on these providers, which process data outside Argentina, mainly in the United States:'],
         lista: [
-          'Riot Games: source of the game data. Your browser loads champion names and images from its Data Dragon service: Riot receives your IP address when serving them, but not the address of the page you are viewing.',
+          'Riot Games: source of the game data. Your browser loads the names and images of champions, items, spells, runes and abilities from its Data Dragon service: Riot receives your IP address when serving them, but not the address of the page you are viewing.',
           'Render: hosting for the site and the server, in the United States.',
           'Neon: database.',
         ],
@@ -206,7 +224,7 @@ const en: Documentos = {
       {
         titulo: 'How long we keep it',
         parrafos: [
-          'There is no fixed period: we keep profiles and matches for as long as the service uses them to show statistics, like other game statistics sites. We delete them when the owner asks, or when Riot Games tells us a player has requested deletion of their data.',
+          'There is no fixed period: we keep profiles, their rank history and matches for as long as the service uses them to show statistics, like other game statistics sites. We delete them when the owner asks, or when Riot Games tells us a player has requested deletion of their data.',
           'On the leaderboard, tier, LP and wins and losses are replaced on every update. The Riot ID, icon and PUUID of leaderboard players follow the same rule as profiles: no fixed period, and we delete them when the owner asks or when Riot Games notifies us of a deletion request.',
         ],
       },
@@ -214,7 +232,7 @@ const en: Documentos = {
         titulo: 'Your rights and how to delete a profile',
         parrafos: [
           'You can ask to access, correct or delete your data, or object to its processing, by writing to {email} with your Riot ID and region. We may ask for proof that the account is yours. We reply within the legal deadlines.',
-          'Deleting a profile removes its record and the stored matches it took part in. Since that data is public in the Riot API, it may be stored again if someone searches for that profile or if matches of other players it also took part in are imported. We cannot prevent that for now; if it happens, you can ask for deletion again.',
+          'Deleting a profile removes its record, its rank history and the stored matches it took part in, with their items, runes and statistics. Since that data is public in the Riot API, it may be stored again if someone searches for that profile or if matches of other players it also took part in are imported. We cannot prevent that for now; if it happens, you can ask for deletion again.',
           'If you appear on the leaderboard, you can ask us to exclude you or correct your data by writing to {email} with your Riot ID and region. Since the leaderboard is built from public Riot data, you may appear again in a later update while you remain in those tiers; if that happens, you can ask again.',
           "Argentina's Agency for Access to Public Information, as the supervisory authority under Law 25,326, handles complaints from anyone whose rights are affected by a breach of personal data protection rules.",
         ],
