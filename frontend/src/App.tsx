@@ -65,6 +65,14 @@ export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
                 return { element: <DocumentoLegal documento="terminos" /> }
               },
             },
+            {
+              path: 'leaderboard',
+              ...perezosa,
+              lazy: async () => {
+                const { Leaderboard } = await import('./paginas/Leaderboard')
+                return { element: <Leaderboard /> }
+              },
+            },
             { path: '*', element: <NoEncontrada /> },
           ],
         },

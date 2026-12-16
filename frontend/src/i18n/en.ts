@@ -256,6 +256,14 @@ export const en: Diccionario = {
   // Riot Developer Policies notice (developer.riotgames.com/policies/general), verbatim.
   'pie.riot':
     "GenLoL isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.",
+  'nav.principal': 'Main navigation',
+  'nav.buscar': 'Search',
+  'nav.leaderboard': 'Leaderboard',
+  'nav.abrir': 'Open menu',
+  'nav.cerrar': 'Close menu',
+  'nav.contraer': 'Collapse menu',
+  'nav.expandir': 'Expand menu',
+  'leaderboard.proximamente': 'Coming soon',
   'pie.legal': 'Legal information',
   'pie.privacidad': 'Privacy',
   'pie.terminos': 'Terms',
