@@ -87,6 +87,21 @@ final class Respuestas {
     record RangoTemporada(String temporada, String nombre, Cola cola, String tier, String division, int lp) {
     }
 
+    /**
+     * Promedio de una Métrica del tier y Rol del Participante (KAN-87). {@code respaldo} es verdadero si es el
+     * promedio global del Rol porque el tier tiene pocas muestras. Escala 4; sin cantidad de muestras.
+     */
+    record BenchmarkMetrica(String metrica, BigDecimal promedio, boolean respaldo) {
+    }
+
+    /**
+     * Benchmarks del Participante: {@code tier} (código, p. ej. {@code GOLD}) es null si no se conoce. El campo
+     * {@code benchmark} del Participante es null si no se pudo leer o no tiene Rol; {@code metricas} vacía si el
+     * Rol no tiene datos.
+     */
+    record BenchmarkParticipante(String tier, List<BenchmarkMetrica> metricas) {
+    }
+
     record MetricaDesglose(String metrica, BigDecimal valor, BigDecimal referencia) {
     }
 
@@ -104,20 +119,28 @@ final class Respuestas {
             List<MetricaDesglose> desglose, Rasgos rasgos, List<Integer> items, Integer hechizo1, Integer hechizo2,
             Integer runaPrincipal, Integer estiloSecundario, Integer nivelCampeon, boolean duo, Build build,
             Integer danoRecibido, Integer centinelasColocadas, Integer centinelasDestruidas,
-            Integer centinelasControl, Integer nivelInvocador, int posicion) {
+            Integer centinelasControl, Integer nivelInvocador, int posicion, BenchmarkParticipante benchmark) {
 
         Participante conRasgos(Rasgos otros) {
             return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
                     asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
                     otros, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, duo, build,
-                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador, posicion);
+                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador, posicion, benchmark);
+        }
+
+        Participante conBenchmark(BenchmarkParticipante otro) {
+            return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
+                    asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
+                    rasgos, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, duo, build,
+                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador, posicion,
+                    otro);
         }
 
         Participante conDuo(boolean esDuo) {
             return new Participante(nombre, etiqueta, equipo, rol, campeonId, gano, abandono, asesinatos, muertes,
                     asistencias, cs, oro, danoCampeones, puntajeVision, danoObjetivos, nota, puesto, estado, desglose,
                     rasgos, items, hechizo1, hechizo2, runaPrincipal, estiloSecundario, nivelCampeon, esDuo, build,
-                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador, posicion);
+                    danoRecibido, centinelasColocadas, centinelasDestruidas, centinelasControl, nivelInvocador, posicion, benchmark);
         }
     }
 

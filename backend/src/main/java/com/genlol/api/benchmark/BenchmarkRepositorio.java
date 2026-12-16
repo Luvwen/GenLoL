@@ -136,6 +136,56 @@ class BenchmarkRepositorio {
                 .optional();
     }
 
+    /** Clave de un promedio por tier, Rol y Métrica. */
+    record ClaveTierRol(Tier tier, Rol rol, Metrica metrica) {
+    }
+
+    /** Clave de un promedio global por Rol y Métrica. */
+    record ClaveRolMetrica(Rol rol, Metrica metrica) {
+    }
+
+    /** Todos los promedios por tier (tabla chica: tiers x Roles x Métricas). Filas con códigos desconocidos o sin muestras se omiten. */
+    Map<ClaveTierRol, Benchmark> todosDeTier() {
+        Map<ClaveTierRol, Benchmark> mapa = new HashMap<>();
+        jdbc.sql("SELECT tier_codigo, rol_codigo, metrica_codigo, suma, cantidad FROM benchmark_tier_rol WHERE cantidad > 0")
+                .query((rs, n) -> {
+                    Optional<Tier> tier = Tier.deCodigo(rs.getString("tier_codigo"));
+                    Optional<Rol> rol = enumDe(Rol.class, rs.getString("rol_codigo"));
+                    Optional<Metrica> metrica = enumDe(Metrica.class, rs.getString("metrica_codigo"));
+                    if (tier.isPresent() && rol.isPresent() && metrica.isPresent()) {
+                        mapa.put(new ClaveTierRol(tier.get(), rol.get(), metrica.get()),
+                                new Benchmark(rs.getDouble("suma") / rs.getLong("cantidad"), rs.getLong("cantidad"), false));
+                    }
+                    return null;
+                }).list();
+        return mapa;
+    }
+
+    /** Todos los promedios globales por Rol. */
+    Map<ClaveRolMetrica, Benchmark> todosDeRol() {
+        Map<ClaveRolMetrica, Benchmark> mapa = new HashMap<>();
+        jdbc.sql("SELECT rol_codigo, metrica_codigo, suma, cantidad FROM benchmark_rol WHERE cantidad > 0")
+                .query((rs, n) -> {
+                    Optional<Rol> rol = enumDe(Rol.class, rs.getString("rol_codigo"));
+                    Optional<Metrica> metrica = enumDe(Metrica.class, rs.getString("metrica_codigo"));
+                    if (rol.isPresent() && metrica.isPresent()) {
+                        mapa.put(new ClaveRolMetrica(rol.get(), metrica.get()),
+                                new Benchmark(rs.getDouble("suma") / rs.getLong("cantidad"), rs.getLong("cantidad"), true));
+                    }
+                    return null;
+                }).list();
+        return mapa;
+    }
+
+    private static <E extends Enum<E>> Optional<E> enumDe(Class<E> tipo, String codigo) {
+        for (E e : tipo.getEnumConstants()) {
+            if (e.name().equals(codigo)) {
+                return Optional.of(e);
+            }
+        }
+        return Optional.empty();
+    }
+
     Optional<Benchmark> deRol(Rol rol, Metrica metrica) {
         return jdbc.sql("SELECT suma, cantidad FROM benchmark_rol WHERE rol_codigo = :rol AND metrica_codigo = :metrica")
                 .param("rol", rol.name()).param("metrica", metrica.name())

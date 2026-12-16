@@ -222,6 +222,57 @@ class LecturaIT {
     }
 
     @Test
+    void elDetalleExponeElBenchmarkDeLas7MetricasConTierYRespaldo() throws Exception {
+        enRiot("Bench", "puuid-bench", partida("LA2_84500", 420, -1, false));
+        ok("/perfiles/la2/Bench-LAS");
+        long perfil = jdbc.queryForObject("SELECT id FROM perfil WHERE puuid = 'puuid-bench'", Long.class);
+        String rol = jdbc.queryForObject("""
+                SELECT x.rol FROM participante x JOIN partida p ON p.id = x.partida_id
+                 WHERE x.perfil_id = ? AND p.riot_id = 'LA2_84500'""", String.class, perfil);
+        jdbc.update("""
+                INSERT INTO rango_registro (perfil_id, cola_id, tier_codigo, division, lp, victorias, derrotas, registrado_en)
+                VALUES (?, 420, 'CHALLENGER', NULL, 900, 100, 50, '2020-03-01Z')""", perfil);
+        // Tier con muestras suficientes (promedio 2,5) salvo VISION, con 5 muestras: esa cae al promedio del Rol.
+        for (String metrica : List.of("KDA", "PARTICIPACION_KILLS", "PORCENTAJE_DANO", "ORO_POR_MINUTO",
+                "CS_POR_MINUTO", "VISION", "OBJETIVOS")) {
+            int cantidad = metrica.equals("VISION") ? 5 : 20;
+            jdbc.update("""
+                    INSERT INTO benchmark_tier_rol (tier_codigo, rol_codigo, metrica_codigo, suma, cantidad)
+                    VALUES ('CHALLENGER', ?, ?, ?, ?)
+                    ON CONFLICT (tier_codigo, rol_codigo, metrica_codigo) DO UPDATE SET suma = EXCLUDED.suma, cantidad = EXCLUDED.cantidad""",
+                    rol, metrica, 2.5 * cantidad, cantidad);
+        }
+
+        JsonNode detalle = ok("/partidas/LA2_84500");
+
+        JsonNode propio = null;
+        for (JsonNode p : detalle.get("participantes")) {
+            if ("Bench".equals(p.get("nombre").asString())) {
+                propio = p;
+            }
+        }
+        assertThat(propio).isNotNull();
+        JsonNode benchmark = propio.get("benchmark");
+        assertThat(benchmark.get("tier").asString()).isEqualTo("CHALLENGER");
+        assertThat(benchmark.get("metricas").size()).isEqualTo(7);
+        for (JsonNode m : benchmark.get("metricas")) {
+            assertThat(m.has("muestras")).isFalse();
+            if (m.get("metrica").asString().equals("VISION")) {
+                assertThat(m.get("respaldo").asBoolean()).isTrue();
+            } else {
+                assertThat(m.get("respaldo").asBoolean()).isFalse();
+                assertThat(m.get("promedio").asDouble()).isEqualTo(2.5);
+            }
+        }
+        // Los demás Participantes no tienen rango: tier nulo y promedio global del Rol.
+        for (JsonNode p : detalle.get("participantes")) {
+            if (!"Bench".equals(p.get("nombre").asString())) {
+                assertThat(p.get("benchmark").get("tier").isNull()).isTrue();
+            }
+        }
+    }
+
+    @Test
     void elDetalleTraeLosRasgosDeEstiloDeCadaParticipanteSinPuuid() throws Exception {
         enRiot("Estilo", "puuid-estilo", partida("LA2_88000", 420, -1, false));
         ok("/perfiles/la2/Estilo-LAS");

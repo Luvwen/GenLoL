@@ -295,7 +295,7 @@ class LecturaRepositorio {
                         entero(rs, "nivel_campeon"), false, builds.get(id),
                         entero(rs, "dano_recibido"), entero(rs, "centinelas_colocadas"),
                         entero(rs, "centinelas_destruidas"), entero(rs, "centinelas_control"),
-                        entero(rs, "nivel_invocador"), rs.getInt("posicion"));
+                        entero(rs, "nivel_invocador"), rs.getInt("posicion"), null);
                 })
                 .list();
         var duos = Duos.marcar(claves, paresJuntos(List.of(partidaId)));

@@ -10,8 +10,14 @@ export type Metrica =
   | 'VISION'
   | 'OBJETIVOS'
 
-/** Valor del jugador y referencia (promedio de los demás evaluados de la Partida). */
+/** Valor del jugador y referencia (promedio de los demás evaluados de la Partida; la comparación con el tier va en `Benchmark`). */
 export type MetricaDesglose = { metrica: string; valor: number; referencia: number }
+
+/** Promedio de una Métrica del tier y Rol del jugador (KAN-87); `respaldo`: es el promedio global del Rol. */
+export type BenchmarkMetrica = { metrica: Metrica; promedio: number; respaldo: boolean }
+
+/** Promedios de referencia del jugador; `tier` es el código de Riot o null si no se conoce. */
+export type Benchmark = { tier: string | null; metricas: BenchmarkMetrica[] }
 
 /** Un rasgo de estilo frente a la media del personaje y Rol; la diferencia ya viene orientada (positiva = mejor). */
 export type Rasgo = { rasgo: string; valor: number; media: number; diferenciaPorcentual: number; muestra: number }
@@ -57,6 +63,8 @@ export type Participante = {
   desglose: MetricaDesglose[]
   /** Desde KAN-31; una API anterior no lo manda. */
   rasgos?: Rasgos
+  /** Desde KAN-87; null o ausente sin Rol, sin datos o con una API anterior. */
+  benchmark?: Benchmark | null
   /** KAN-47. Ids de Data Dragon; null (o ausentes) en Partidas guardadas antes de KAN-45. */
   items?: (number | null)[]
   hechizo1?: number | null
