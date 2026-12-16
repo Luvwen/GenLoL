@@ -472,10 +472,12 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
 
     const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
-    // "Tu estilo con…" no se corta a ciegas: el enlace entra y un nombre largo termina en "…".
+    // "Tu estilo con…" no se corta: el enlace entra y el nombre no lleva "…" (KAN-95).
     const personaje = filas.nth(0).locator('.historial__personaje')
     expect(await personaje.evaluate((a) => a.scrollWidth <= a.clientWidth), `enlace recortado a ${ancho}px`).toBe(true)
-    expect(await personaje.locator('.campeon__nombre').evaluate((n) => getComputedStyle(n).textOverflow)).toBe('ellipsis')
+    const nombre = personaje.locator('.campeon__nombre')
+    expect(await nombre.evaluate((n) => getComputedStyle(n).textOverflow)).not.toBe('ellipsis')
+    expect(await nombre.evaluate((n) => n.scrollWidth <= n.clientWidth), `nombre recortado a ${ancho}px`).toBe(true)
     await expect(personaje).toHaveAccessibleName('Tu estilo con Campeón 103')
     const { default: AxeBuilder } = await import('@axe-core/playwright')
     expect((await new AxeBuilder({ page }).analyze()).violations, `axe a ${ancho}px`).toEqual([])
