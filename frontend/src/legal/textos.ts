@@ -33,7 +33,7 @@ const es: Documentos = {
           'El PUUID, un identificador técnico que asigna Riot. Lo usamos internamente y no lo mostramos.',
           'El historial de partidas y sus estadísticas públicas, incluidas las de los demás participantes de cada partida.',
           'Las notas, puestos y rasgos de estilo que calculamos a partir de esas estadísticas.',
-          'El rango (tier, división, puntos de liga, victorias y derrotas) del Perfil buscado y de los participantes de sus partidas, que pedimos a Riot cuando alguien abre el detalle de una partida.',
+          'El rango (tier, división, puntos de liga, victorias y derrotas) del Perfil buscado y de los participantes de sus partidas, que pedimos a Riot al buscar o actualizar el Perfil y cuando alguien abre el detalle de una partida.',
         ],
       },
       {
@@ -166,7 +166,7 @@ const en: Documentos = {
           'The PUUID, a technical identifier assigned by Riot. We use it internally and never display it.',
           'The match history and its public statistics, including those of the other participants in each match.',
           'The ratings, ranks and play style traits we calculate from those statistics.',
-          'The rank (tier, division, league points, wins and losses) of the searched profile and of the participants in its matches, which we request from Riot when someone opens a match details page.',
+          'The rank (tier, division, league points, wins and losses) of the searched profile and of the participants in its matches, which we request from Riot when the profile is searched or updated and when someone opens a match details page.',
         ],
       },
       {
