@@ -23,7 +23,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -34,8 +33,9 @@ import org.springframework.stereotype.Service;
  *   <li>Un ciclo procesa como máximo {@code tope-por-ciclo} jugadores, del mejor al peor posicionado
  *       (hasta 2 llamadas cada uno: account-v1 por PUUID y summoner-v4).</li>
  *   <li>Siempre baja prioridad ({@code ...SiHayCupo}): sin cupo el ciclo se corta y el 30% de cada ventana
- *       queda para las búsquedas. Un 429, un Riot caído o una clave inválida también cortan el ciclo,
- *       sin marcar falla a nadie: el siguiente retoma los pendientes.</li>
+ *       queda para las búsquedas. Un 429, el circuito abierto o una clave inválida también cortan el ciclo,
+ *       sin marcar falla a nadie. Un 5xx o error de red corta el ciclo pero le suma una falla al jugador
+ *       (backoff), para que no quede primero de la cola bloqueando a los demás.</li>
  *   <li>Un 404 u otra respuesta inservible de un jugador le suma una falla con backoff y el ciclo sigue.</li>
  *   <li>Un dato inválido o faltante nunca pisa uno guardado.</li>
  *   <li>Un ciclo a la vez por región en la instancia (single-flight) y por región y cola entre
@@ -146,9 +146,6 @@ public class ApexEnriquecimientoService {
             log.info("Enriquecimiento Apex: región={} cola={} completos={} fallidos={} cortado={} duración={} ms",
                     region.codigo(), cola, completos, fallidos, cortado,
                     Duration.ofNanos(System.nanoTime() - inicio).toMillis());
-        } catch (DataAccessException e) {
-            log.warn("Enriquecimiento Apex interrumpido por la base: región={} cola={} error={}", region.codigo(), cola,
-                    e.getClass().getSimpleName());
         } catch (RuntimeException e) {
             log.warn("Enriquecimiento Apex interrumpido: región={} cola={} error={}", region.codigo(), cola,
                     e.getClass().getSimpleName());
@@ -164,7 +161,7 @@ public class ApexEnriquecimientoService {
                 | IllegalArgumentException e) {
             return fallar(puuid);
         } catch (RiotException e) {
-            return Resultado.CORTAR;        // 429, Riot caído o clave inválida: se retoma en el próximo ciclo
+            return cortarOFallar(puuid, e);
         }
         if (cuenta.isEmpty()) {
             return Resultado.CORTAR;        // sin cupo
@@ -182,13 +179,25 @@ public class ApexEnriquecimientoService {
         } catch (RiotException.NoEncontrado | RiotException.RespuestaInvalida | RiotException.SolicitudRechazada e) {
             return fallar(puuid);       // el Riot ID quedó guardado; el ícono se reintenta con backoff
         } catch (RiotException e) {
-            return Resultado.CORTAR;
+            return cortarOFallar(puuid, e);
         }
         if (invocador.isEmpty()) {
             return Resultado.CORTAR;
         }
         repositorio.guardarIcono(puuid, invocador.get().iconoValido(), reloj.instant());
         return Resultado.COMPLETO;
+    }
+
+    /**
+     * 429 o circuito abierto (el host ya quedó frenado) y clave inválida: se corta sin culpar al jugador. Un
+     * 5xx o error de red le suma una falla con backoff (si no, el jugador quedaría primero de la cola y
+     * bloquearía a todos) y también corta, para no insistirle a un Riot caído.
+     */
+    private Resultado cortarOFallar(String puuid, RiotException e) {
+        if (e instanceof RiotException.NoDisponible noDisponible && !noDisponible.frenado()) {
+            fallar(puuid);
+        }
+        return Resultado.CORTAR;
     }
 
     private Resultado fallar(String puuid) {

@@ -240,4 +240,28 @@ class ApexEnriquecimientoIT {
                 .toInstant()).isEqualTo(ahora.get().plus(Duration.ofMinutes(10)));
         assertThat(repositorio.pendientesDeEnriquecer("la2", 420, ahora.get(), Duration.ofDays(7), 10)).isEmpty();
     }
+
+    @Test
+    void unSummonerQueDaNoEncontradoSeguidoHaceCrecerElBackoffAunqueAccountResponda() {
+        publicarSoloDuo();
+        stubCuentaOk(P1, "Faker");
+        stubCuentaOk(P2, "Chovy");
+        stubCuentaOk(P3, "Caps");
+        riot.stubFor(get(urlEqualTo("/lol/summoner/v4/summoners/by-puuid/" + P1)).willReturn(aResponse().withStatus(404)));
+        ApexSnapshotService servicio = servicio();
+
+        servicio.leer(Plataforma.LA2);
+        assertThat(jdbc.queryForObject("SELECT fallas FROM apex_jugador WHERE puuid = ?", Integer.class, P1)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT proximo_intento_en FROM apex_jugador WHERE puuid = ?", Timestamp.class, P1)
+                .toInstant()).isEqualTo(ahora.get().plus(Duration.ofMinutes(10)));
+
+        ahora.set(AHORA.plus(Duration.ofMinutes(11)));
+        servicio.leer(Plataforma.LA2);
+
+        assertThat(jdbc.queryForObject("SELECT fallas FROM apex_jugador WHERE puuid = ?", Integer.class, P1)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT proximo_intento_en FROM apex_jugador WHERE puuid = ?", Timestamp.class, P1)
+                .toInstant()).isEqualTo(ahora.get().plus(Duration.ofMinutes(20)));
+        assertThat(jdbc.queryForObject("SELECT nombre_juego FROM apex_jugador WHERE puuid = ?", String.class, P1))
+                .isEqualTo("Faker");
+    }
 }

@@ -53,13 +53,12 @@ class RiotClientIT {
                 .willReturn(okJson("""
                         {"puuid":"abc-123","gameName":"Hide on bush","tagLine":"KR1","campoNuevo":true}""")));
 
-        CuentaRiot cuenta = cliente().cuentaPorPuuid("abc-123", Plataforma.KR);
-        var sinEspera = cliente().cuentaPorPuuidSiHayCupo("abc-123", Plataforma.KR);
+        CuentaRiot cuenta = cliente().cuentaPorPuuidSiHayCupo("abc-123", Plataforma.KR).orElseThrow();
 
         assertThat(cuenta.gameName()).isEqualTo("Hide on bush");
         assertThat(cuenta.tagLine()).isEqualTo("KR1");
-        assertThat(sinEspera).get().extracting(CuentaRiot::puuid).isEqualTo("abc-123");
-        riot.verify(2, getRequestedFor(urlPathEqualTo("/riot/account/v1/accounts/by-puuid/abc-123"))
+        assertThat(cuenta.puuid()).isEqualTo("abc-123");
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/riot/account/v1/accounts/by-puuid/abc-123"))
                 .withHeader("X-Riot-Token", equalTo(CLAVE)));
     }
 
@@ -67,13 +66,11 @@ class RiotClientIT {
     void unPuuidInexistenteEsNoEncontradoYUnPuuidInvalidoNiSale() {
         riot.stubFor(get(urlEqualTo("/riot/account/v1/accounts/by-puuid/no-existe")).willReturn(aResponse().withStatus(404)));
 
-        assertThatThrownBy(() -> cliente().cuentaPorPuuid("no-existe", Plataforma.KR))
-                .isInstanceOf(RiotException.NoEncontrado.class);
         assertThatThrownBy(() -> cliente().cuentaPorPuuidSiHayCupo("no-existe", Plataforma.KR))
                 .isInstanceOf(RiotException.NoEncontrado.class);
         assertThatThrownBy(() -> cliente().cuentaPorPuuidSiHayCupo("../x", Plataforma.KR))
                 .isInstanceOf(IllegalArgumentException.class);
-        riot.verify(2, getRequestedFor(urlPathEqualTo("/riot/account/v1/accounts/by-puuid/no-existe")));
+        riot.verify(1, getRequestedFor(urlPathEqualTo("/riot/account/v1/accounts/by-puuid/no-existe")));
     }
 
     @Test

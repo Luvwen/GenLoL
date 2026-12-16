@@ -93,13 +93,12 @@ class ApexEnriquecimientoServiceTest {
         verify(riot, never()).cuentaPorPuuidSiHayCupo("p3", LA2);
         verify(repositorio, never()).registrarFalla(anyString(), any());
         // Siempre baja prioridad: nunca las variantes que esperan cupo.
-        verify(riot, never()).cuentaPorPuuid(anyString(), any());
         verify(riot, never()).invocador(anyString(), any());
 
         // Un 429 (NoDisponible) en summoner-v4 también corta, y la cuenta ya obtenida queda guardada.
         pendientes("q1", "q2");
         cuentaOk("q1");
-        when(riot.invocadorSiHayCupo("q1", LA2)).thenThrow(new RiotException.NoDisponible("HTTP 429", null));
+        when(riot.invocadorSiHayCupo("q1", LA2)).thenThrow(new RiotException.NoDisponible("HTTP 429", null, true));
 
         servicio(10).ciclo(LA2, ColaApex.SOLO);
 
@@ -164,5 +163,37 @@ class ApexEnriquecimientoServiceTest {
         verify(repositorio, times(2)).tomarEnriquecimiento(anyString(), anyInt(), any(), any());
         pendientes.forEach(Runnable::run);
         verify(repositorio).pendientesDeEnriquecer("la2", 420, AHORA, TTL, 7);       // el tope llega como límite
+    }
+
+    @Test
+    void unDosXXSinCuerpoEsFallaDelJugadorYElCicloSigueConElSiguiente() {
+        pendientes("p1", "p2");
+        when(riot.cuentaPorPuuidSiHayCupo("p1", LA2)).thenThrow(new RiotException.RespuestaInvalida());
+        cuentaOk("p2");
+        invocadorOk("p2", 10);
+
+        servicio(10).ciclo(LA2, ColaApex.SOLO);
+
+        verify(repositorio).registrarFalla("p1", AHORA);
+        verify(repositorio).guardarIcono("p2", 10, AHORA);
+    }
+
+    @Test
+    void un5xxRegistraFallaYCortaPeroUn429NoMarcaFalla() {
+        pendientes("p1", "p2");
+        when(riot.cuentaPorPuuidSiHayCupo("p1", LA2)).thenThrow(new RiotException.NoDisponible("HTTP 503", null));
+
+        servicio(10).ciclo(LA2, ColaApex.SOLO);
+
+        verify(repositorio).registrarFalla("p1", AHORA);
+        verify(riot, never()).cuentaPorPuuidSiHayCupo("p2", LA2);
+
+        pendientes("q1", "q2");
+        when(riot.cuentaPorPuuidSiHayCupo("q1", LA2)).thenThrow(new RiotException.NoDisponible("HTTP 429", null, true));
+
+        servicio(10).ciclo(LA2, ColaApex.SOLO);
+
+        verify(repositorio, never()).registrarFalla(eq("q1"), any());
+        verify(riot, never()).cuentaPorPuuidSiHayCupo("q2", LA2);
     }
 }

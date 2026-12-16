@@ -28,8 +28,21 @@ public sealed class RiotException extends RuntimeException
 
     /** 429/5xx/red tras agotar los reintentos, o circuito abierto. */
     public static sealed class NoDisponible extends RiotException {
+        private final boolean frenado;
+
         public NoDisponible(String detalle, Throwable causa) {
+            this(detalle, causa, false);
+        }
+
+        /** @param frenado 429 o circuito abierto: el host ya quedó frenado, no es una falla de un pedido puntual */
+        public NoDisponible(String detalle, Throwable causa, boolean frenado) {
             super("Riot no está disponible: " + detalle, causa);
+            this.frenado = frenado;
+        }
+
+        /** Verdadero si fue un 429 o el circuito abierto (el host ya está frenado); falso para 5xx o red. */
+        public boolean frenado() {
+            return frenado;
         }
     }
 

@@ -177,15 +177,15 @@ public class ApexRepositorio {
     }
 
     /**
-     * Guarda el Riot ID (ya validado) y limpia las fallas del jugador. Con la fila existente solo cambia
-     * nombre y etiqueta; el ícono y la fecha de consulta quedan como estaban.
+     * Guarda el Riot ID (ya validado). Con la fila existente solo cambia nombre y etiqueta; el ícono, la
+     * fecha de consulta y las fallas quedan como estaban: solo {@link #guardarIcono} (la consulta completa)
+     * las reinicia, así un summoner-v4 que falla siempre mantiene su backoff creciente.
      */
     void guardarCuenta(String puuid, String nombreJuego, String etiqueta) {
         jdbc.sql("""
                 INSERT INTO apex_jugador (puuid, nombre_juego, etiqueta) VALUES (:puuid, :nombre, :etiqueta)
                 ON CONFLICT (puuid) DO UPDATE
-                SET nombre_juego = EXCLUDED.nombre_juego, etiqueta = EXCLUDED.etiqueta,
-                    fallas = 0, proximo_intento_en = NULL""")
+                SET nombre_juego = EXCLUDED.nombre_juego, etiqueta = EXCLUDED.etiqueta""")
                 .param("puuid", puuid).param("nombre", nombreJuego).param("etiqueta", etiqueta).update();
     }
 
