@@ -3,9 +3,11 @@ package com.genlol.api.apex;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -54,6 +56,9 @@ public class ApexSnapshotService {
     /** Regiones con snapshot: LAS, LAN, NA y BR. Cualquier otra se rechaza. */
     public static final Set<Plataforma> REGIONES_APEX = EnumSet.of(Plataforma.LA2, Plataforma.LA1, Plataforma.NA1,
             Plataforma.BR1);
+
+    /** Jugadores por página del leaderboard (KAN-91): fijo, no lo elige el cliente. */
+    public static final int TAMANO_LEADERBOARD = 100;
 
     static final Duration BACKOFF_INICIAL = Duration.ofMinutes(1);
     static final Duration BACKOFF_MAXIMO = Duration.ofMinutes(30);
@@ -133,6 +138,53 @@ public class ApexSnapshotService {
             Map<ColaApex, EstadoColaApex> estados = repositorio.estados(region.codigo());
             return new SnapshotApex(region, estados.get(ColaApex.SOLO), estados.get(ColaApex.FLEX),
                     repositorio.jugadores(region.codigo()));
+        });
+    }
+
+    /**
+     * Una página del leaderboard de la cola (KAN-91): una región o las cuatro mezcladas. Como {@link #leer},
+     * dispara en segundo plano el refresco y el enriquecimiento de ambas colas de cada región incluida y
+     * responde con lo publicado.
+     *
+     * @param pagina desde 0; más allá del total devuelve una lista vacía
+     * @throws IllegalArgumentException si la región no tiene snapshot
+     */
+    public LeaderboardApex leaderboard(ColaApex cola, Optional<Plataforma> region, int pagina) {
+        if (region.isPresent() && !REGIONES_APEX.contains(region.get())) {
+            throw new IllegalArgumentException("Región sin snapshot Apex");
+        }
+        if (pagina < 0) {
+            throw new IllegalArgumentException("Página inválida");
+        }
+        Collection<Plataforma> incluidas = region.isPresent() ? Set.of(region.get()) : REGIONES_APEX;
+        for (Plataforma incluida : incluidas) {
+            for (ColaApex c : ColaApex.values()) {
+                refrescarSiVencido(incluida, c);
+            }
+            if (enriquecimiento != null) {
+                for (ColaApex c : ColaApex.values()) {
+                    enriquecimiento.enriquecerSiCorresponde(incluida, c);
+                }
+            }
+        }
+        List<String> codigos = incluidas.stream().map(Plataforma::codigo).sorted().toList();
+        int desde = pagina * TAMANO_LEADERBOARD;
+        return lectura.execute(status -> {
+            Instant masAntiguo = null;
+            for (String codigo : codigos) {
+                EstadoColaApex estado = repositorio.estados(codigo).get(cola);
+                if (estado != null && estado.estado() == EstadoApex.DISPONIBLE && estado.actualizadoEn() != null
+                        && (masAntiguo == null || estado.actualizadoEn().isBefore(masAntiguo))) {
+                    masAntiguo = estado.actualizadoEn();
+                }
+            }
+            int total = repositorio.totalLeaderboard(cola, codigos);
+            List<FilaLeaderboard> filas = repositorio.paginaLeaderboard(cola, codigos, desde, TAMANO_LEADERBOARD);
+            List<PosicionApex> posiciones = new ArrayList<>(filas.size());
+            for (int i = 0; i < filas.size(); i++) {
+                posiciones.add(new PosicionApex(desde + i + 1, filas.get(i)));
+            }
+            return new LeaderboardApex(total, masAntiguo, posiciones);
         });
     }
 

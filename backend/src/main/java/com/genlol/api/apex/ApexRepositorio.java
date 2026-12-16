@@ -279,6 +279,47 @@ public class ApexRepositorio {
                 .list();
     }
 
+    /** Jugadores del leaderboard: entradas del snapshot publicado de la cola pedida en las regiones dadas. */
+    int totalLeaderboard(ColaApex cola, Collection<String> regiones) {
+        return jdbc.sql("""
+                SELECT count(*)
+                FROM apex_entrada e
+                JOIN apex_estado st ON st.snapshot_publicado_id = e.snapshot_id
+                WHERE st.cola_id = :cola AND st.region_codigo IN (:regiones)""")
+                .param("cola", cola.colaId()).param("regiones", regiones)
+                .query(Integer.class).single();
+    }
+
+    /**
+     * Una página del leaderboard (KAN-91), del mejor al peor: tier, LP y, para un orden estable, región y
+     * PUUID. Trae también la entrada de la otra cola (misma región y mismo PUUID, nula si no está) y el Riot
+     * ID e ícono si ya se enriquecieron. El PUUID no sale de aquí.
+     */
+    List<FilaLeaderboard> paginaLeaderboard(ColaApex cola, Collection<String> regiones, int desde, int limite) {
+        ColaApex otra = cola == ColaApex.SOLO ? ColaApex.FLEX : ColaApex.SOLO;
+        return jdbc.sql("""
+                SELECT st.region_codigo,
+                       e.tier_codigo AS p_tier, e.liga_puntos AS p_lp, e.division AS p_div, e.victorias AS p_v,
+                       e.derrotas AS p_d, e.veterano AS p_ve, e.inactivo AS p_in, e.nuevo AS p_nu, e.racha AS p_ra,
+                       o.tier_codigo AS o_tier, o.liga_puntos AS o_lp, o.division AS o_div, o.victorias AS o_v,
+                       o.derrotas AS o_d, o.veterano AS o_ve, o.inactivo AS o_in, o.nuevo AS o_nu, o.racha AS o_ra,
+                       j.nombre_juego, j.etiqueta, j.icono_id
+                FROM apex_entrada e
+                JOIN apex_estado st ON st.snapshot_publicado_id = e.snapshot_id
+                JOIN tier t ON t.codigo = e.tier_codigo
+                LEFT JOIN apex_estado so ON so.region_codigo = st.region_codigo AND so.cola_id = :otra
+                LEFT JOIN apex_entrada o ON o.snapshot_id = so.snapshot_publicado_id AND o.puuid = e.puuid
+                LEFT JOIN apex_jugador j ON j.puuid = e.puuid
+                WHERE st.cola_id = :cola AND st.region_codigo IN (:regiones)
+                ORDER BY t.orden DESC, e.liga_puntos DESC, st.region_codigo, e.puuid
+                LIMIT :limite OFFSET :desde""")
+                .param("cola", cola.colaId()).param("otra", otra.colaId()).param("regiones", regiones)
+                .param("limite", limite).param("desde", desde)
+                .query((rs, n) -> new FilaLeaderboard(rs.getString("region_codigo"), entrada(rs, "p"), entrada(rs, "o"),
+                        rs.getString("nombre_juego"), rs.getString("etiqueta"), (Integer) rs.getObject("icono_id")))
+                .list();
+    }
+
     private static EntradaApex entrada(ResultSet rs, String p) throws SQLException {
         String tier = rs.getString(p + "_tier");
         if (tier == null) {
