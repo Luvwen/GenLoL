@@ -585,13 +585,14 @@ for (const ancho of [1440, 360]) {
       return ids.filter((id, i) => ids.indexOf(id) !== i)
     })
     expect(repetidos).toEqual([])
+    // Se mide el detalle en reposo, con la animación "desplegar" terminada (KAN-96).
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
     const sinDesborde = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(await sinDesborde()).toBeLessThanOrEqual(0)
     // Nada del detalle se sale de su fila.
     expect(await filas.nth(0).evaluate((li) => [...li.querySelectorAll('.historial__detalle *:not(.solo-lector)')].filter((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right).length)).toBe(0)
     const { default: AxeBuilder } = await import('@axe-core/playwright')
     const axe = async () => (await new AxeBuilder({ page }).analyze()).violations
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
     expect(await axe(), 'axe en Resumen').toEqual([])
 
     await filas.nth(0).getByRole('tab', { name: 'Nota y rasgos' }).click()
