@@ -77,6 +77,11 @@ genlol:
     cooldown-fallo: 1m
     actualizaciones-por-minuto: 10
     ventana-invocador: 10m
+  # Snapshot Apex (KAN-89): se refresca a demanda, sin worker (ADR 0005).
+  apex:
+    ttl: 1h
+    # Cuánto vale tomar un refresco antes de que otro pueda tomarlo (por si el proceso muere a mitad).
+    lease: 5m
   # Backfill de ítems, runas y hechizos (KAN-60): solo con el perfil "backfill" (application-backfill.yml).
   backfill-items:
     # Por debajo de los 100 pedidos cada 2 minutos de la development key: deja margen a los usuarios.
