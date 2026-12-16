@@ -34,6 +34,7 @@ public class RiotClient {
     private static final Logger log = LoggerFactory.getLogger(RiotClient.class);
 
     static final String CUENTA_POR_RIOT_ID = "/riot/account/v1/accounts/by-riot-id/{nombre}/{etiqueta}";
+    static final String CUENTA_POR_PUUID = "/riot/account/v1/accounts/by-puuid/{puuid}";
     static final String IDS_DE_PARTIDAS = "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}";
     static final String PARTIDA = "/lol/match/v5/matches/{id}";
     static final String CRONOLOGIA = "/lol/match/v5/matches/{id}/timeline";
@@ -109,6 +110,31 @@ public class RiotClient {
         return ejecutar(plataforma.clusterCuentas().host(), "cuenta", CUENTA_POR_RIOT_ID,
                 Map.of("nombre", riotId.nombre(), "etiqueta", riotId.etiqueta()),
                 ParameterizedTypeReference.forType(CuentaRiot.class));
+    }
+
+    /** Account-v1: PUUID → cuenta (Riot ID actual), en el host del cluster de cuentas de la plataforma. */
+    public CuentaRiot cuentaPorPuuid(String puuid, Plataforma plataforma) {
+        validar(PUUID, puuid, "PUUID");
+        return ejecutar(plataforma.clusterCuentas().host(), "cuenta_por_puuid", CUENTA_POR_PUUID, Map.of("puuid", puuid),
+                ParameterizedTypeReference.forType(CuentaRiot.class));
+    }
+
+    /**
+     * Account-v1 por PUUID con baja prioridad (KAN-90): para completar el Riot ID de los jugadores Apex.
+     * No espera ni reintenta: sin cupo inmediato devuelve vacío sin llamar a Riot. Un 404 lanza
+     * {@link RiotException.NoEncontrado}; un 429, un error de Riot o el circuito abierto lanzan
+     * {@link RiotException.NoDisponible} (el 429 además frena al host); 401/403, {@link RiotException.ClaveInvalida}.
+     *
+     * @return la cuenta, o vacío si no hubo cupo
+     */
+    public Optional<CuentaRiot> cuentaPorPuuidSiHayCupo(String puuid, Plataforma plataforma) {
+        validar(PUUID, puuid, "PUUID");
+        try {
+            return Optional.ofNullable(ejecutar(plataforma.clusterCuentas().host(), "cuenta_por_puuid_terceros",
+                    CUENTA_POR_PUUID, Map.of("puuid", puuid), ParameterizedTypeReference.forType(CuentaRiot.class), true));
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
     }
 
     /** Match-v5: ids de las Partidas de un PUUID, de la más nueva a la más vieja. */
@@ -196,6 +222,22 @@ public class RiotClient {
         validar(PUUID, puuid, "PUUID");
         return ejecutar(plataforma.codigo(), "invocador", INVOCADOR, Map.of("puuid", puuid),
                 ParameterizedTypeReference.forType(InvocadorRiot.class));
+    }
+
+    /**
+     * Summoner-v4 con baja prioridad (KAN-90): ícono y nivel de un PUUID que no es el del usuario que
+     * busca. Mismas reglas que {@link #cuentaPorPuuidSiHayCupo}, en el host de la plataforma.
+     *
+     * @return el invocador, o vacío si no hubo cupo
+     */
+    public Optional<InvocadorRiot> invocadorSiHayCupo(String puuid, Plataforma plataforma) {
+        validar(PUUID, puuid, "PUUID");
+        try {
+            return Optional.ofNullable(ejecutar(plataforma.codigo(), "invocador_terceros", INVOCADOR,
+                    Map.of("puuid", puuid), ParameterizedTypeReference.forType(InvocadorRiot.class), true));
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
     }
 
     /**

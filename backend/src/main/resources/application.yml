@@ -82,6 +82,14 @@ genlol:
     ttl: 1h
     # Cuánto vale tomar un refresco antes de que otro pueda tomarlo (por si el proceso muere a mitad).
     lease: 5m
+    # Riot ID e ícono de los jugadores (KAN-90): por lotes, desde la lectura, sin worker.
+    enriquecimiento:
+      # Jugadores por ciclo (2 llamadas cada uno). Los mejor posicionados primero.
+      tope-por-ciclo: 10
+      # Cada cuánto se refresca el Riot ID de un jugador ya completado.
+      ttl: 7d
+      # Intervalo mínimo entre ciclos de una región y cola (y vigencia de la toma si el proceso muere).
+      lease: 2m
   # Backfill de ítems, runas y hechizos (KAN-60): solo con el perfil "backfill" (application-backfill.yml).
   backfill-items:
     # Por debajo de los 100 pedidos cada 2 minutos de la development key: deja margen a los usuarios.

@@ -49,6 +49,7 @@ erDiagram
 | `apex_snapshot` | Una foto del Apex de una región y cola: cuándo se creó y cuántas entradas tiene (KAN-89). Solo se conserva la publicada | `id` |
 | `apex_entrada` | Un jugador de un snapshot Apex: PUUID, tier, LP, división, victorias, derrotas y banderas de Riot (KAN-89) | `(snapshot_id, puuid)` |
 | `apex_estado` | Por región y cola: snapshot publicado, cuándo se actualizó y el control del refresco (toma, fallas, próximo intento; KAN-89) | `(region_codigo, cola_id)` |
+| `apex_jugador` | Riot ID (`nombre_juego`, `etiqueta`) e ícono de un jugador Apex por PUUID, con la fecha de la última consulta y el backoff por fallas (KAN-90). Vive aparte de `apex_entrada`: publicar un snapshot borra las entradas viejas y esto se reutiliza | `puuid` |
 
 ## Decisiones
 
@@ -318,3 +319,13 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Control del refresco**: `refresco_tomado_en` (lease de 5 min) evita refrescos simultáneos; `fallas_consecutivas` y `proximo_intento_en` aplican un backoff exponencial (1 a 30 min) tras una falla, sin tocar lo publicado.
 - **Privacidad**: guarda PUUID de jugadores públicos del Apex; no se loguean.
 - **Rollback**: el script `backend/src/main/resources/db/rollback/revert_V20__snapshot_apex.sql` (fuera de `db/migration`, Flyway no lo aplica solo) elimina las tres tablas. Borra datos: requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`); se copia a una migración nueva `V<n>__revert_snapshot_apex.sql` para aplicarlo.
+
+## Enriquecimiento de jugadores Apex (V21, KAN-90)
+
+- **Qué es**: las listas de League-v4 solo traen PUUID. Se completan de a poco el Riot ID (account-v1 por PUUID) y el ícono (summoner-v4), por lotes y del mejor al peor posicionado (tier y LP). Sin worker ni cron: lo dispara la lectura del snapshot (`ApexSnapshotService.leer`), nunca un parámetro del cliente (ADR 0005).
+- **`apex_jugador`**: una fila por PUUID (sin FK a `apex_entrada`, porque esas filas se borran al publicar). `nombre_juego`, `etiqueta` e `icono_id` son nulos hasta tener un dato válido; `icono_id` tiene el mismo rango que `perfil.icono_id` (0 a 100000). Un valor inválido o faltante nunca pisa uno guardado. `consultado_en` marca la última consulta completa (Riot ID e ícono) y vence a los 7 días; `fallas` y `proximo_intento_en` aplican un backoff por jugador (10 min × 2^fallas, tope 24 h) tras un 404 u otra respuesta inservible.
+- **Lease del ciclo**: `apex_estado.enriquecimiento_tomado_en`, tomado con un `UPDATE` atómico (solo con snapshot publicado). No se suelta al terminar: es también el intervalo mínimo entre ciclos (2 min) de esa región y cola.
+- **Tope y cupo**: máximo 10 jugadores por ciclo (hasta 20 llamadas), siempre por el cupo de baja prioridad del cliente de Riot: sin cupo, un 429 o un Riot caído cortan el ciclo sin marcar falla y el siguiente retoma los pendientes.
+- **Filas huérfanas**: un jugador que sale del Apex conserva su fila (no se purga automáticamente). Borrarlas requiere el OK explícito del usuario.
+- **Lectura**: `JugadorApex` trae `nombreJuego`, `etiqueta` e `iconoId` (nulos = la interfaz usa un marcador de posición) con un `LEFT JOIN` a `apex_jugador`. No hay endpoint todavía (KAN-91).
+- **Rollback**: el script `backend/src/main/resources/db/rollback/revert_V21__apex_jugador.sql` (fuera de `db/migration`) elimina la tabla y la columna. Borra datos: requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`).

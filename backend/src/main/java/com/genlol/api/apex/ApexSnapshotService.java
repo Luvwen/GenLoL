@@ -64,19 +64,28 @@ public class ApexSnapshotService {
     private final Duration ttl;
     private final Duration lease;
     private final TransactionOperations lectura;
+    private final ApexEnriquecimientoService enriquecimiento;
     private final Executor ejecutor;
     private final ExecutorService propio;
     private final ConcurrentHashMap<String, Boolean> enCurso = new ConcurrentHashMap<>();
 
     @Autowired
     public ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, PlatformTransactionManager tm,
-            @Value("${genlol.apex.ttl:1h}") Duration ttl, @Value("${genlol.apex.lease:5m}") Duration lease) {
+            @Value("${genlol.apex.ttl:1h}") Duration ttl, @Value("${genlol.apex.lease:5m}") Duration lease,
+            ApexEnriquecimientoService enriquecimiento) {
         this(riot, repositorio, transaccionDeLectura(tm), Clock.systemUTC(), ttl, lease,
-                Executors.newVirtualThreadPerTaskExecutor());
+                Executors.newVirtualThreadPerTaskExecutor(), enriquecimiento);
+    }
+
+    /** Sin enriquecimiento: solo el snapshot. */
+    ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, TransactionOperations lectura, Clock reloj,
+            Duration ttl, Duration lease, Executor ejecutor) {
+        this(riot, repositorio, lectura, reloj, ttl, lease, ejecutor, null);
     }
 
     ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, TransactionOperations lectura, Clock reloj,
-            Duration ttl, Duration lease, Executor ejecutor) {
+            Duration ttl, Duration lease, Executor ejecutor, ApexEnriquecimientoService enriquecimiento) {
+        this.enriquecimiento = enriquecimiento;
         this.lectura = lectura;
         this.riot = riot;
         this.repositorio = repositorio;
@@ -114,6 +123,11 @@ public class ApexSnapshotService {
         }
         for (ColaApex cola : ColaApex.values()) {
             refrescarSiVencido(region, cola);
+        }
+        if (enriquecimiento != null) {
+            for (ColaApex cola : ColaApex.values()) {
+                enriquecimiento.enriquecerSiCorresponde(region, cola);      // KAN-90: no bloquea, tiene su propio lease
+            }
         }
         return lectura.execute(status -> {
             Map<ColaApex, EstadoColaApex> estados = repositorio.estados(region.codigo());

@@ -202,8 +202,7 @@ public class ImportacionService {
         }
     }
 
-    /** Topes del ícono y el nivel: id de ícono de Data Dragon y nivel de invocador razonables. */
-    static final long ICONO_MAXIMO = 99_999;
+    /** Tope del nivel de invocador razonable (el del ícono está en {@link InvocadorRiot#ICONO_MAXIMO}). */
     static final long NIVEL_MAXIMO = 10_000;
 
     /**
@@ -232,7 +231,7 @@ public class ImportacionService {
         if (invocador == null) {
             return;
         }
-        Integer icono = enRango(invocador.profileIconId(), 0, ICONO_MAXIMO);
+        Integer icono = invocador.iconoValido();
         Integer nivel = enRango(invocador.summonerLevel(), 1, NIVEL_MAXIMO);
         if (icono == null && nivel == null) {
             return;
