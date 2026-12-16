@@ -1312,9 +1312,11 @@
     }
   }
 
-  /* Con un enlace en la barra (KAN-84): la lista de pestañas se funde con la barra. */
+  /* Con un enlace en la barra (KAN-84): la lista va como flex dentro de la barra (no display: contents, que en Safari viejo pierde el rol). */
   .pestanas__lista {
-    display: contents;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--espacio-1);
   }
 
   .pestanas__enlace {
