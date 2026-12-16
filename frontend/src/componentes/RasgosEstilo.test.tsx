@@ -20,6 +20,20 @@ const clasificado = (fortalezas: Rasgo[], puntosDebiles: Rasgo[]): Rasgos => ({ 
 const lado = (nombre: RegExp) => screen.getByRole('heading', { name: nombre }).parentElement!
 
 describe('rasgos de estilo', () => {
+  it('los rasgos destacados son chips con el nombre y la comparación con la media del personaje y Rol', () => {
+    const { container } = renderizar(<RasgosEstilo rasgos={clasificado([rasgo('CS_10', 41.6)], [rasgo('MUERTES', -92)])} />)
+
+    const chips = container.querySelectorAll('li.rasgos__item')
+    expect(chips).toHaveLength(2)
+    expect(chips[0]).toHaveTextContent('CS a los 10 minutos42 % más que la media')
+    expect(screen.getByText(/media de los jugadores de este personaje en el mismo Rol/)).toBeInTheDocument()
+  })
+
+  it('el texto del servidor nunca se interpreta como HTML', () => {
+    const { container } = renderizar(<RasgosEstilo rasgos={clasificado([rasgo('<img src=x onerror=alert(1)>', 10)], [])} />)
+    expect(container.querySelector('img')).toBeNull()
+  })
+
   it('muestra Fortalezas y Puntos débiles con su nombre y su diferencia', () => {
     renderizar(<RasgosEstilo rasgos={clasificado([rasgo('CS_10', 41.6), rasgo('VISION_COLOCADA', 30)], [rasgo('PRESION_TEMPRANA', -55)])} />)
 

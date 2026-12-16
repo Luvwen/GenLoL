@@ -7,7 +7,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.genlol.api.benchmark.Benchmark;
+import com.genlol.api.benchmark.BenchmarksDeParticipante;
+import com.genlol.api.benchmark.Tier;
 import com.genlol.api.estilo.Rasgo;
+import com.genlol.api.evaluacion.Metrica;
 import com.genlol.api.estilo.RasgoClasificado;
 import com.genlol.api.estilo.RasgosDeEstilo;
 import com.genlol.api.estilo.RasgosService;
@@ -20,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.QueryTimeoutException;
 
 /** El detalle de Partida con rasgos (KAN-31): cada Participante recibe los suyos y un fallo no tumba el detalle. */
@@ -30,12 +35,13 @@ class DetallePartidaServiceTest {
 
     private final LecturaRepositorio repositorio = mock(LecturaRepositorio.class);
     private final RasgosService rasgos = mock(RasgosService.class);
-    private final DetallePartidaService servicio = new DetallePartidaService(repositorio, rasgos);
+    private final com.genlol.api.benchmark.BenchmarkService benchmarks = mock(com.genlol.api.benchmark.BenchmarkService.class);
+    private final DetallePartidaService servicio = new DetallePartidaService(repositorio, rasgos, benchmarks);
 
     private static Respuestas.Participante participante(String nombre) {
         return new Respuestas.Participante(nombre, "LAS", 100, "TOP", 1, true, false, 1, 2, 3, 100, 9000, 10000, 20,
                 2000, new BigDecimal("7.5"), 1, EstadoNota.EVALUADA, List.of(), null, Collections.nCopies(7, null),
-                null, null, null, null, null, false, null, null, null, null, null, null, 0);
+                null, null, null, null, null, false, null, null, null, null, null, null, 0, null);
     }
 
     private void leida() {
@@ -81,7 +87,7 @@ class DetallePartidaServiceTest {
             Respuestas.Participante p = participante("J" + i);
             diez.add(new Respuestas.Participante(p.nombre(), p.etiqueta(), i < 5 ? 100 : 200, p.rol(), p.campeonId(),
                     i < 5, false, 1, 2, 3, 100, 9000, 10000, 20, 2000, p.nota(), i + 1, p.estado(), List.of(), null,
-                    Arrays.asList(3006, null, null, null, null, null, 3340), 4, 14, 8005, 8100, 16, i == 0, BUILD, 5000, 10, 3, 2, 30, i));
+                    Arrays.asList(3006, null, null, null, null, null, 3340), 4, 14, 8005, 8100, 16, i == 0, BUILD, 5000, 10, 3, 2, 30, i, null));
             ids.add(100L + i);
             porId.put(100L + i, new RasgosDeEstilo(RasgosDeEstilo.Estado.CLASIFICADO,
                     List.of(new RasgoClasificado(Rasgo.CS_10, 80, 50, 60, 30)), List.of()));
@@ -107,5 +113,33 @@ class DetallePartidaServiceTest {
         when(repositorio.partida("LA2_9")).thenReturn(Optional.empty());
         assertThat(servicio.partida("LA2_9")).isEmpty();
         verify(rasgos, never()).dePartida(anyLong());
+    }
+
+    @Test
+    void siLosBenchmarksFallanElDetalleSaleConBenchmarkNullEnTodosLosParticipantes() {
+        leida();
+        when(benchmarks.dePartida(7)).thenThrow(new DataAccessResourceFailureException("caida"));
+
+        Respuestas.Partida partida = servicio.partida("LA2_1").orElseThrow();
+
+        assertThat(partida.participantes()).hasSize(2).allSatisfy(p -> {
+            assertThat(p.benchmark()).isNull();
+            assertThat(p.nota()).isEqualByComparingTo("7.5");
+        });
+    }
+
+    @Test
+    void unPromedioNoFinitoSeOmiteDeLasMetricas() {
+        leida();
+        Map<Metrica, Benchmark> porMetrica = new java.util.EnumMap<>(Metrica.class);
+        porMetrica.put(Metrica.KDA, new Benchmark(Double.NaN, 5, false));
+        porMetrica.put(Metrica.VISION, new Benchmark(Double.POSITIVE_INFINITY, 5, false));
+        porMetrica.put(Metrica.CS_POR_MINUTO, new Benchmark(6.5, 5, false));
+        when(benchmarks.dePartida(7)).thenReturn(Map.of(70L, new BenchmarksDeParticipante(Tier.GOLD, porMetrica)));
+
+        Respuestas.BenchmarkParticipante b = servicio.partida("LA2_1").orElseThrow().participantes().get(0).benchmark();
+
+        assertThat(b.tier()).isEqualTo("GOLD");
+        assertThat(b.metricas()).extracting(Respuestas.BenchmarkMetrica::metrica).containsExactly("CS_POR_MINUTO");
     }
 }

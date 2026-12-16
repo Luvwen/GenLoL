@@ -71,24 +71,26 @@ describe('detalle de Partida', () => {
     expect(within(tarjeta).getByText('Datos insuficientes para mostrar rasgos.')).toBeInTheDocument()
   })
 
-  it('el Desglose explica la Nota métrica por métrica frente al promedio', async () => {
+  it('el Desglose compara las 7 métricas con el promedio del tier y Rol, en un tercio del ancho', async () => {
+    const metricas = ['KDA', 'PARTICIPACION_KILLS', 'PORCENTAJE_DANO', 'ORO_POR_MINUTO', 'CS_POR_MINUTO', 'VISION', 'OBJETIVOS'] as const
+    const benchmark = { tier: 'DIAMOND', metricas: metricas.map((metrica) => ({ metrica, promedio: 2.9, respaldo: false })) }
+    responder(200, detalle({ participantes: [participante(1, { benchmark }), ...detalle().participantes.slice(1)] }))
+    renderizar(rutas, { ruta: URL_RASGOS })
+
+    const tarjeta = await screen.findByRole('region', { name: 'Jugador Uno#LAS' })
+    expect(tarjeta.closest('.detalle__rasgos')).not.toBeNull()
+    expect(tarjeta.querySelectorAll('.vs-tier__grupo')).toHaveLength(7)
+    expect(within(tarjeta).getByRole('img', { name: 'KDA: 9,5 · promedio Diamante 2,9' })).toBeInTheDocument()
+    expect(within(tarjeta).getByText(/^Promedio Diamante · /)).toBeInTheDocument()
+  })
+
+  it('sin benchmark el Desglose muestra solo al jugador', async () => {
     responder(200, detalle())
     renderizar(rutas, { ruta: URL_RASGOS })
 
     const tarjeta = await screen.findByRole('region', { name: 'Jugador Uno#LAS' })
-    const metricas = within(tarjeta).getAllByRole('term').map((dt) => dt.textContent)
-    expect(metricas).toEqual([
-      'KDA',
-      'Participación en kills',
-      'Daño a campeones del equipo',
-      'Oro por minuto',
-      'CS por minuto',
-      'Puntaje de visión',
-      'Daño a objetivos',
-    ])
-    expect(within(tarjeta).getByText('68 %')).toBeInTheDocument()
-    expect(within(tarjeta).getByText('promedio 45 %')).toBeInTheDocument()
-    expect(within(tarjeta).getAllByText('por debajo del promedio')).toHaveLength(1)
+    expect(within(tarjeta).getByText('Sin promedio de referencia')).toBeInTheDocument()
+    expect(tarjeta.querySelectorAll('.vs-tier__grupo')).toHaveLength(7)
   })
 
   it('abre en Resumen: dos equipos de 5, en orden de Puesto, y elegir uno abre sus rasgos', async () => {
@@ -286,7 +288,7 @@ describe('detalle de Partida', () => {
 
     expect(await screen.findByText(en['desglose.titulo'])).toBeInTheDocument()
     expect(screen.getByText('Rank 1 of 10')).toBeInTheDocument()
-    expect(screen.getByText(en['metrica.PARTICIPACION_KILLS'])).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: new RegExp(en['metrica.PARTICIPACION_KILLS']) })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: en['detalle.vista.rasgos'] })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: en['detalle.vista.equipos'] }))
     expect(screen.getByRole('region', { name: 'Blue team Victory' })).toHaveTextContent(en['detalle.objetivo.dragones'])

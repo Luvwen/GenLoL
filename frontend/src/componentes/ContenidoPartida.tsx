@@ -5,7 +5,7 @@ import { formatoNota } from '../formato'
 import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { BuildPartida } from './BuildPartida'
-import { Desglose } from './Desglose'
+import { DesgloseVsTier } from './Desglose'
 import { EquipoPartida, regionDePartida } from './EquipoPartida'
 import { Vacio } from './Estados'
 import { Pestanas } from './Pestanas'
@@ -119,7 +119,9 @@ export function ContenidoPartida({
             {vista === 'build' ? (
               <BuildPartida participante={mostrado} nivel={nivel} />
             ) : (
-              <TarjetaJugador participante={mostrado} partida={partida} nivel={nivel} />
+              <div className="detalle__rasgos">
+                <TarjetaJugador participante={mostrado} partida={partida} nivel={nivel} />
+              </div>
             )}
           </>
         ) : (
@@ -170,8 +172,8 @@ function TarjetaJugador({ participante: p, partida, nivel }: { participante: Par
       {p.estado === 'EVALUADA' && p.desglose.length > 0 ? (
         <>
           <Subtitulo className="jugador__subtitulo">{t('desglose.titulo')}</Subtitulo>
-          <p className="detalle__ayuda">{t('desglose.ayuda')}</p>
-          <Desglose metricas={p.desglose} />
+          <p className="detalle__ayuda">{t('desglose.ayudaTier')}</p>
+          <DesgloseVsTier metricas={p.desglose} benchmark={p.benchmark} rol={p.rol ?? ''} />
         </>
       ) : (
         <p className="detalle__ayuda">{t(`detalle.explicacion.${p.estado}` as Clave)}</p>
