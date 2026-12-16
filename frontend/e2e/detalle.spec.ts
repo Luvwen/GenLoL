@@ -248,6 +248,19 @@ for (const ancho of [360, 1440]) {
     const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(desborde, `desborde a ${ancho}px`).toBeLessThanOrEqual(0)
     expect((await new AxeBuilder({ page }).analyze()).violations, 'axe en equipos').toEqual([])
+    // KAN-98: Nota y Puesto de los 10 completos, a la vista sin desplazar la tabla y dentro de la pantalla.
+    await expect(rojo.locator('.calificacion__nota', { hasText: /^Nota 4,5$/ })).toBeVisible()
+    await expect(rojo.locator('.calificacion__puesto', { hasText: /^Puesto 10$/ })).toBeVisible()
+    const cortados = await page.locator('.equipo-partida__tabla').evaluateAll((tablas) =>
+      tablas.flatMap((tabla) => {
+        const borde = Math.min(tabla.getBoundingClientRect().right, window.innerWidth)
+        return [...tabla.querySelectorAll('.participante__nota *:not(.solo-lector)')]
+          .filter((e) => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > borde + 0.5)
+          .map((e) => e.textContent)
+      }),
+    )
+    expect(cortados, `Nota y Puesto cortados a ${ancho}px`).toEqual([])
+    expect(await page.locator('.equipo-partida__tabla').evaluateAll((ts) => ts.filter((t) => t.scrollWidth > t.clientWidth).length)).toBe(0)
 
     await rojo.getByRole('button', { name: 'Jugador 7#LAS' }).click()
     const tarjeta = page.getByRole('region', { name: 'Jugador 7#LAS' })

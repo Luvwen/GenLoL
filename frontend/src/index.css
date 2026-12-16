@@ -2719,6 +2719,7 @@
     /* Contiene los .solo-lector (absolutos): sin esto, los de las filas fuera de vista ensanchan la página. */
     position: relative;
     overflow-x: auto;
+    container: equipo / inline-size;
   }
 
   .equipo-partida__jugadores {
@@ -2889,6 +2890,68 @@
     display: grid;
     grid-template-columns: repeat(7, 20px);
     gap: 2px;
+  }
+
+  /*
+   * Contenedor angosto (KAN-98, KAN-96): la grilla de 9 columnas no entra y el scroll interno cortaba
+   * Nota y Puesto. Cada jugador pasa a 3 líneas sin scroll: quién y Nota/Puesto; KDA, daños y CS;
+   * centinelas e ítems. A partir de 58rem queda la grilla de escritorio.
+   */
+  @container equipo (width < 58rem) {
+    .equipo-partida__jugadores {
+      min-width: 0;
+    }
+
+    .participante {
+      grid-template-columns: 2.5rem 2.75rem minmax(0, 1fr) minmax(0, 1fr) auto;
+      grid-template-areas:
+        'retrato build quien quien nota'
+        'kda kda danos danos cs'
+        'centinelas centinelas items items items';
+      gap: var(--espacio-2) var(--espacio-3);
+    }
+
+    .participante__retrato {
+      grid-area: retrato;
+    }
+
+    .participante__build {
+      grid-area: build;
+    }
+
+    .participante__quien {
+      grid-area: quien;
+    }
+
+    .participante__nota {
+      grid-area: nota;
+      justify-self: end;
+      white-space: nowrap;
+    }
+
+    .participante__kda {
+      grid-area: kda;
+    }
+
+    .participante__danos {
+      grid-area: danos;
+    }
+
+    .participante__cs {
+      grid-area: cs;
+      justify-self: end;
+      text-align: right;
+    }
+
+    .participante__centinelas {
+      grid-area: centinelas;
+      align-self: center;
+    }
+
+    .participante__items {
+      grid-area: items;
+      justify-self: end;
+    }
   }
 
   .barra-dano {
