@@ -50,6 +50,9 @@ erDiagram
 | `apex_entrada` | Un jugador de un snapshot Apex: PUUID, tier, LP, división, victorias, derrotas y banderas de Riot (KAN-89) | `(snapshot_id, puuid)` |
 | `apex_estado` | Por región y cola: snapshot publicado, cuándo se actualizó y el control del refresco (toma, fallas, próximo intento; KAN-89) | `(region_codigo, cola_id)` |
 | `apex_jugador` | Riot ID (`nombre_juego`, `etiqueta`) e ícono de un jugador Apex por PUUID, con la fecha de la última consulta y el backoff por fallas (KAN-90). Vive aparte de `apex_entrada`: publicar un snapshot borra las entradas viejas y esto se reutiliza | `puuid` |
+| `benchmark_tier_rol` | Suma y cantidad de cada Métrica de la Nota por tier y Rol (promedio = suma / cantidad); se acumula al guardar cada Partida, en la misma transacción (KAN-81) | `(tier_codigo, rol_codigo, metrica_codigo)` |
+| `benchmark_rol` | Lo mismo por Rol, sin importar el tier (todos los Participantes elegibles): respaldo cuando el tier tiene pocas muestras (KAN-81) | `(rol_codigo, metrica_codigo)` |
+| `benchmark_partida` | Marcador de idempotencia: las Partidas ya acumuladas en los benchmarks, para no contarlas dos veces (KAN-81) | `partida_id` |
 
 ## Decisiones
 
@@ -258,6 +261,18 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Retención**: `rasgo_media` es un acumulado. Si se borran Partidas (purga por antigüedad, KAN-26),
   hay que restar sus valores en la misma transacción o recalcular la tabla desde `participante`;
   si no, la media queda con datos de Partidas que ya no están.
+
+## Benchmarks por tier y Rol (KAN-81)
+
+- **Qué guarda**: el promedio de las 7 Métricas de la Nota (KDA, participación en kills, % de daño, oro/min, CS/min, visión, objetivos) por tier y Rol (`benchmark_tier_rol`) y por Rol solo (`benchmark_rol`), como suma y cantidad (V22). Las fórmulas de cada Métrica son las del motor de la Nota (`CalculoMetricas`); no se duplican.
+- **Cuándo se suma**: al guardar cada Partida, en la misma transacción que la Nota y los rasgos (`BenchmarkService.acumular`). Upserts en orden de clave (tier, Rol, Métrica) para que dos importaciones simultáneas no se traben.
+- **Tier del Participante**: el último `rango_registro` del Perfil en la cola de la Partida con `registrado_en <= inicio` de la Partida; si no hay uno previo, el último de esa cola (el rango actual); si no hay ninguno, sin tier. Sin tier suma solo a `benchmark_rol`. Solo los Perfiles buscados tienen `rango_registro`; en la primera importación de un Perfil el rango se registra antes de guardar sus Partidas, así que ya cuentan con su tier.
+- **Exclusiones**: cola no evaluable, Remake, Abandono y Rol nulo. Un valor no finito (NaN, infinito) se descarta.
+- **Consulta** (`BenchmarkService.consultar`, sin endpoint público): con tier y al menos 10 muestras de ese tier y Rol, el promedio del tier; si no, el del Rol (`respaldo = true`). Los parámetros son enums (`Tier`, `Rol`, `Metrica`).
+- **Idempotencia**: `benchmark_partida` marca cada Partida procesada (también las no elegibles, sin sumar). Reimportar o correr el backfill no cuenta dos veces.
+- **Backfill** de las Partidas anteriores: `--comando=benchmark` del perfil `backfill` (mismos `--dry-run`, `--max`, `--backup` y `--confirmar`; sin llamadas a Riot; una transacción por Partida; reanudable; comparte el bloqueo con los otros backfills).
+- **Rollback**: `db/rollback/revert_V22__benchmarks_tier_rol.sql` borra las tres tablas (requiere OK explícito y copia de seguridad previa); se reconstruyen con el backfill.
+- **Retención**: igual que `rasgo_media`, son acumulados. Si se borran Partidas (purga por antigüedad, KAN-26), hay que restar sus valores en la misma transacción o recalcular las tablas; si no, el promedio queda con datos de Partidas que ya no están.
 
 ## Rango y temporadas (KAN-39)
 

@@ -100,6 +100,21 @@ class ModeloDatosIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM metrica", Integer.class)).isEqualTo(7);
     }
 
+    @Test
+    void laMigracionCreaLasTablasDeBenchmarksYExigeCantidadPositiva() {
+        assertThat(jdbc.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                 WHERE table_schema = 'public' AND table_name LIKE 'benchmark\\_%'""", String.class))
+                .containsExactlyInAnyOrder("benchmark_tier_rol", "benchmark_rol", "benchmark_partida");
+
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO benchmark_rol (rol_codigo, metrica_codigo, suma, cantidad) VALUES ('TOP', 'KDA', 1, 0)"""))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO benchmark_tier_rol (tier_codigo, rol_codigo, metrica_codigo, suma, cantidad)
+                VALUES ('NO_EXISTE', 'TOP', 'KDA', 1, 1)""")).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     // --- unicidad ----------------------------------------------------------
 
     @Test
