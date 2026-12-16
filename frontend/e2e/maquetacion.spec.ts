@@ -137,6 +137,17 @@ for (const ancho of ANCHOS) {
       }
     })
 
+    test('campeones: el nombre visible conserva al menos 80 px (o entra completo)', async ({ page }) => {
+      const nombres = await page.locator('.fila-campeon__nombre .campeon').evaluateAll((els) =>
+        els.map((e) => ({ ancho: e.getBoundingClientRect().width, recortado: e.scrollWidth > e.clientWidth })),
+      )
+      expect(nombres.length).toBeGreaterThan(0)
+      for (const n of nombres) {
+        // 0,5 px de tolerancia por subpíxeles; un nombre corto que entra completo no tiene piso.
+        if (n.recortado) expect(n.ancho).toBeGreaterThanOrEqual(79.5)
+      }
+    })
+
     test('fila de partida: resultado, cola y meta completos, sin "…"', async ({ page }) => {
       for (const sel of ['.fila-partida__resultado', '.fila-partida__cola', '.fila-partida__meta']) {
         const medidas = await page.locator(sel).evaluateAll((els) =>

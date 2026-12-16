@@ -36,7 +36,7 @@
     --texto-xl: clamp(1.75rem, 5vw, 2.5rem);
     --texto-marca: clamp(2.5rem, 9vw, 4rem);
 
-    /* Escala de espaciado: todo gap, padding y margin usa estos tokens. --espacio-0-5 (2 px) es solo
+    /* Escala de espaciado: usar estos tokens para gap, padding y margin. --espacio-0-5 (2 px) es solo
        para separar íconos o líneas finas apiladas; el resto de la escala crece de 4 px a 48 px. */
     --espacio-0-5: 0.125rem;
     --espacio-1: 0.25rem;
@@ -1008,7 +1008,7 @@
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
     /* Más aire entre columnas que entre líneas; todas las celdas arrancan en su primera línea. */
-    column-gap: var(--espacio-3);
+    column-gap: var(--espacio-2);
     row-gap: 0;
     align-items: start;
     margin-block: var(--espacio-1);
@@ -1065,11 +1065,6 @@
     font-size: var(--texto-sm);
     font-weight: 650;
     line-height: inherit;
-  }
-
-  /* La Nota, separada de la columna de WR más que las columnas entre sí. */
-  .fila-campeon__celda--numero:last-child {
-    padding-inline-start: var(--espacio-2);
   }
 
   .fila-campeon__celda:first-child .fila-campeon__detalle {
@@ -1422,7 +1417,7 @@
   .fila-partida__meta {
     color: var(--texto-suave);
     font-size: var(--texto-xs);
-    white-space: nowrap;
+    white-space: normal;
   }
 
   /* Un texto largo nunca se corta con "…": si no entra, baja a otra línea. */
@@ -1435,7 +1430,6 @@
   .fila-partida__cola {
     grid-area: cola;
     color: var(--texto);
-    white-space: normal;
   }
 
   .fila-partida__resultado {
@@ -1444,12 +1438,10 @@
 
   .fila-partida__fecha {
     grid-area: fecha;
-    white-space: normal;
   }
 
   .fila-partida__duracion {
     grid-area: duracion;
-    white-space: normal;
   }
 
   .fila-partida__build {
@@ -1692,36 +1684,12 @@
 
     /* Tres líneas: resultado y duración · rol; cola; fecha. */
     .fila-partida__juego {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
       grid-template-areas:
         'resultado duracion'
         'cola cola'
         'fecha fecha';
       gap: var(--espacio-0-5) var(--espacio-2);
       padding-right: 0;
-    }
-
-    .fila-partida__resultado {
-      grid-area: resultado;
-    }
-
-    .fila-partida__cola {
-      grid-area: cola;
-    }
-
-    .fila-partida__fecha {
-      grid-area: fecha;
-    }
-
-    .fila-partida__duracion {
-      grid-area: duracion;
-    }
-
-    /* Sin recorte: la columna crece hasta su contenido; si no entra, el texto baja de línea. */
-    .fila-partida__cola,
-    .fila-partida__meta {
-      white-space: normal;
     }
 
     /* Una métrica por línea: el alto alcanza y deja lugar a los íconos más grandes. */
@@ -2872,7 +2840,6 @@
   }
 
   .historial__personaje .campeon__nombre {
-    min-width: 0;
     overflow-wrap: anywhere;
     white-space: normal;
     unicode-bidi: isolate;
