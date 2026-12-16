@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { HabilidadesCampeon, Recurso } from '../api/dataDragon'
 import type { Participante } from '../api/partidas'
@@ -136,9 +136,12 @@ describe('pestaña Build', () => {
   })
 
   it('si falla la carga de las habilidades quedan solo las letras', async () => {
-    const tarjeta = await mostrar({}, async () => {
+    const fallo = vi.fn(async () => {
       throw new Error('404')
     })
+    const tarjeta = await mostrar({}, fallo)
+    await waitFor(() => expect(fallo).toHaveBeenCalled())
+    await act(async () => {})
     const filas = within(within(tarjeta).getByRole('table')).getAllByRole('rowheader')
     expect(filas.map((f) => f.textContent)).toEqual(['Q', 'W', 'E', 'R'])
     expect(within(filas[0]).queryByRole('img')).not.toBeInTheDocument()

@@ -406,7 +406,8 @@ function extraerHabilidades(datos: unknown, id: string, version: string): Habili
     const s = (spells[i] ?? {}) as { name?: unknown; image?: { full?: unknown } }
     if (typeof s.name !== 'string' || s.name.trim() === '' || s.name.length > MAX_RECURSO) return null
     const archivo = s.image?.full
-    if (!archivoValido(archivo)) return null
+    // Una habilidad es siempre un archivo suelto: sin subcarpetas.
+    if (!archivoValido(archivo) || archivo.includes('/')) return null
     return { nombre: s.name, imagen: `${DATA_DRAGON}/cdn/${version}/img/spell/${archivo}` }
   })
 }

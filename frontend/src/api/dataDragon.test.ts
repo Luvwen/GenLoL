@@ -308,6 +308,7 @@ describe('habilidades de un campeón (KAN-83)', () => {
           spell('Guerrero embaucador', 'https://evil.example/x.png'),
           spell('Nimbo', 'MonkeyKingNimbus.png'),
           spell('Ciclón', 'MonkeyKingSpinToWin.png'),
+          spell('Quinto', 'sobra.png'),
         ],
       },
     },
@@ -340,6 +341,11 @@ describe('habilidades de un campeón (KAN-83)', () => {
       { nombre: 'Nimbo', imagen: `${DATA_DRAGON}/cdn/26.23.1/img/spell/MonkeyKingNimbus.png` },
       { nombre: 'Ciclón', imagen: `${DATA_DRAGON}/cdn/26.23.1/img/spell/MonkeyKingSpinToWin.png` },
     ])
+  })
+
+  it('una habilidad con subcarpeta en la imagen se descarta', async () => {
+    simularCampeon(() => json({ data: { MonkeyKing: { spells: [spell('Q', 'carpeta/q.png'), spell('W', 'w.png')] } } }))
+    expect(await cargarHabilidades('es', 62)).toEqual([null, { nombre: 'W', imagen: `${DATA_DRAGON}/cdn/26.23.1/img/spell/w.png` }, null, null])
   })
 
   it('una sola carga por campeón, también con pedidos simultáneos', async () => {
