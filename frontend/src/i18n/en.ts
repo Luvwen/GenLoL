@@ -28,6 +28,7 @@ export const en: Diccionario = {
   'estado.error': 'Something went wrong. Please try again later.',
   'estado.reintentar': 'Retry',
   'estado.vacio': 'Nothing to show.',
+  'enlace.nuevaPestana': '(opens in a new tab)',
   'api.estado': 'API:',
   'api.comprobando': 'Checking…',
   'api.conectada': 'Connected',
