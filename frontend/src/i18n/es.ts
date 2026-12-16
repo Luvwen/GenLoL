@@ -255,6 +255,14 @@ export const es = {
   // Aviso exigido por las Developer Policies de Riot (developer.riotgames.com/policies/general).
   'pie.riot':
     'GenLoL no está respaldado por Riot Games y no refleja las opiniones de Riot Games ni de nadie involucrado oficialmente en la producción o gestión de las propiedades de Riot Games. Riot Games y todas las propiedades asociadas son marcas comerciales o marcas registradas de Riot Games, Inc.',
+  'nav.principal': 'Navegación principal',
+  'nav.buscar': 'Buscar',
+  'nav.leaderboard': 'Leaderboard',
+  'nav.abrir': 'Abrir menú',
+  'nav.cerrar': 'Cerrar menú',
+  'nav.contraer': 'Contraer menú',
+  'nav.expandir': 'Expandir menú',
+  'leaderboard.proximamente': 'Próximamente',
   'pie.legal': 'Información legal',
   'pie.privacidad': 'Privacidad',
   'pie.terminos': 'Términos',
