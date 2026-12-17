@@ -436,7 +436,8 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
 
   for (const [ancho, alto] of [
     [1440, 96],
-    // 1920 × 1080 con escala de 125 % y al 100 %: las métricas van en tres líneas.
+    // 1920 × 1080 con escala de 125 % y al 100 %: las métricas van en tres líneas. A 1536 el historial
+    // mide ~837 px, apenas sobre el umbral de 52rem: es el caso más justo para que entren sin pisar la Nota.
     [1536, 96],
     [1920, 96],
     [360, 150],
@@ -452,7 +453,7 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
     // Nada se encima: el contenido entra en la fila y no llega a los jugadores, el enlace ni la flecha.
     const encimados = () => filas.evaluateAll((lis) =>
       lis.flatMap((li, i) => {
-        const partes = ['.fila-partida__juego > *', '.fila-partida__build > *', '.fila-partida__metricas > *', '.fila-partida__nota > *', '.mini', '.historial__personaje', '.historial__flecha']
+        const partes = ['.fila-partida__juego > *', '.fila-partida__build > *', '.fila-partida__metricas dt', '.fila-partida__metricas dd', '.fila-partida__nota > *', '.mini', '.historial__personaje', '.historial__flecha']
           .flatMap((s) => [...li.querySelectorAll(s)].map((e) => ({ s, r: e.getBoundingClientRect() })))
           .filter(({ r }) => r.width > 1)
         return partes.flatMap((a, j) =>
