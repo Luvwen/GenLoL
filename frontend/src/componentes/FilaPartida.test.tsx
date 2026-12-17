@@ -89,6 +89,14 @@ describe('fila del historial v2 (KAN-48)', () => {
     expect(screen.getByText('Puesto 1')).toBeInTheDocument()
   })
 
+  it('el Puesto 1 lleva glow dorado; el Puesto 2 no', () => {
+    const { unmount } = fila(partida({ nota: 9.1, puesto: 1 }))
+    expect(screen.getByText('Puesto 1')).toHaveClass('glow-dorado', 'calificacion__puesto--primero')
+    unmount()
+    fila(partida({ nota: 8.2, puesto: 2 }))
+    expect(screen.getByText('Puesto 2')).not.toHaveClass('glow-dorado')
+  })
+
   it('la Nota máxima (10,0) sigue con su clase de nivel', () => {
     fila(partida({ nota: 10, puesto: 1 }))
     expect(screen.getByText('10,0').closest('.calificacion__nota')).toHaveClass('nivel-8')

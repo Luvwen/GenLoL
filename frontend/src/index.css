@@ -2038,7 +2038,7 @@
   /*
    * Historial más ancho (p. ej. 1920 × 1080 con o sin escala), KAN-104: las métricas son dos columnas
    * propias de la fila, de tres líneas como el bloque de juego. Una con K/D/A, Ratio KDA y KP; otra con
-   * CS/min y Daño a la altura de Ratio y KP. El espacio libre se reparte en partes iguales (pistas 1fr
+   * CS/min a la altura de Ratio y Daño 10 px más abajo que KP. El espacio libre se reparte en partes iguales (pistas 1fr
    * vacías) entre esa columna, la Nota y los jugadores, así la columna nueva queda equidistante de sus
    * vecinas. Por debajo de este ancho no entran y pisarían la Nota.
    */
@@ -2067,7 +2067,7 @@
       line-height: 1.2;
     }
 
-    /* Primera línea vacía, del alto de la de K/D/A: CS/min y Daño quedan a la altura de Ratio y KP. */
+    /* Primera línea vacía, del alto de la de K/D/A: CS/min queda a la altura de Ratio. */
     .fila-partida__grupo--secundario {
       grid-area: extra;
 
