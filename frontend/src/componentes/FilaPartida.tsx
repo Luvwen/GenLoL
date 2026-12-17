@@ -204,7 +204,7 @@ function Equipos({ participantes, jugador }: { participantes: ParticipanteResume
 
 /** Puesto 1 lleva glow dorado. */
 const clasePuesto = (puesto: number) =>
-  puesto === 1 ? 'calificacion__puesto calificacion__puesto--primero glow-dorado' : 'calificacion__puesto'
+  puesto === 1 ? 'calificacion__puesto calificacion__puesto--primero' : 'calificacion__puesto'
 
 function Calificacion({ partida }: { partida: PartidaResumen }) {
   const { t, idioma } = useIdioma()

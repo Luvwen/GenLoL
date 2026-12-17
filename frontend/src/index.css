@@ -2038,7 +2038,7 @@
   /*
    * Historial más ancho (p. ej. 1920 × 1080 con o sin escala), KAN-104: las métricas son dos columnas
    * propias de la fila, de tres líneas como el bloque de juego. Una con K/D/A, Ratio KDA y KP; otra con
-   * CS/min a la altura de Ratio y Daño 10 px más abajo que KP. El espacio libre se reparte en partes iguales (pistas 1fr
+   * Daño a la altura de KP y CS/min 10 px más arriba que Ratio. El espacio libre se reparte en partes iguales (pistas 1fr
    * vacías) entre esa columna, la Nota y los jugadores, así la columna nueva queda equidistante de sus
    * vecinas. Por debajo de este ancho no entran y pisarían la Nota.
    */
@@ -2067,17 +2067,17 @@
       line-height: 1.2;
     }
 
-    /* Primera línea vacía, del alto de la de K/D/A: CS/min queda a la altura de Ratio. */
+    /* Primera línea vacía, 10 px más baja que la de K/D/A: Daño queda a la altura de KP. */
     .fila-partida__grupo--secundario {
       grid-area: extra;
 
       &::before {
         content: '';
         grid-column: 1 / -1;
-        height: calc(var(--texto-sm) * 1.2);
+        height: calc(var(--texto-sm) * 1.2 - 10px);
       }
 
-      /* 10 px entre CS/min y Daño. */
+      /* 10 px entre CS/min y Daño: CS/min sube lo que Daño se separa, así Daño queda en la línea de KP. */
       & .fila-partida__metrica--dano > * {
         margin-top: 10px;
       }
@@ -2100,9 +2100,47 @@
     font-size: var(--texto-xs);
   }
 
-  /* Puesto 1: dorado con glow. */
+  /* Puesto 1: dorado con un brillo que recorre el texto y un glow que late. */
   .calificacion__puesto--primero {
+    font-weight: 650;
     color: var(--nivel-8);
+    background: linear-gradient(100deg, #c9971c 0%, var(--nivel-8) 35%, #fff6c4 50%, var(--nivel-8) 65%, #c9971c 100%) 0 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 4px rgb(255 215 0 / 0.7)) drop-shadow(0 0 10px rgb(255 215 0 / 0.4));
+    animation:
+      brillo-puesto 2.4s linear infinite,
+      latido-puesto 2.4s ease-in-out infinite;
+  }
+
+  @keyframes brillo-puesto {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -150% 0;
+    }
+  }
+
+  @keyframes latido-puesto {
+    50% {
+      filter: drop-shadow(0 0 6px rgb(255 215 0 / 0.95)) drop-shadow(0 0 16px rgb(255 215 0 / 0.6));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .calificacion__puesto--primero {
+      animation: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .calificacion__puesto--primero {
+      -webkit-text-fill-color: currentColor;
+      background: none;
+      filter: none;
+    }
   }
 
   .etiqueta {

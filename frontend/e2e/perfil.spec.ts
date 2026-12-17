@@ -485,15 +485,17 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
           return {
             separadas: b.left > a.right,
             huecos: [b.left - a.right, nota.left - b.right, fila.right - nota.right],
-            // CS/min y Daño llevan 10 px más de separación que Ratio y KP.
-            separacion: linea('.fila-partida__metrica--dano dd') - linea('.fila-partida__metrica--cs dd') - (linea('.fila-partida__metrica--kp dd') - linea('.fila-partida__metrica--ratio dd')),
+            // Daño en la línea de KP; CS/min 10 px más arriba que Ratio.
+            dano: linea('.fila-partida__metrica--dano dd') - linea('.fila-partida__metrica--kp dd'),
+            cs: linea('.fila-partida__metrica--ratio dd') - linea('.fila-partida__metrica--cs dd'),
           }
         }),
       )
       for (const m of medidas) {
         expect(m.separadas, `columna CS/min · Daño propia a ${ancho}px`).toBe(true)
         expect(Math.max(...m.huecos) - Math.min(...m.huecos), `columna equidistante a ${ancho}px (${m.huecos.join(', ')})`).toBeLessThanOrEqual(1)
-        expect(Math.abs(m.separacion - 10), `10 px entre CS/min y Daño a ${ancho}px`).toBeLessThanOrEqual(1)
+        expect(Math.abs(m.dano), `Daño en la línea de KP a ${ancho}px`).toBeLessThanOrEqual(1)
+        expect(Math.abs(m.cs - 10), `CS/min 10 px sobre Ratio a ${ancho}px`).toBeLessThanOrEqual(1)
       }
     } else {
       // Más angosto, como antes: una métrica por línea (2 columnas) o dos líneas en móvil (3 columnas).
