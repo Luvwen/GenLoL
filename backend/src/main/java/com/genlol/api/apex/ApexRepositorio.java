@@ -389,24 +389,43 @@ public class ApexRepositorio {
     }
 
     /** Jugadores del leaderboard: entradas del snapshot publicado de la cola pedida en las regiones dadas. */
-    int totalLeaderboard(ColaApex cola, Collection<String> regiones) {
-        return jdbc.sql("""
+    int totalLeaderboard(ColaApex cola, Collection<String> regiones, FiltroLeaderboard filtro) {
+        var consulta = jdbc.sql("""
                 SELECT count(*)
                 FROM apex_entrada e
                 JOIN apex_estado st ON st.snapshot_publicado_id = e.snapshot_id
-                WHERE st.cola_id = :cola AND st.region_codigo IN (:regiones)""")
-                .param("cola", cola.colaId()).param("regiones", regiones)
-                .query(Integer.class).single();
+                """ + (filtro.activo() ? "JOIN apex_resumen r ON r.puuid = e.puuid\n" : "") + """
+                WHERE st.cola_id = :cola AND st.region_codigo IN (:regiones)""" + condicion(filtro))
+                .param("cola", cola.colaId()).param("regiones", regiones);
+        return parametros(consulta, filtro).query(Integer.class).single();
+    }
+
+    /** KAN-102: condición del filtro (SQL fijo, los valores van siempre como parámetros). */
+    private static String condicion(FiltroLeaderboard filtro) {
+        return (filtro.rol() != null ? " AND :rol = ANY(r.roles)" : "")
+                + (filtro.campeon() != null ? " AND :campeon = ANY(r.campeones)" : "");
+    }
+
+    private static JdbcClient.StatementSpec parametros(JdbcClient.StatementSpec consulta, FiltroLeaderboard filtro) {
+        if (filtro.rol() != null) {
+            consulta = consulta.param("rol", filtro.rol());
+        }
+        if (filtro.campeon() != null) {
+            consulta = consulta.param("campeon", filtro.campeon());
+        }
+        return consulta;
     }
 
     /**
      * Una página del leaderboard (KAN-91), del mejor al peor: tier, LP y, para un orden estable, región y
      * PUUID. Trae también la entrada de la otra cola (misma región y mismo PUUID, nula si no está) y el Riot
      * ID e ícono si ya se enriquecieron y su Resumen Apex (KAN-101) si ya se calculó. El PUUID no sale de aquí.
+     * Con filtro de rol o campeón (KAN-102) el JOIN al resumen es interno: los jugadores sin resumen quedan fuera.
      */
-    List<FilaLeaderboard> paginaLeaderboard(ColaApex cola, Collection<String> regiones, int desde, int limite) {
+    List<FilaLeaderboard> paginaLeaderboard(ColaApex cola, Collection<String> regiones, FiltroLeaderboard filtro,
+            int desde, int limite) {
         ColaApex otra = cola == ColaApex.SOLO ? ColaApex.FLEX : ColaApex.SOLO;
-        return jdbc.sql("""
+        var consulta = jdbc.sql("""
                 SELECT st.region_codigo,
                        e.tier_codigo AS p_tier, e.liga_puntos AS p_lp, e.division AS p_div, e.victorias AS p_v,
                        e.derrotas AS p_d, e.veterano AS p_ve, e.inactivo AS p_in, e.nuevo AS p_nu, e.racha AS p_ra,
@@ -419,12 +438,15 @@ public class ApexRepositorio {
                 LEFT JOIN apex_estado so ON so.region_codigo = st.region_codigo AND so.cola_id = :otra
                 LEFT JOIN apex_entrada o ON o.snapshot_id = so.snapshot_publicado_id AND o.puuid = e.puuid
                 LEFT JOIN apex_jugador j ON j.puuid = e.puuid
-                LEFT JOIN apex_resumen r ON r.puuid = e.puuid
-                WHERE st.cola_id = :cola AND st.region_codigo IN (:regiones)
+                """ + (filtro.activo() ? "JOIN" : "LEFT JOIN") + """
+                 apex_resumen r ON r.puuid = e.puuid
+                WHERE st.cola_id = :cola AND st.region_codigo IN (:regiones)""" + condicion(filtro) + """
+
                 ORDER BY t.orden DESC, e.liga_puntos DESC, st.region_codigo, e.puuid
                 LIMIT :limite OFFSET :desde""")
                 .param("cola", cola.colaId()).param("otra", otra.colaId()).param("regiones", regiones)
-                .param("limite", limite).param("desde", desde)
+                .param("limite", limite).param("desde", desde);
+        return parametros(consulta, filtro)
                 .query((rs, n) -> new FilaLeaderboard(rs.getString("region_codigo"), entrada(rs, "p"), entrada(rs, "o"),
                         rs.getString("nombre_juego"), rs.getString("etiqueta"), (Integer) rs.getObject("icono_id"),
                         textos(rs, "roles"), enteros(rs, "campeones")))

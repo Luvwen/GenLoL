@@ -160,6 +160,15 @@ public class ApexSnapshotService {
      * @throws IllegalArgumentException si la región no tiene snapshot
      */
     public LeaderboardApex leaderboard(ColaApex cola, Optional<Plataforma> region, int pagina) {
+        return leaderboard(cola, region, pagina, FiltroLeaderboard.SIN_FILTRO);
+    }
+
+    /**
+     * Como {@link #leaderboard(ColaApex, Optional, int)} con filtro por rol y/o campeón (KAN-102): el total y
+     * la página usan la misma condición; con filtro quedan fuera los jugadores sin Resumen Apex.
+     */
+    public LeaderboardApex leaderboard(ColaApex cola, Optional<Plataforma> region, int pagina,
+            FiltroLeaderboard filtro) {
         if (region.isPresent() && !REGIONES_APEX.contains(region.get())) {
             throw new IllegalArgumentException("Región sin snapshot Apex");
         }
@@ -189,8 +198,9 @@ public class ApexSnapshotService {
                     masAntiguo = estado.actualizadoEn();
                 }
             }
-            int total = repositorio.totalLeaderboard(cola, codigos);
-            List<FilaLeaderboard> filas = repositorio.paginaLeaderboard(cola, codigos, desde, TAMANO_LEADERBOARD);
+            int total = repositorio.totalLeaderboard(cola, codigos, filtro);
+            List<FilaLeaderboard> filas = repositorio.paginaLeaderboard(cola, codigos, filtro, desde,
+                    TAMANO_LEADERBOARD);
             List<PosicionApex> posiciones = new ArrayList<>(filas.size());
             for (int i = 0; i < filas.size(); i++) {
                 posiciones.add(new PosicionApex(desde + i + 1, filas.get(i)));

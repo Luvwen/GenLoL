@@ -58,8 +58,9 @@ class LeaderboardServiceTest {
         for (int i = 0; i < ApexSnapshotService.TAMANO_LEADERBOARD; i++) {
             filas.add(new FilaLeaderboard("la2", entrada(500 - i), null, null, null, null));
         }
-        when(repositorio.totalLeaderboard(eq(ColaApex.FLEX), anyCollection())).thenReturn(450);
-        when(repositorio.paginaLeaderboard(eq(ColaApex.FLEX), anyCollection(), eq(200), eq(100))).thenReturn(filas);
+        when(repositorio.totalLeaderboard(eq(ColaApex.FLEX), anyCollection(), eq(FiltroLeaderboard.SIN_FILTRO))).thenReturn(450);
+        when(repositorio.paginaLeaderboard(eq(ColaApex.FLEX), anyCollection(), eq(FiltroLeaderboard.SIN_FILTRO), eq(200),
+                eq(100))).thenReturn(filas);
 
         LeaderboardApex pagina = servicio.leaderboard(ColaApex.FLEX, Optional.of(Plataforma.LA2), 2);
 
@@ -80,7 +81,7 @@ class LeaderboardServiceTest {
         ArgumentCaptor<Collection<String>> regiones = ArgumentCaptor.forClass(Collection.class);
 
         servicio.leaderboard(ColaApex.SOLO, Optional.empty(), 0);
-        verify(repositorio).totalLeaderboard(eq(ColaApex.SOLO), regiones.capture());
+        verify(repositorio).totalLeaderboard(eq(ColaApex.SOLO), regiones.capture(), eq(FiltroLeaderboard.SIN_FILTRO));
         assertThat(regiones.getValue()).containsExactlyInAnyOrder("la2", "la1", "na1", "br1");
 
         ApexRepositorio otro = mock(ApexRepositorio.class);
@@ -88,7 +89,7 @@ class LeaderboardServiceTest {
         var uno = new ApexSnapshotService(mock(RiotClient.class), otro, TransactionOperations.withoutTransaction(),
                 Clock.fixed(AHORA, ZoneOffset.UTC), TTL, LEASE, Runnable::run);
         uno.leaderboard(ColaApex.SOLO, Optional.of(Plataforma.NA1), 0);
-        verify(otro).totalLeaderboard(eq(ColaApex.SOLO), regiones.capture());
+        verify(otro).totalLeaderboard(eq(ColaApex.SOLO), regiones.capture(), eq(FiltroLeaderboard.SIN_FILTRO));
         assertThat(regiones.getValue()).containsExactly("na1");
         verify(otro, org.mockito.Mockito.never()).tomarRefresco(eq("la2"), anyInt(), any(), any(), any());
     }
@@ -111,5 +112,29 @@ class LeaderboardServiceTest {
     void rechazaRegionesSinSnapshot() {
         assertThatThrownBy(() -> servicio.leaderboard(ColaApex.SOLO, Optional.of(Plataforma.EUW1), 0))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void elFiltroLlegaIgualAlTotalYALaPagina() {
+        estadosDisponibles(AHORA);
+        for (var filtro : List.of(new FiltroLeaderboard("TOP", null), new FiltroLeaderboard(null, 157),
+                new FiltroLeaderboard("MIDDLE", 238))) {
+            servicio.leaderboard(ColaApex.SOLO, Optional.of(Plataforma.LA2), 1, filtro);
+
+            verify(repositorio).totalLeaderboard(eq(ColaApex.SOLO), anyCollection(), eq(filtro));
+            verify(repositorio).paginaLeaderboard(eq(ColaApex.SOLO), anyCollection(), eq(filtro), eq(100), eq(100));
+        }
+    }
+
+    @Test
+    void sinParametrosUsaSinFiltroYNoLoActiva() {
+        estadosDisponibles(AHORA);
+
+        servicio.leaderboard(ColaApex.SOLO, Optional.of(Plataforma.LA2), 0);
+
+        verify(repositorio).totalLeaderboard(eq(ColaApex.SOLO), anyCollection(), eq(FiltroLeaderboard.SIN_FILTRO));
+        assertThat(FiltroLeaderboard.SIN_FILTRO.activo()).isFalse();
+        assertThat(new FiltroLeaderboard("TOP", null).activo()).isTrue();
+        assertThat(new FiltroLeaderboard(null, 1).activo()).isTrue();
     }
 }

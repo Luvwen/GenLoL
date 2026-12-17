@@ -2,8 +2,10 @@ package com.genlol.api.leaderboard;
 
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import com.genlol.api.apex.ApexSnapshotService;
+import com.genlol.api.apex.FiltroLeaderboard;
 import com.genlol.api.riot.ColaApex;
 import com.genlol.api.riot.Plataforma;
 import com.genlol.api.web.ParametroInvalidoException;
@@ -25,6 +27,9 @@ import org.springframework.web.bind.annotation.RestController;
 class LeaderboardController {
 
     static final int PAGINA_MAXIMA = 999;
+    static final int CAMPEON_MAXIMO = 10_000;
+    private static final int CAMPEON_LARGO_MAXIMO = 5;
+    private static final Set<String> ROLES = Set.of("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY");
 
     private final ApexSnapshotService apex;
 
@@ -35,7 +40,8 @@ class LeaderboardController {
     /**
      * {@code GET /leaderboard?cola=solo&region=la2&pagina=0}: 100 jugadores por página, del mejor al peor de
      * la cola (Solo/Duo por defecto). Sin {@code region}, las cuatro regiones del snapshot mezcladas. No
-     * espera a Riot: sirve lo publicado y dispara el refresco en segundo plano.
+     * espera a Riot: sirve lo publicado y dispara el refresco en segundo plano. {@code rol} y {@code campeon}
+     * (KAN-102) filtran por el Resumen Apex: los jugadores sin resumen quedan fuera.
      */
     @ApiResponses({
             @ApiResponse(responseCode = "200"),
@@ -45,11 +51,13 @@ class LeaderboardController {
                     mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))})
     @GetMapping("/leaderboard")
     ResponseEntity<Respuestas.Leaderboard> leaderboard(@RequestParam(defaultValue = "solo") String cola,
-            @RequestParam(required = false) String region, @RequestParam(defaultValue = "0") int pagina) {
+            @RequestParam(required = false) String region, @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(required = false) String rol, @RequestParam(required = false) String campeon) {
         ColaApex colaApex = cola(cola);
         Optional<Plataforma> plataforma = region(region);
         validarPagina(pagina);
-        var datos = apex.leaderboard(colaApex, plataforma, pagina);
+        var filtro = new FiltroLeaderboard(rol(rol), campeon(campeon));
+        var datos = apex.leaderboard(colaApex, plataforma, pagina, filtro);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(Respuestas.de(colaApex, plataforma.map(Plataforma::codigo).orElse(null), pagina, datos));
     }
@@ -70,6 +78,38 @@ class LeaderboardController {
                 .filter(ApexSnapshotService.REGIONES_APEX::contains)
                 .orElseThrow(() -> new ParametroInvalidoException("Región inválida"));
         return Optional.of(plataforma);
+    }
+
+    /** Rol en mayúsculas de la lista blanca; nulo si no viene. Un parámetro repetido llega con comas y falla. */
+    static String rol(String valor) {
+        if (valor == null) {
+            return null;
+        }
+        String rol = valor.toUpperCase(Locale.ROOT);
+        if (!ROLES.contains(rol)) {
+            throw new ParametroInvalidoException("Rol inválido: use TOP, JUNGLE, MIDDLE, BOTTOM o UTILITY");
+        }
+        return rol;
+    }
+
+    /** Id de campeón: solo dígitos ASCII, de 1 a {@value #CAMPEON_MAXIMO}; nulo si no viene. */
+    static Integer campeon(String valor) {
+        if (valor == null) {
+            return null;
+        }
+        if (valor.isEmpty() || valor.length() > CAMPEON_LARGO_MAXIMO
+                || !valor.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            throw campeonInvalido();
+        }
+        int id = Integer.parseInt(valor);
+        if (id < 1 || id > CAMPEON_MAXIMO) {
+            throw campeonInvalido();
+        }
+        return id;
+    }
+
+    private static ParametroInvalidoException campeonInvalido() {
+        return new ParametroInvalidoException("Campeón inválido: use un id entre 1 y " + CAMPEON_MAXIMO);
     }
 
     static void validarPagina(int pagina) {
