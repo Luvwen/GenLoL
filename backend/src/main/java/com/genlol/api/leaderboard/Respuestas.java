@@ -25,8 +25,9 @@ final class Respuestas {
 
     /**
      * {@code tier} y {@code ligaPuntos} son los de la cola pedida; {@code solo} y {@code flex}, el detalle
-     * de cada cola (nulo donde no está en Apex). {@code roles} y {@code campeones} quedan vacíos hasta que
-     * haya datos por jugador.
+     * de cada cola (nulo donde no está en Apex). {@code roles} (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY) y
+     * {@code campeones} (ids de campeón como texto) son los del Resumen Apex (KAN-101); vacíos si todavía no
+     * se calculó o no hubo partidas suficientes.
      */
     record Jugador(int rank, String nombreJuego, String etiqueta, Integer iconoId, String region, String tier,
             int ligaPuntos, Cola solo, Cola flex, List<String> roles, List<String> campeones) {
@@ -54,7 +55,8 @@ final class Respuestas {
         Cola pedida = cola(fila.pedida());
         return new Jugador(posicion.rank(), fila.nombreJuego(), fila.etiqueta(), fila.iconoId(), fila.region(),
                 pedida.tier(), pedida.ligaPuntos(), cola == ColaApex.SOLO ? pedida : otra,
-                cola == ColaApex.FLEX ? pedida : otra, List.of(), List.of());
+                cola == ColaApex.FLEX ? pedida : otra, fila.roles(),
+                fila.campeones().stream().map(String::valueOf).toList());
     }
 
     static Cola cola(EntradaApex entrada) {

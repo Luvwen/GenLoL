@@ -36,6 +36,8 @@ public class RiotClient {
     static final String CUENTA_POR_RIOT_ID = "/riot/account/v1/accounts/by-riot-id/{nombre}/{etiqueta}";
     static final String CUENTA_POR_PUUID = "/riot/account/v1/accounts/by-puuid/{puuid}";
     static final String IDS_DE_PARTIDAS = "/lol/match/v5/matches/by-puuid/{puuid}/ids?start={inicio}&count={cantidad}";
+    /** Solo ranked (KAN-101); el {@code type} es fijo, nunca viene de afuera. */
+    static final String IDS_DE_PARTIDAS_RANKED = "/lol/match/v5/matches/by-puuid/{puuid}/ids?type=ranked&count={cantidad}";
     static final String PARTIDA = "/lol/match/v5/matches/{id}";
     static final String CRONOLOGIA = "/lol/match/v5/matches/{id}/timeline";
     static final String RANGOS = "/lol/league/v4/entries/by-puuid/{puuid}";
@@ -140,6 +142,45 @@ public class RiotClient {
         }
         return ejecutar(plataforma.clusterPartidas().host(), "ids_partidas", IDS_DE_PARTIDAS,
                 Map.of("puuid", puuid, "inicio", inicio, "cantidad", cantidad), LISTA_DE_IDS);
+    }
+
+    /**
+     * Match-v5 con baja prioridad (KAN-101): ids de las últimas Partidas ranked de un PUUID que no es el del
+     * usuario que busca, de la más nueva a la más vieja. Mismas reglas que {@link #cuentaPorPuuidSiHayCupo}:
+     * sin cupo inmediato devuelve vacío sin llamar a Riot; 404, 429/5xx/circuito abierto y clave inválida
+     * lanzan {@link RiotException}; un 2xx sin cuerpo, {@link RiotException.RespuestaInvalida}.
+     *
+     * @return los ids (posiblemente ninguno), o vacío si no hubo cupo
+     */
+    public Optional<List<String>> idsDePartidasRankedSiHayCupo(String puuid, Plataforma plataforma, int cantidad) {
+        validar(PUUID, puuid, "PUUID");
+        if (cantidad < 1 || cantidad > 100) {
+            throw new IllegalArgumentException("cantidad entre 1 y 100");
+        }
+        try {
+            List<String> ids = ejecutar(plataforma.clusterPartidas().host(), "ids_partidas_ranked_terceros",
+                    IDS_DE_PARTIDAS_RANKED, Map.of("puuid", puuid, "cantidad", cantidad), LISTA_DE_IDS, true);
+            return Optional.of(sinCuerpoInvalido(ids));
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Match-v5 con baja prioridad (KAN-101): detalle de una Partida de un tercero. Mismas reglas que
+     * {@link #idsDePartidasRankedSiHayCupo}.
+     *
+     * @return la Partida, o vacío si no hubo cupo
+     */
+    public Optional<PartidaRiot> partidaSiHayCupo(String idPartida, Plataforma plataforma) {
+        validar(ID_PARTIDA, idPartida, "id de Partida");
+        try {
+            PartidaRiot partida = ejecutar(plataforma.clusterPartidas().host(), "partida_terceros", PARTIDA,
+                    Map.of("id", idPartida), ParameterizedTypeReference.forType(PartidaRiot.class), true);
+            return Optional.of(sinCuerpoInvalido(partida));
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
     }
 
     /** Match-v5: detalle de una Partida. */

@@ -43,4 +43,21 @@ class RespuestasTest {
         assertThat(respuesta.tamano()).isEqualTo(100);
         assertThat(respuesta.totalPaginas()).isEqualTo(1);
     }
+
+    @Test
+    void devuelveLosRolesYCampeonesDelResumenSinPuuid() throws Exception {
+        var fila = new FilaLeaderboard("la2", entrada("CHALLENGER", 900, 30, 10), null, "Faker", "KR1", 5,
+                List.of("MIDDLE", "TOP"), List.of(157, 238, 7));
+        var vacia = new FilaLeaderboard("la2", entrada("MASTER", 10, 1, 1), null, null, null, null);
+        var datos = new LeaderboardApex(2, null, List.of(new PosicionApex(1, fila), new PosicionApex(2, vacia)));
+
+        var respuesta = Respuestas.de(ColaApex.SOLO, null, 0, datos);
+
+        assertThat(respuesta.jugadores().get(0).roles()).containsExactly("MIDDLE", "TOP");
+        assertThat(respuesta.jugadores().get(0).campeones()).containsExactly("157", "238", "7");
+        assertThat(respuesta.jugadores().get(1).roles()).isEmpty();
+        assertThat(respuesta.jugadores().get(1).campeones()).isEmpty();
+        String json = tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(respuesta);
+        assertThat(json).doesNotContain("puuid").contains("\"roles\":[\"MIDDLE\",\"TOP\"]");
+    }
 }

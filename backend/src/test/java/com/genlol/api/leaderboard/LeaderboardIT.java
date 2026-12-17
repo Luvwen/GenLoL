@@ -195,4 +195,25 @@ class LeaderboardIT {
         }
         assertThat(pedir("?pagina=999").statusCode()).isEqualTo(200);
     }
+
+    @Test
+    void devuelveLosRolesYCampeonesDelResumenYVaciosSiNoHayOEsInsuficiente() throws Exception {
+        sembrar("la2", SOLO, Instant.now(), List.of(new Fila("pA", "CHALLENGER", 900, 1, 1),
+                new Fila("pB", "GRANDMASTER", 500, 1, 1), new Fila("pC", "MASTER", 100, 1, 1)));
+        for (String p : List.of("pA", "pB", "pC")) {
+            nombrar(p, "Jug" + p);
+        }
+        jdbc.update("INSERT INTO apex_resumen (puuid, roles, campeones, partidas_analizadas, calculado_en) "
+                + "VALUES ('pA', ARRAY['MIDDLE','TOP'], ARRAY[157,238,7], 10, now())");
+        jdbc.update("INSERT INTO apex_resumen (puuid, partidas_analizadas, calculado_en) VALUES ('pB', 3, now())");
+
+        JsonNode jugadores = leer("?cola=solo&region=la2").get("jugadores");
+
+        assertThat(jugadores.get(0).get("roles").toString()).isEqualTo("[\"MIDDLE\",\"TOP\"]");
+        assertThat(jugadores.get(0).get("campeones").toString()).isEqualTo("[\"157\",\"238\",\"7\"]");
+        assertThat(jugadores.get(1).get("roles").size()).isZero();
+        assertThat(jugadores.get(1).get("campeones").size()).isZero();
+        assertThat(jugadores.get(2).get("roles").size()).isZero();
+        assertThat(jugadores.get(2).get("campeones").size()).isZero();
+    }
 }

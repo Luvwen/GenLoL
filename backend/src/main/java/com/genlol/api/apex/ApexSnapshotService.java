@@ -70,6 +70,7 @@ public class ApexSnapshotService {
     private final Duration lease;
     private final TransactionOperations lectura;
     private final ApexEnriquecimientoService enriquecimiento;
+    private final ApexResumenService resumen;
     private final Executor ejecutor;
     private final ExecutorService propio;
     private final ConcurrentHashMap<String, Boolean> enCurso = new ConcurrentHashMap<>();
@@ -77,9 +78,9 @@ public class ApexSnapshotService {
     @Autowired
     public ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, PlatformTransactionManager tm,
             @Value("${genlol.apex.ttl:1h}") Duration ttl, @Value("${genlol.apex.lease:5m}") Duration lease,
-            ApexEnriquecimientoService enriquecimiento) {
+            ApexEnriquecimientoService enriquecimiento, ApexResumenService resumen) {
         this(riot, repositorio, transaccionDeLectura(tm), Clock.systemUTC(), ttl, lease,
-                Executors.newVirtualThreadPerTaskExecutor(), enriquecimiento);
+                Executors.newVirtualThreadPerTaskExecutor(), enriquecimiento, resumen);
     }
 
     /** Sin enriquecimiento: solo el snapshot. */
@@ -90,7 +91,15 @@ public class ApexSnapshotService {
 
     ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, TransactionOperations lectura, Clock reloj,
             Duration ttl, Duration lease, Executor ejecutor, ApexEnriquecimientoService enriquecimiento) {
+        this(riot, repositorio, lectura, reloj, ttl, lease, ejecutor, enriquecimiento, null);
+    }
+
+    /** Con enriquecimiento (KAN-90) y Resumen Apex (KAN-101); cualquiera de los dos puede ser nulo. */
+    ApexSnapshotService(RiotClient riot, ApexRepositorio repositorio, TransactionOperations lectura, Clock reloj,
+            Duration ttl, Duration lease, Executor ejecutor, ApexEnriquecimientoService enriquecimiento,
+            ApexResumenService resumen) {
         this.enriquecimiento = enriquecimiento;
+        this.resumen = resumen;
         this.lectura = lectura;
         this.riot = riot;
         this.repositorio = repositorio;
@@ -134,6 +143,7 @@ public class ApexSnapshotService {
                 enriquecimiento.enriquecerSiCorresponde(region, cola);      // KAN-90: no bloquea, tiene su propio lease
             }
         }
+        calcularResumenes();
         return lectura.execute(status -> {
             Map<ColaApex, EstadoColaApex> estados = repositorio.estados(region.codigo());
             return new SnapshotApex(region, estados.get(ColaApex.SOLO), estados.get(ColaApex.FLEX),
@@ -167,6 +177,7 @@ public class ApexSnapshotService {
                 }
             }
         }
+        calcularResumenes();
         List<String> codigos = incluidas.stream().map(Plataforma::codigo).sorted().toList();
         int desde = pagina * TAMANO_LEADERBOARD;
         return lectura.execute(status -> {
@@ -186,6 +197,13 @@ public class ApexSnapshotService {
             }
             return new LeaderboardApex(total, masAntiguo, posiciones);
         });
+    }
+
+    /** KAN-101: un ciclo del Resumen Apex por cluster, sin bloquear y con su propio lease global. */
+    private void calcularResumenes() {
+        if (resumen != null) {
+            resumen.calcularSiCorresponde();
+        }
     }
 
     /** No bloquea: si toca refrescar, lo lanza en otro hilo. */

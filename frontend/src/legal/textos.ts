@@ -54,6 +54,7 @@ const es: Documentos = {
           'El PUUID, que usamos internamente y no mostramos.',
           'El Riot ID (nombre y etiqueta) y el ícono de invocador.',
           'El tier, la división, los puntos de liga (LP), las victorias y derrotas en las colas Solo/Duo y Flex y otros indicadores públicos de la liga, como si está en racha.',
+          'Los roles y los campeones más jugados, calculados de sus últimas 10 partidas ranked; de esas partidas no guardamos nada más.',
         ],
       },
       {
@@ -196,6 +197,7 @@ const en: Documentos = {
           'The PUUID, which we use internally and never display.',
           'The Riot ID (name and tag) and summoner icon.',
           'The tier, division, league points (LP), wins and losses in the Solo/Duo and Flex queues, and other public league indicators, such as whether they are on a winning streak.',
+          'The most played roles and champions, calculated from their last 10 ranked matches; we store nothing else from those matches.',
         ],
       },
       {
