@@ -1197,6 +1197,9 @@
     row-gap: 0;
     align-items: start;
     margin-block: var(--espacio-1);
+    /* Dos líneas compartidas por todas las celdas (subgrid): el ícono agranda la primera línea del nombre y,
+       sin esto, la segunda línea (CS) quedaba más abajo que la de K/D/A y la de partidas. */
+    grid-template-rows: auto auto;
   }
 
   /* Mismo ancho de borde que la fila de excelencia (transparente): no cambia la alineación. */
@@ -1211,6 +1214,9 @@
 
   .fila-campeon__celda {
     display: grid;
+    grid-row: 1 / span 2;
+    grid-template-rows: subgrid;
+    align-items: center;
     /* La separación entre la primera y la segunda línea la da el line-height. */
     gap: 0;
     min-width: 0;
@@ -1896,10 +1902,24 @@
       padding-right: 0;
     }
 
-    /* Una métrica por línea: el alto alcanza y deja lugar a los íconos más grandes. */
+    /* Una métrica por línea, en dos columnas (etiqueta y valor): los valores quedan alineados entre sí. */
     .fila-partida__metricas {
-      grid-template-columns: auto;
-      gap: 0;
+      grid-template-columns: auto auto;
+      gap: 0 var(--espacio-1);
+    }
+
+    .fila-partida__kda {
+      grid-column: 1 / -1;
+    }
+
+    .fila-partida__metrica {
+      display: contents;
+    }
+
+    .fila-partida__metrica dt,
+    .fila-partida__metrica dd {
+      font-size: var(--texto-xs);
+      white-space: nowrap;
     }
 
     /* La marca va debajo del Puesto: al lado pisaría las métricas. */

@@ -367,8 +367,10 @@ test('filtro de campeón buscable: top 5 de la cola, búsqueda sin tildes, tecla
     await page.setViewportSize({ width: ancho, height: 900 })
     await page.goto('/perfil/la2/Jugador%20Uno-LAS')
     await expect(page.getByRole('heading', { name: 'Resumen de las 7 Partidas' })).toBeVisible()
-    // V/D y % de victorias con el color de la escala: 3 de 7 = 43 % → nivel 2.
-    await expect(page.locator('.resumen-historial dd').first()).toHaveClass(/nivel-2/)
+    // % de victorias con el color de la escala: 3 de 7 = 43 % → nivel 2. V y D usan colores fijos (KAN-85).
+    await expect(page.locator('.resumen-historial dd').nth(1)).toHaveClass(/nivel-2/)
+    await expect(page.locator('.resumen-historial__vd .nivel-8')).toBeVisible()
+    await expect(page.locator('.resumen-historial__vd .nivel-1')).toBeVisible()
 
     const campo = page.getByRole('combobox', { name: 'Campeón' })
     await campo.click()
