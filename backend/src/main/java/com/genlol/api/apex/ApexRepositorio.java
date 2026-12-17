@@ -1,5 +1,6 @@
 package com.genlol.api.apex;
 
+import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -12,6 +13,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import com.genlol.api.riot.ColaApex;
 
@@ -285,7 +287,7 @@ public class ApexRepositorio {
     void guardarResumen(String puuid, ResumenApex resumen, Instant ahora) {
         String roles = "{" + String.join(",", resumen.roles()) + "}";      // solo nombres de Rol
         String campeones = "{" + resumen.campeones().stream().map(String::valueOf)
-                .collect(java.util.stream.Collectors.joining(",")) + "}";      // solo enteros
+                .collect(Collectors.joining(",")) + "}";      // solo enteros
         tx.executeWithoutResult(s -> {
             asegurarJugador(puuid);
             jdbc.sql("""
@@ -431,12 +433,12 @@ public class ApexRepositorio {
 
     /** Un {@code text[]} de la fila; vacío si no hay resumen (LEFT JOIN nulo). */
     private static List<String> textos(ResultSet rs, String columna) throws SQLException {
-        java.sql.Array valor = rs.getArray(columna);
+        Array valor = rs.getArray(columna);
         return valor == null ? List.of() : List.of((String[]) valor.getArray());
     }
 
     private static List<Integer> enteros(ResultSet rs, String columna) throws SQLException {
-        java.sql.Array valor = rs.getArray(columna);
+        Array valor = rs.getArray(columna);
         return valor == null ? List.of() : List.of((Integer[]) valor.getArray());
     }
 

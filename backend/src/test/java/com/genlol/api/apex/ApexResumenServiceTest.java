@@ -115,6 +115,7 @@ class ApexResumenServiceTest {
         verify(repositorio, never()).guardarResumen(anyString(), any(), any());
         verify(repositorio, never()).registrarFallaResumen(anyString(), any());
         verify(riot, never()).partidaSiHayCupo("LA2_5", LA2);
+        verify(repositorio, never()).guardarTurnoResumen(anyInt());     // el mismo jugador se retoma en el próximo ciclo
     }
 
     @Test

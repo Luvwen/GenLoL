@@ -84,7 +84,7 @@ const es: Documentos = {
         titulo: 'Cuánto tiempo los guardamos',
         parrafos: [
           'No hay un plazo fijo: guardamos los Perfiles, su historial de rangos y las partidas mientras el servicio los use para mostrar estadísticas, igual que otros sitios de estadísticas del juego. Los eliminamos cuando lo pide su titular o cuando Riot Games nos informa que un jugador pidió borrar sus datos.',
-          'En el ranking, el tier, los LP y las victorias y derrotas se reemplazan en cada actualización. El Riot ID, el ícono y el PUUID de los jugadores del ranking siguen la misma regla que los Perfiles: sin plazo fijo, y los eliminamos a pedido del titular o cuando Riot Games nos informa una baja.',
+          'En el ranking, el tier, los LP y las victorias y derrotas se reemplazan en cada actualización. El Riot ID, el ícono, el PUUID y los roles y campeones más jugados (que se recalculan periódicamente) de los jugadores del ranking siguen la misma regla que los Perfiles: sin plazo fijo, y los eliminamos a pedido del titular o cuando Riot Games nos informa una baja.',
         ],
       },
       {
@@ -227,7 +227,7 @@ const en: Documentos = {
         titulo: 'How long we keep it',
         parrafos: [
           'There is no fixed period: we keep profiles, their rank history and matches for as long as the service uses them to show statistics, like other game statistics sites. We delete them when the owner asks, or when Riot Games tells us a player has requested deletion of their data.',
-          'On the leaderboard, tier, LP and wins and losses are replaced on every update. The Riot ID, icon and PUUID of leaderboard players follow the same rule as profiles: no fixed period, and we delete them when the owner asks or when Riot Games notifies us of a deletion request.',
+          'On the leaderboard, tier, LP and wins and losses are replaced on every update. The Riot ID, icon, PUUID and most played roles and champions (recalculated periodically) of leaderboard players follow the same rule as profiles: no fixed period, and we delete them when the owner asks or when Riot Games notifies us of a deletion request.',
         ],
       },
       {

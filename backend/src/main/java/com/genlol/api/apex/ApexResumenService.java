@@ -135,8 +135,11 @@ public class ApexResumenService {
                 Plataforma region = TURNOS.get(indice);
                 Optional<String> puuid = repositorio.siguienteParaResumen(region.codigo(), ahora, ttl);
                 if (puuid.isPresent()) {
-                    repositorio.guardarTurnoResumen((indice + 1) % TURNOS.size());
                     Resultado resultado = resumir(puuid.get(), region);
+                    if (resultado != Resultado.CORTE) {
+                        // Un corte (sin cupo o 429) no avanza el turno: el mismo jugador se retoma entero en el próximo ciclo.
+                        repositorio.guardarTurnoResumen((indice + 1) % TURNOS.size());
+                    }
                     log.info("Resumen Apex: región={} resultado={} duración={} ms", region.codigo(), resultado,
                             Duration.ofNanos(System.nanoTime() - inicio).toMillis());
                     return;
