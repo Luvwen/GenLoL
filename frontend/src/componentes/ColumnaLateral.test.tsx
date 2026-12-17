@@ -156,6 +156,19 @@ describe('resúmenes', () => {
     )
   })
 
+  it('encabezado de columnas Campeón, K/D/A, W/L y Nota, solo visual (KAN-104)', () => {
+    const { container } = renderizar(<ResumenCampeones campeones={[campeon({})]} region="la2" riotId={RIOT_ID} />)
+    const encabezado = container.querySelector('.fila-campeon--encabezado')!
+    expect(Array.from(encabezado.children).map((c) => c.textContent)).toEqual(['Campeón', 'K/D/A', 'W/L', 'Nota'])
+    expect(encabezado.closest('li')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('sin campeones no hay encabezado (KAN-104)', () => {
+    const { container } = renderizar(<ResumenCampeones campeones={[]} region="la2" riotId={RIOT_ID} />)
+    expect(container.querySelector('.fila-campeon--encabezado')).toBeNull()
+  })
+
   it('la Nota va en una 4ª columna, después de WR/partidas, y no en la columna del campeón', () => {
     renderizar(<ResumenCampeones campeones={[campeon({})]} region="la2" riotId={RIOT_ID} />)
     const celdas = Array.from(screen.getByRole('link').querySelectorAll(':scope > .fila-campeon__celda'))
