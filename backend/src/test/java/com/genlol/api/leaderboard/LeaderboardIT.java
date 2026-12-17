@@ -50,6 +50,7 @@ class LeaderboardIT {
                 + "refresco_tomado_en = NULL, fallas_consecutivas = 0, enriquecimiento_tomado_en = NULL, "
                 + "proximo_intento_en = ?", Timestamp.from(Instant.now().plusSeconds(3600)));   // sin refresco a Riot
         jdbc.update("DELETE FROM apex_snapshot");
+        jdbc.update("DELETE FROM apex_resumen");
         jdbc.update("DELETE FROM apex_jugador");
     }
 
@@ -215,5 +216,122 @@ class LeaderboardIT {
         assertThat(jugadores.get(1).get("campeones").size()).isZero();
         assertThat(jugadores.get(2).get("roles").size()).isZero();
         assertThat(jugadores.get(2).get("campeones").size()).isZero();
+    }
+
+    private void resumir(String puuid, String roles, String campeones) {
+        jdbc.update("INSERT INTO apex_resumen (puuid, roles, campeones, partidas_analizadas, calculado_en) "
+                + "VALUES (?, " + roles + ", " + campeones + ", 10, now())", puuid);
+    }
+
+    /** pA y pC con resumen completo, pB solo TOP, pD sin fila de resumen y pE con resumen vacío (insuficiente). */
+    private void sembrarFiltrables() {
+        sembrar("la2", SOLO, Instant.now(), List.of(new Fila("pA", "CHALLENGER", 900, 1, 1),
+                new Fila("pB", "GRANDMASTER", 500, 1, 1), new Fila("pC", "MASTER", 500, 1, 1),
+                new Fila("pD", "MASTER", 400, 1, 1), new Fila("pE", "MASTER", 300, 1, 1)));
+        for (String p : List.of("pA", "pB", "pC", "pD", "pE")) {
+            nombrar(p, "Jug" + p);
+        }
+        resumir("pA", "ARRAY['MIDDLE','TOP']", "ARRAY[157,238,7]");
+        resumir("pB", "ARRAY['TOP']", "ARRAY[86]");
+        resumir("pC", "ARRAY['JUNGLE']", "ARRAY[157,11]");
+        jdbc.update("INSERT INTO apex_resumen (puuid, partidas_analizadas, calculado_en) VALUES ('pE', 3, now())");
+    }
+
+    @Test
+    void filtraPorRolSinDistinguirMayusculasYDejaFueraALosSinResumen() throws Exception {
+        sembrarFiltrables();
+
+        for (String consulta : List.of("?region=la2&rol=TOP", "?region=la2&rol=top", "?region=la2&rol=Top")) {
+            JsonNode top = leer(consulta);
+            assertThat(nombres(top)).as(consulta).containsExactly("JugpA", "JugpB");
+            assertThat(top.get("total").asInt()).isEqualTo(2);
+            assertThat(top.get("jugadores").get(1).get("rank").asInt()).isEqualTo(2);
+        }
+        assertThat(nombres(leer("?region=la2&rol=middle"))).containsExactly("JugpA");        // segundo rol de pA
+        assertThat(nombres(leer("?region=la2&rol=JUNGLE"))).containsExactly("JugpC");
+        assertThat(nombres(leer("?region=la2&rol=UTILITY"))).isEmpty();
+
+        JsonNode sin = leer("?region=la2");                  // sin filtro siguen todos, también sin resumen
+        assertThat(nombres(sin)).containsExactly("JugpA", "JugpB", "JugpC", "JugpD", "JugpE");
+        assertThat(sin.get("total").asInt()).isEqualTo(5);
+    }
+
+    @Test
+    void filtraPorCampeonIncluidoElTercerPuesto() throws Exception {
+        sembrarFiltrables();
+
+        assertThat(nombres(leer("?region=la2&campeon=157"))).containsExactly("JugpA", "JugpC");
+        assertThat(nombres(leer("?region=la2&campeon=7"))).containsExactly("JugpA");          // 3.er campeón
+        assertThat(nombres(leer("?region=la2&campeon=86"))).containsExactly("JugpB");
+        JsonNode ninguno = leer("?region=la2&campeon=999");
+        assertThat(nombres(ninguno)).isEmpty();
+        assertThat(ninguno.get("total").asInt()).isZero();
+    }
+
+    @Test
+    void combinaRolYCampeonConAnd() throws Exception {
+        sembrarFiltrables();
+
+        assertThat(nombres(leer("?region=la2&rol=TOP&campeon=157"))).containsExactly("JugpA");
+        assertThat(nombres(leer("?region=la2&rol=jungle&campeon=157"))).containsExactly("JugpC");
+        JsonNode vacio = leer("?region=la2&rol=JUNGLE&campeon=86");
+        assertThat(nombres(vacio)).isEmpty();
+        assertThat(vacio.get("total").asInt()).isZero();
+        assertThat(nombres(leer("?rol=TOP&campeon=157&cola=solo"))).containsExactly("JugpA");   // sin región
+    }
+
+    @Test
+    void conFiltroElTotalYLasPaginasSonConsistentesYElRankContinua() throws Exception {
+        List<Fila> filas = new ArrayList<>();
+        for (int i = 0; i < 250; i++) {
+            filas.add(new Fila(String.format("p%03d", i), "MASTER", 2000 - i, 10, 10));
+        }
+        sembrar("la2", SOLO, Instant.now(), filas);
+        for (int i = 0; i < 250; i++) {
+            String puuid = String.format("p%03d", i);
+            nombrar(puuid, "J" + i);
+            resumir(puuid, i % 5 == 0 ? "ARRAY['BOTTOM']" : "ARRAY['TOP']", "ARRAY[" + (i % 5 == 0 ? 22 : 157) + "]");
+        }
+
+        JsonNode primera = leer("?region=la2&rol=top");
+        JsonNode segunda = leer("?region=la2&rol=top&pagina=1");
+        JsonNode tercera = leer("?region=la2&rol=top&pagina=2");
+
+        assertThat(primera.get("total").asInt()).isEqualTo(200);
+        assertThat(primera.get("totalPaginas").asInt()).isEqualTo(2);
+        assertThat(primera.get("jugadores")).hasSize(100);
+        assertThat(segunda.get("jugadores")).hasSize(100);
+        assertThat(tercera.get("jugadores")).isEmpty();
+        assertThat(tercera.get("total").asInt()).isEqualTo(200);
+        assertThat(segunda.get("jugadores").get(0).get("rank").asInt()).isEqualTo(101);
+        assertThat(segunda.get("jugadores").get(99).get("rank").asInt()).isEqualTo(200);
+        assertThat(nombres(primera).get(0)).isEqualTo("J1");        // J0 es BOTTOM: queda fuera
+        List<String> todos = new ArrayList<>(nombres(primera));
+        todos.addAll(nombres(segunda));
+        assertThat(todos).doesNotHaveDuplicates().hasSize(200);
+
+        assertThat(leer("?region=la2&rol=bottom").get("total").asInt()).isEqualTo(50);
+        assertThat(leer("?region=la2&campeon=22").get("total").asInt()).isEqualTo(50);
+        assertThat(leer("?region=la2&rol=top&campeon=22").get("total").asInt()).isZero();
+    }
+
+    @Test
+    void losFiltrosInvalidosDan400SinEcoYUnaInyeccionNoTocaLaTabla() throws Exception {
+        sembrarFiltrables();
+        int resumenes = jdbc.queryForObject("SELECT count(*) FROM apex_resumen", Integer.class);
+
+        for (String consulta : List.of("?rol=support", "?rol=", "?rol=top&rol=jungle", "?rol=TOP%2CJUNGLE",
+                "?rol=top%27%3B%20DROP%20TABLE%20apex_resumen%3B--", "?rol=%27%20OR%201%3D1%20--",
+                "?campeon=abc", "?campeon=0", "?campeon=-1", "?campeon=10001", "?campeon=99999999999999999999",
+                "?campeon=" + "9".repeat(300), "?campeon=1&campeon=2", "?campeon=1.5",
+                "?campeon=7%3B%20DROP%20TABLE%20apex_resumen%3B--", "?campeon=7%20OR%201%3D1")) {
+            var respuesta = pedir(consulta);
+            assertThat(respuesta.statusCode()).as(consulta).isEqualTo(400);
+            assertThat(respuesta.body()).contains("\"codigo\":\"PARAMETRO_INVALIDO\"");
+            assertThat(respuesta.body()).doesNotContain("support").doesNotContain("DROP").doesNotContain("OR 1")
+                    .doesNotContain("abc").doesNotContain("99999");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM apex_resumen", Integer.class)).isEqualTo(resumenes);
+        assertThat(pedir("?rol=TOP&campeon=10000").statusCode()).isEqualTo(200);
     }
 }
