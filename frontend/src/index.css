@@ -1173,9 +1173,12 @@
   }
 
   /* Campeones más jugados (KAN-57): nombre y CS · KDA y K/D/A · % y partidas · Nota (KAN-74), con separador entre filas.
-     Las columnas 2 a 4 se ajustan a su contenido y quedan alineadas entre filas (subgrid). */
+     Las columnas quedan alineadas entre filas (subgrid) y repartidas en todo el ancho: el nombre se lleva
+     el ancho que necesita (se corta con "…" solo si no entra) y KDA, % y Nota se reparten el resto, con su
+     contenido centrado. Con el nombre en 1fr y los números en auto, los números quedaban apretados contra
+     el borde derecho. */
   .lista-lateral--campeones {
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, max-content) repeat(2, minmax(max-content, 1fr)) minmax(max-content, 0.6fr);
     gap: 0 var(--espacio-2);
   }
 
@@ -1226,9 +1229,9 @@
   }
 
   .fila-campeon__celda--numero {
-    justify-items: end;
+    justify-items: center;
     font-weight: 600;
-    text-align: end;
+    text-align: center;
     white-space: nowrap;
   }
 
@@ -1922,17 +1925,23 @@
       white-space: nowrap;
     }
 
-    /* La marca va debajo del Puesto: al lado pisaría las métricas. */
+    /* La marca va debajo del Puesto: al lado pisaría las métricas. Nota, Puesto y marca van centrados en
+       el espacio libre entre las métricas y los jugadores (pegados a la derecha quedaban junto a los retratos). */
     .fila-partida__nota {
       flex-direction: column;
-      align-items: end;
+      align-items: center;
+      justify-self: center;
       gap: 0;
     }
 
     .fila-partida .calificacion {
       display: grid;
-      justify-items: end;
+      justify-items: center;
       gap: 0;
+    }
+
+    .fila-partida__nota .etiqueta {
+      text-align: center;
     }
 
     .fila-partida .calificacion__nota {
