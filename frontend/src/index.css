@@ -1273,6 +1273,35 @@
     white-space: nowrap;
   }
 
+  /* Encabezado de columnas (KAN-104): misma grilla y mismos bordes que las filas, para que cada título
+     quede alineado con su columna; una sola línea, en el tono de las etiquetas, y sin efecto al pasar el mouse. */
+  .fila-campeon--encabezado {
+    margin-block: 0;
+    padding-block: var(--espacio-1);
+    color: var(--texto-suave);
+
+    &:hover {
+      background-color: transparent;
+    }
+
+    & .fila-campeon__celda {
+      font-size: var(--texto-xs);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Los títulos de los números no definen el ancho de su columna (lo definen los datos): "Nota" es más
+       ancho que "9,4" y, en la columna angosta, le quitaba lugar al nombre del campeón. La celda mide 0 y va
+       en el centro de la columna; el título desborda lo mismo hacia cada lado y queda centrado. */
+    & .fila-campeon__celda--numero {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      justify-self: center;
+      width: 0;
+    }
+  }
+
   .lista-lateral__nombre {
     overflow-wrap: anywhere;
     font-size: var(--texto-sm);
@@ -1455,7 +1484,8 @@
 
   .historial {
     display: grid;
-    gap: var(--espacio-2);
+    /* 1 px más que el espacio estándar entre cards (KAN-104). */
+    gap: calc(var(--espacio-2) + 1px);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -1743,6 +1773,37 @@
     color: var(--texto-suave);
   }
 
+  /* Los dos grupos de métricas (KAN-104) no arman caja propia salvo en el historial ancho: sus métricas
+     se intercalan con `order` en el orden de siempre (K/D/A, Ratio, CS/min, KP, Daño). Cuando la métrica
+     es display: contents (fila ancha), el orden va en su etiqueta y su valor. */
+  .fila-partida__grupo {
+    display: contents;
+  }
+
+  .fila-partida__kda {
+    order: 1;
+  }
+
+  .fila-partida__metrica--ratio,
+  .fila-partida__metrica--ratio > * {
+    order: 2;
+  }
+
+  .fila-partida__metrica--cs,
+  .fila-partida__metrica--cs > * {
+    order: 3;
+  }
+
+  .fila-partida__metrica--kp,
+  .fila-partida__metrica--kp > * {
+    order: 4;
+  }
+
+  .fila-partida__metrica--dano,
+  .fila-partida__metrica--dano > * {
+    order: 5;
+  }
+
   .fila-partida__nota {
     grid-area: nota;
     display: flex;
@@ -1975,19 +2036,46 @@
   }
 
   /*
-   * Historial más ancho (p. ej. 1920 × 1080 con o sin escala): métricas en tres líneas, como el bloque
-   * de juego. K/D/A arriba y debajo dos pares por línea (Ratio y CS/min; KP y Daño) en cuatro columnas
-   * alineadas. Cinco líneas llenaban todo el alto de la fila y dejaban un hueco grande antes de la Nota;
-   * por debajo de este ancho las cuatro columnas no entran y pisarían la Nota.
+   * Historial más ancho (p. ej. 1920 × 1080 con o sin escala), KAN-104: las métricas son dos columnas
+   * propias de la fila, de tres líneas como el bloque de juego. Una con K/D/A, Ratio KDA y KP; otra con
+   * CS/min y Daño a la altura de Ratio y KP. El espacio libre se reparte en partes iguales (pistas 1fr
+   * vacías) entre esa columna, la Nota y los jugadores, así la columna nueva queda equidistante de sus
+   * vecinas. Por debajo de este ancho no entran y pisarían la Nota.
    */
   @container historial (min-width: 52rem) {
-    .fila-partida__metricas {
-      grid-template-columns: repeat(4, auto);
+    .fila-partida {
+      grid-template-columns:
+        minmax(8rem, max-content) var(--espacio-3) auto var(--espacio-3) auto
+        minmax(var(--espacio-3), 1fr) auto minmax(var(--espacio-3), 1fr) auto minmax(var(--espacio-3), 1fr);
+      grid-template-areas: 'juego . build . metricas . extra . nota .';
+      column-gap: 0;
+      /* El último hueco (1fr) hace de margen derecho: es igual a los otros dos. */
+      padding-right: 0;
     }
 
-    /* Separación entre los dos pares (CS/min y Daño son el 3.º y 5.º hijo). */
-    .fila-partida__metrica:nth-child(odd) dt {
-      padding-inline-start: var(--espacio-2);
+    .fila-partida__metricas {
+      display: contents;
+    }
+
+    .fila-partida__grupo {
+      grid-area: metricas;
+      display: grid;
+      grid-template-columns: auto auto;
+      align-items: baseline;
+      gap: 0 var(--espacio-1);
+      margin: 0;
+      line-height: 1.2;
+    }
+
+    /* Primera línea vacía, del alto de la de K/D/A: CS/min y Daño quedan a la altura de Ratio y KP. */
+    .fila-partida__grupo--secundario {
+      grid-area: extra;
+
+      &::before {
+        content: '';
+        grid-column: 1 / -1;
+        height: calc(var(--texto-sm) * 1.2);
+      }
     }
   }
 

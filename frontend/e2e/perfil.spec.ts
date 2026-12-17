@@ -199,7 +199,7 @@ test('Perfil v2 completo: columna lateral con cambio de cola y link de campeón,
     expect(await emblema.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
     await expect(lateral.getByText('Compa#LAS')).toBeVisible()
     // Campeones (KAN-57): CS y K/D/A por Partida, separador entre filas y borde de excelencia con Nota ≥ 9.
-    const filasCampeon = lateral.locator('.fila-campeon')
+    const filasCampeon = lateral.locator('a.fila-campeon')
     await expect(filasCampeon.nth(0)).toContainText('152 CS (6,8/min)')
     await expect(filasCampeon.nth(0)).toContainText('7,1/4,2/8,0')
     await expect(filasCampeon.nth(0)).not.toHaveClass(/borde-excelencia/)
@@ -440,6 +440,8 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
     // mide ~837 px, apenas sobre el umbral de 52rem: es el caso más justo para que entren sin pisar la Nota.
     [1536, 96],
     [1920, 96],
+    // Justo sobre el umbral de 52rem (historial de ~832 px): el caso más justo para la columna CS/min · Daño.
+    [1531, 96],
     [360, 150],
   ]) {
     await page.setViewportSize({ width: ancho, height: 900 })
@@ -465,11 +467,45 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
       }),
     )
     expect(await encimados(), `elementos encimados a ${ancho}px`).toEqual([])
-    // Historial ancho: métricas en cuatro columnas (K/D/A; Ratio y CS/min; KP y Daño), no una por línea.
-    const columnasMetricas = await filas.nth(0).locator('.fila-partida__metricas').evaluate((dl) => getComputedStyle(dl).gridTemplateColumns.split(' ').length)
-    expect(columnasMetricas, `columnas de métricas a ${ancho}px`).toBe(ancho >= 1536 ? 4 : ancho > 360 ? 2 : 3)
-    // Fila ancha: Nota y Puesto centrados en el espacio entre las métricas y los jugadores, no pegados a los retratos.
-    if (ancho > 360) {
+    // 1 px más que --espacio-2 (8 px) entre cards (KAN-104).
+    const huecos = await filas.evaluateAll((lis) => lis.slice(1).map((li, i) => li.getBoundingClientRect().top - lis[i].getBoundingClientRect().bottom))
+    for (const h of huecos) expect(h, `hueco entre cards a ${ancho}px`).toBeCloseTo(9, 0)
+
+    if (ancho >= 1531) {
+      // Historial ancho (KAN-104): CS/min y Daño son una columna propia, a la derecha de K/D/A · Ratio · KP,
+      // y queda el mismo espacio entre esa columna, la Nota y el borde de la fila (los jugadores).
+      const medidas = await filas.evaluateAll((lis) =>
+        lis.map((li) => {
+          const caja = (s: string) => li.querySelector(s)!.getBoundingClientRect()
+          const a = caja('.fila-partida__grupo')
+          const b = caja('.fila-partida__grupo--secundario')
+          const nota = caja('.fila-partida__nota')
+          const fila = caja('.fila-partida')
+          const linea = (s: string) => Math.round(caja(s).top)
+          return {
+            separadas: b.left > a.right,
+            huecos: [b.left - a.right, nota.left - b.right, fila.right - nota.right],
+            // CS/min a la altura de Ratio y Daño a la de KP.
+            alturas: [linea('.fila-partida__metrica--cs dd') - linea('.fila-partida__metrica--ratio dd'), linea('.fila-partida__metrica--dano dd') - linea('.fila-partida__metrica--kp dd')],
+          }
+        }),
+      )
+      for (const m of medidas) {
+        expect(m.separadas, `columna CS/min · Daño propia a ${ancho}px`).toBe(true)
+        expect(Math.max(...m.huecos) - Math.min(...m.huecos), `columna equidistante a ${ancho}px (${m.huecos.join(', ')})`).toBeLessThanOrEqual(1)
+        for (const d of m.alturas) expect(Math.abs(d), `CS/min y Daño alineados con Ratio y KP a ${ancho}px`).toBeLessThanOrEqual(1)
+      }
+    } else {
+      // Más angosto, como antes: una métrica por línea (2 columnas) o dos líneas en móvil (3 columnas).
+      const columnasMetricas = await filas.nth(0).locator('.fila-partida__metricas').evaluate((dl) => getComputedStyle(dl).gridTemplateColumns.split(' ').length)
+      expect(columnasMetricas, `columnas de métricas a ${ancho}px`).toBe(ancho > 360 ? 2 : 3)
+      const orden = await filas.nth(0).locator('.fila-partida__metricas dt:not(.solo-lector)').evaluateAll((dts) =>
+        dts.toSorted((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top || x.getBoundingClientRect().left - y.getBoundingClientRect().left).map((d) => d.textContent),
+      )
+      expect(orden, `orden de las métricas a ${ancho}px`).toEqual(['Ratio KDA', 'CS/min', 'KP', 'Daño'])
+    }
+    // Fila de 1440: Nota y Puesto centrados en el espacio entre las métricas y los jugadores, no pegados a los retratos.
+    if (ancho > 360 && ancho < 1531) {
       const desvios = await filas.evaluateAll((lis) =>
         lis.map((li) => {
           const caja = (s: string) => li.querySelector(s)!.getBoundingClientRect()

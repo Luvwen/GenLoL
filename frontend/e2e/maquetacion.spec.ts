@@ -114,12 +114,12 @@ for (const ancho of ANCHOS) {
       await page.setViewportSize({ width: ancho, height: 900 })
       await page.goto('/perfil/la2/Jugador%20Uno-LAS')
       await expect(page.locator('.historial > li')).toHaveCount(4)
-      await expect(page.locator('.fila-campeon')).toHaveCount(3)
+      await expect(page.locator('a.fila-campeon')).toHaveCount(3)
       await expect(page.locator('.historial__personaje .campeon__nombre').first()).toHaveText('Aurelion Sol')
     })
 
     test('campeones: KDA, WR y nota alineados entre filas y en la misma línea', async ({ page }) => {
-      const celdas = await page.locator('.fila-campeon').evaluateAll((filas) =>
+      const celdas = await page.locator('a.fila-campeon').evaluateAll((filas) =>
         filas.map((f) =>
           [...f.children].slice(1).map((c) => {
             const caja = c.getBoundingClientRect()
@@ -137,8 +137,40 @@ for (const ancho of ANCHOS) {
       }
     })
 
+    test('campeones: encabezado Campeón, K/D/A, W/L y Nota alineado con sus columnas (KAN-104)', async ({ page }) => {
+      const encabezado = page.locator('.fila-campeon--encabezado')
+      await expect(encabezado).toHaveText(['CampeónK/D/AW/LNota'])
+      const medidas = await page.locator('.lista-lateral--campeones').evaluate((ol) => {
+        const celdas = (s: string) => [...ol.querySelector(s)!.children].map((c) => c.getBoundingClientRect())
+        const textos = [...ol.querySelectorAll('.fila-campeon--encabezado > *')].map((c) => {
+          const rango = document.createRange()
+          rango.selectNodeContents(c)
+          return rango.getBoundingClientRect()
+        })
+        const valores = [...ol.querySelector('a.fila-campeon')!.children].slice(1).map((c) => c.firstElementChild!.getBoundingClientRect())
+        return { encabezado: celdas('.fila-campeon--encabezado'), fila: celdas('a.fila-campeon'), textos, valores, nombre: ol.querySelector('a.fila-campeon .fila-campeon__nombre')!.getBoundingClientRect() }
+      })
+      // Mismas columnas que las filas: la del nombre con los mismos bordes; las de números (celdas de 0 px,
+      // para que el título no ensanche la columna) en el centro de la columna.
+      expect(Math.abs(medidas.encabezado[0].left - medidas.fila[0].left), 'columna 1: borde izquierdo').toBeLessThanOrEqual(1)
+      expect(Math.abs(medidas.encabezado[0].right - medidas.fila[0].right), 'columna 1: borde derecho').toBeLessThanOrEqual(1)
+      medidas.encabezado.slice(1).forEach((c, i) => {
+        const f = medidas.fila[i + 1]
+        expect(Math.abs(c.left + c.width / 2 - (f.left + f.width / 2)), `columna ${i + 2}: centro`).toBeLessThanOrEqual(1)
+      })
+      // "Campeón" arranca donde el nombre; K/D/A, W/L y Nota, centrados sobre su valor.
+      expect(Math.abs(medidas.textos[0].left - medidas.nombre.left)).toBeLessThanOrEqual(1)
+      medidas.valores.forEach((v, i) => {
+        const t = medidas.textos[i + 1]
+        expect(Math.abs(t.left + t.width / 2 - (v.left + v.width / 2)), `título ${i + 2} centrado sobre su valor`).toBeLessThanOrEqual(1)
+      })
+      // Solo visual: los lectores no lo leen como un campeón más.
+      await expect(page.locator('.lista-lateral--campeones > li').first()).toHaveAttribute('aria-hidden', 'true')
+      expect(await page.locator('.lista-lateral--campeones').getByRole('link').count()).toBe(3)
+    })
+
     test('campeones: KDA, % y Nota repartidos en el ancho, con el valor centrado en su columna', async ({ page }) => {
-      const medidas = await page.locator('.fila-campeon').first().evaluate((f) => {
+      const medidas = await page.locator('a.fila-campeon').first().evaluate((f) => {
         const celdas = [...f.children].map((c) => c.getBoundingClientRect())
         const valores = [...f.children].slice(1).map((c) => c.firstElementChild!.getBoundingClientRect())
         return { fila: f.getBoundingClientRect(), celdas, valores }

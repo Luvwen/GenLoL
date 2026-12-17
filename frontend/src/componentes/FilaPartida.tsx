@@ -99,18 +99,24 @@ export function FilaPartida({
             </span>
           </div>
 
-          <dl className="fila-partida__metricas">
-            <div className="fila-partida__kda">
-              <dt className="solo-lector">{t('partida.kda')}</dt>
-              <dd>
-                {partida.asesinatos} / {partida.muertes} / {partida.asistencias}
-              </dd>
-            </div>
-            <Metrica etiqueta={t('partida.ratio')} valor={formatoNumero(ratio(partida), idioma, 2)} />
-            <Metrica etiqueta={t('partida.csMin')} valor={partida.csPorMinuto == null ? null : formatoNumero(partida.csPorMinuto, idioma, 1)} />
-            <Metrica etiqueta={t('partida.kp')} valor={partida.kp == null ? null : formatoPorcentaje(partida.kp / 100, idioma)} />
-            <Metrica etiqueta={t('partida.dano')} valor={partida.dano == null ? null : formatoNumero(partida.dano, idioma)} />
-          </dl>
+          {/* Dos grupos (KAN-104): K/D/A, Ratio y KP; CS/min y Daño. Con el historial ancho cada grupo es una
+              columna propia; más angosto se intercalan con `order` y se ven como antes. */}
+          <div className="fila-partida__metricas">
+            <dl className="fila-partida__grupo">
+              <div className="fila-partida__kda">
+                <dt className="solo-lector">{t('partida.kda')}</dt>
+                <dd>
+                  {partida.asesinatos} / {partida.muertes} / {partida.asistencias}
+                </dd>
+              </div>
+              <Metrica clase="ratio" etiqueta={t('partida.ratio')} valor={formatoNumero(ratio(partida), idioma, 2)} />
+              <Metrica clase="kp" etiqueta={t('partida.kp')} valor={partida.kp == null ? null : formatoPorcentaje(partida.kp / 100, idioma)} />
+            </dl>
+            <dl className="fila-partida__grupo fila-partida__grupo--secundario">
+              <Metrica clase="cs" etiqueta={t('partida.csMin')} valor={partida.csPorMinuto == null ? null : formatoNumero(partida.csPorMinuto, idioma, 1)} />
+              <Metrica clase="dano" etiqueta={t('partida.dano')} valor={partida.dano == null ? null : formatoNumero(partida.dano, idioma)} />
+            </dl>
+          </div>
 
           <div className="fila-partida__nota">
             <Calificacion partida={partida} />
@@ -157,9 +163,9 @@ export function FilaPartida({
 /** KDA como cociente; con 0 muertes se divide por 1, como hace el cliente del juego. */
 const ratio = (p: PartidaResumen) => (p.asesinatos + p.asistencias) / Math.max(1, p.muertes)
 
-function Metrica({ etiqueta, valor }: { etiqueta: string; valor: string | null }) {
+function Metrica({ clase, etiqueta, valor }: { clase: 'ratio' | 'kp' | 'cs' | 'dano'; etiqueta: string; valor: string | null }) {
   return (
-    <div className="fila-partida__metrica">
+    <div className={`fila-partida__metrica fila-partida__metrica--${clase}`}>
       <dt>{etiqueta}</dt>
       <dd>{valor ?? '–'}</dd>
     </div>
