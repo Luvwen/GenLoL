@@ -63,6 +63,7 @@ export function Leaderboard() {
 
   const vigente = resultado?.clave === clave ? resultado : null
   const datos = vigente?.datos ?? null
+  const vacio = datos !== null && datos.jugadores.length === 0
 
   const reintentar = useCallback(() => setIntento((n) => n + 1), [])
 
@@ -91,18 +92,27 @@ export function Leaderboard() {
         campeon={campeon}
         onCampeon={(c) => cambiarUrl('campeon', c === undefined ? undefined : String(c))}
       />
-      <div className="leaderboard__parcial" role="status">
-        {hayFiltro && <p>{t('leaderboard.parcial')}</p>}
-      </div>
+      {hayFiltro && (
+        <p className="leaderboard__parcial" aria-hidden="true">
+          {t('leaderboard.parcial')}
+        </p>
+      )}
       {actualizado && <p className="leaderboard__actualizado">{t('leaderboard.actualizado').replace('{fecha}', actualizado)}</p>}
       {!vigente && <Cargando />}
       {vigente && !datos && <ErrorEstado onReintentar={reintentar} />}
-      {/* Región siempre montada: el lector anuncia el vacío cuando aparece su texto. */}
-      <div role="status">
-        {datos && datos.jugadores.length === 0 && (
+      {vacio && (
+        <div aria-hidden="true">
           <Vacio texto={t(hayFiltro ? 'leaderboard.vacioFiltrado' : 'leaderboard.vacio')} />
-        )}
-      </div>
+        </div>
+      )}
+      {/* Regiones vivas siempre montadas y fuera del grid (solo-lector es absoluta): el lector anuncia el aviso y el
+          vacío cuando cambia su texto. Las copias visibles van con aria-hidden para no leerse dos veces. */}
+      <p className="solo-lector" role="status">
+        {hayFiltro ? t('leaderboard.parcial') : ''}
+      </p>
+      <p className="solo-lector" role="status">
+        {vacio ? t(hayFiltro ? 'leaderboard.vacioFiltrado' : 'leaderboard.vacio') : ''}
+      </p>
       {datos && datos.jugadores.length > 0 && (
         <>
           <TablaLeaderboard jugadores={datos.jugadores} />

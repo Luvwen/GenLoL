@@ -80,12 +80,14 @@ test('leaderboard: columnas con íconos, filtros de rol y campeón en la URL y a
   await expect(fila.getByRole('img', { name: 'Mid' })).toBeVisible()
   await expect(fila.getByRole('img', { name: 'Soporte' })).toBeVisible()
   await expect(fila.getByRole('img', { name: 'Ahri' })).toBeVisible()
-  await expect(page.getByText('Solo aparecen los jugadores con partidas analizadas')).toHaveCount(0)
+  // Sin filtros no hay aviso visible ni caja vacía (las regiones vivas son solo-lector).
+  await expect(page.locator('.leaderboard__parcial')).toHaveCount(0)
 
   await page.getByRole('combobox', { name: 'Rol' }).selectOption('MIDDLE')
   await expect(page).toHaveURL(/rol=MIDDLE/)
   await expect.poll(() => pedidos.at(-1)?.searchParams.get('rol')).toBe('MIDDLE')
-  await expect(page.getByText('Solo aparecen los jugadores con partidas analizadas')).toBeVisible()
+  await expect(page.locator('.leaderboard__parcial')).toBeVisible()
+  await expect(page.locator('.leaderboard__parcial')).toContainText('Solo aparecen los jugadores con partidas analizadas')
 
   await page.getByRole('combobox', { name: 'Campeón' }).click()
   await page.getByRole('option', { name: 'Ahri' }).click()
@@ -103,7 +105,7 @@ test('leaderboard: valores inválidos en la URL se ignoran', async ({ page }) =>
   await simularApi(page, pedidos)
   await page.goto('/leaderboard?rol=%3Cscript%3E&campeon=999999')
   await expect(page.getByText('Jugador1#LAS')).toBeVisible()
-  await expect(page.getByText('Solo aparecen los jugadores con partidas analizadas')).toHaveCount(0)
+  await expect(page.locator('.leaderboard__parcial')).toHaveCount(0)
   // El rol inválido nunca se envía; el campeón se conserva solo mientras el catálogo carga y luego se descarta.
   expect(pedidos.every((u) => !u.searchParams.has('rol'))).toBe(true)
   await expect.poll(() => pedidos.at(-1)?.searchParams.has('campeon')).toBe(false)

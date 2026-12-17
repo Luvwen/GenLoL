@@ -107,6 +107,8 @@ function UbicacionActual() {
   return <span data-testid="busqueda">{search}</span>
 }
 const AVISO = 'Solo aparecen los jugadores con partidas analizadas; el resto se completa de a poco.'
+// El aviso y el vacío tienen una copia visible (aria-hidden) y una región viva solo-lector siempre montada.
+const anunciado = (texto: string) => screen.getAllByRole('status').some((e) => e.textContent === texto)
 const busqueda = () => screen.getByTestId('busqueda').textContent
 
 const porPagina = (url: URL) => (url.searchParams.get('pagina') === '1' ? respuesta(1, [jugador(101)]) : respuesta(0, [jugador(1), jugador(2)]))
@@ -206,7 +208,7 @@ describe('Leaderboard', () => {
     await vi.waitFor(() => expect(ultima(mock).searchParams.get('rol')).toBe('JUNGLE'))
     expect(ultima(mock).searchParams.get('pagina')).toBe('0')
     expect(busqueda()).toBe('?rol=JUNGLE')
-    expect(screen.getByText(AVISO).closest('[role="status"]')).not.toBeNull()
+    expect(anunciado(AVISO)).toBe(true)
     await userEvent.selectOptions(selector, '')
     await vi.waitFor(() => expect(ultima(mock).searchParams.has('rol')).toBe(false))
     expect(busqueda()).toBe('')
@@ -231,7 +233,7 @@ describe('Leaderboard', () => {
     await userEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Todos' }))
     await vi.waitFor(() => expect(ultima(mock).searchParams.has('campeon')).toBe(false))
     expect(ultima(mock).searchParams.get('rol')).toBe('MIDDLE')
-    expect(screen.getByText(AVISO)).toBeInTheDocument()
+    expect(screen.getAllByText(AVISO)).toHaveLength(2)
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), '')
     await vi.waitFor(() => expect(screen.queryByText(AVISO)).toBeNull())
   })
@@ -255,13 +257,13 @@ describe('Leaderboard', () => {
     await vi.waitFor(() => expect(ultima(mock).searchParams.get('campeon')).toBe('103'))
     expect(ultima(mock).searchParams.get('rol')).toBe('TOP')
     expect(screen.getByRole('combobox', { name: 'Rol' })).toHaveDisplayValue('Top')
-    expect(screen.getByText(AVISO)).toBeInTheDocument()
+    expect(screen.getAllByText(AVISO)).toHaveLength(2)
   })
 
   it('con filtro y sin resultados muestra el mensaje de vacío filtrado', async () => {
     simular(() => respuesta(0, [], { total: 0, totalPaginas: 0 }))
     montar('/leaderboard?rol=TOP')
-    expect(await screen.findByText(es['leaderboard.vacioFiltrado'])).toBeInTheDocument()
+    expect((await screen.findAllByText(es['leaderboard.vacioFiltrado'])).length).toBeGreaterThan(0)
   })
 
   it('las claves nuevas existen en ES y EN', () => {
@@ -291,7 +293,7 @@ describe('Leaderboard', () => {
     await vi.waitFor(() => expect(mock).toHaveBeenCalled())
     liberar(catalogo)
     await screen.findByText('Jugador1#LAS')
-    expect(screen.getByText(AVISO)).toBeInTheDocument()
+    expect(screen.getAllByText(AVISO)).toHaveLength(2)
     for (const u of urls(mock)) expect(u.searchParams.get('campeon')).toBe('103')
   })
 
@@ -315,7 +317,7 @@ describe('Leaderboard', () => {
     await screen.findByText('Jugador1#LAS')
     await userEvent.click(screen.getByRole('button', { name: /English/ }))
     await screen.findByText('Page 1 of 2')
-    expect(screen.getByText(en['leaderboard.parcial'])).toBeInTheDocument()
+    expect(anunciado(en['leaderboard.parcial'])).toBe(true)
     expect(busqueda()).toBe('?campeon=103')
     for (const u of urls(mock)) expect(u.searchParams.get('campeon')).toBe('103')
   })
@@ -323,8 +325,8 @@ describe('Leaderboard', () => {
   it('el vacío filtrado se anuncia en una región role=status', async () => {
     simular(() => respuesta(0, [], { total: 0, totalPaginas: 0 }))
     montar('/leaderboard?rol=TOP')
-    const texto = await screen.findByText(es['leaderboard.vacioFiltrado'])
-    expect(texto.closest('[role="status"]')).not.toBeNull()
+    await screen.findAllByText(es['leaderboard.vacioFiltrado'])
+    expect(anunciado(es['leaderboard.vacioFiltrado'])).toBe(true)
   })
 
   it('atrás/adelante con otro rol vuelve a la página 0', async () => {
