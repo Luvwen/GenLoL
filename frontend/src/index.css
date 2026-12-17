@@ -2105,6 +2105,7 @@
     font-weight: 650;
     color: var(--nivel-8);
     background: linear-gradient(100deg, #c9971c 0%, var(--nivel-8) 35%, #fff6c4 50%, var(--nivel-8) 65%, #c9971c 100%) 0 0 / 250% 100%;
+    -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
     filter: drop-shadow(0 0 4px rgb(255 215 0 / 0.7)) drop-shadow(0 0 10px rgb(255 215 0 / 0.4));
@@ -2137,6 +2138,7 @@
   @media (forced-colors: active) {
     .calificacion__puesto--primero {
       -webkit-text-fill-color: currentColor;
+      background: none;
       filter: none;
     }
   }
