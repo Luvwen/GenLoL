@@ -1998,7 +1998,7 @@
     .fila-partida .calificacion {
       display: grid;
       justify-items: center;
-      gap: 0;
+      gap: 10px 0;
     }
 
     .fila-partida__nota .etiqueta {
@@ -2076,6 +2076,11 @@
         grid-column: 1 / -1;
         height: calc(var(--texto-sm) * 1.2);
       }
+
+      /* 10 px entre CS/min y Daño. */
+      & .fila-partida__metrica--dano > * {
+        margin-top: 10px;
+      }
     }
   }
 
@@ -2093,6 +2098,11 @@
   .calificacion__puesto {
     color: var(--texto-suave);
     font-size: var(--texto-xs);
+  }
+
+  /* Puesto 1: dorado con glow. */
+  .calificacion__puesto--primero {
+    color: var(--nivel-8);
   }
 
   .etiqueta {
