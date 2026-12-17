@@ -202,6 +202,10 @@ function Equipos({ participantes, jugador }: { participantes: ParticipanteResume
   )
 }
 
+/** Puesto 1 lleva glow dorado. */
+const clasePuesto = (puesto: number) =>
+  puesto === 1 ? 'calificacion__puesto calificacion__puesto--primero glow-dorado' : 'calificacion__puesto'
+
 function Calificacion({ partida }: { partida: PartidaResumen }) {
   const { t, idioma } = useIdioma()
   switch (partida.estado) {
@@ -212,7 +216,7 @@ function Calificacion({ partida }: { partida: PartidaResumen }) {
             <span className="solo-lector">{t('partida.nota')} </span>
             {formatoNota(partida.nota, idioma)}
           </span>
-          <span className="calificacion__puesto">{t('partida.puesto').replace('{puesto}', String(partida.puesto))}</span>
+          <span className={clasePuesto(partida.puesto)}>{t('partida.puesto').replace('{puesto}', String(partida.puesto))}</span>
         </span>
       ) : (
         <span className="etiqueta">{t('partida.calculando')}</span>
@@ -223,7 +227,7 @@ function Calificacion({ partida }: { partida: PartidaResumen }) {
         <span className="calificacion">
           <span className="etiqueta etiqueta--peligro">{t('partida.abandono')}</span>
           {partida.puesto !== null && (
-            <span className="calificacion__puesto">{t('partida.puesto').replace('{puesto}', String(partida.puesto))}</span>
+            <span className={clasePuesto(partida.puesto)}>{t('partida.puesto').replace('{puesto}', String(partida.puesto))}</span>
           )}
         </span>
       )
