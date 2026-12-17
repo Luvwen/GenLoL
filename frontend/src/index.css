@@ -1965,6 +1965,23 @@
     }
   }
 
+  /*
+   * Historial más ancho (p. ej. 1920 × 1080 con o sin escala): métricas en tres líneas, como el bloque
+   * de juego. K/D/A arriba y debajo dos pares por línea (Ratio y CS/min; KP y Daño) en cuatro columnas
+   * alineadas. Cinco líneas llenaban todo el alto de la fila y dejaban un hueco grande antes de la Nota;
+   * por debajo de este ancho las cuatro columnas no entran y pisarían la Nota.
+   */
+  @container historial (min-width: 52rem) {
+    .fila-partida__metricas {
+      grid-template-columns: repeat(4, auto);
+    }
+
+    /* Separación entre los dos pares (CS/min y Daño son el 3.º y 5.º hijo). */
+    .fila-partida__metrica:nth-child(odd) dt {
+      padding-inline-start: var(--espacio-2);
+    }
+  }
+
   .calificacion {
     display: grid;
     justify-items: end;
