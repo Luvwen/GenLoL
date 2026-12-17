@@ -137,6 +137,25 @@ for (const ancho of ANCHOS) {
       }
     })
 
+    test('campeones: KDA, % y Nota repartidos en el ancho, con el valor centrado en su columna', async ({ page }) => {
+      const medidas = await page.locator('.fila-campeon').first().evaluate((f) => {
+        const celdas = [...f.children].map((c) => c.getBoundingClientRect())
+        const valores = [...f.children].slice(1).map((c) => c.firstElementChild!.getBoundingClientRect())
+        return { fila: f.getBoundingClientRect(), celdas, valores }
+      })
+      // Cada valor centrado en su celda.
+      medidas.valores.forEach((v, i) => {
+        const celda = medidas.celdas[i + 1]
+        expect(Math.abs(v.left + v.width / 2 - (celda.left + celda.width / 2)), `valor ${i + 2} centrado`).toBeLessThanOrEqual(1)
+      })
+      // Con lugar de sobra, los números no quedan apretados a la derecha: KDA y % ocupan más que su contenido.
+      if (ancho >= 1024) {
+        medidas.valores.slice(0, 2).forEach((v, i) => {
+          expect(medidas.celdas[i + 1].width - v.width, `columna ${i + 2} con aire`).toBeGreaterThan(8)
+        })
+      }
+    })
+
     test('campeones: el nombre visible conserva al menos 80 px (o entra completo)', async ({ page }) => {
       const nombres = await page.locator('.fila-campeon__nombre .campeon').evaluateAll((els) =>
         els.map((e) => ({ ancho: e.getBoundingClientRect().width, recortado: e.scrollWidth > e.clientWidth })),

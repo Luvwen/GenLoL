@@ -468,6 +468,20 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
     // Historial ancho: métricas en cuatro columnas (K/D/A; Ratio y CS/min; KP y Daño), no una por línea.
     const columnasMetricas = await filas.nth(0).locator('.fila-partida__metricas').evaluate((dl) => getComputedStyle(dl).gridTemplateColumns.split(' ').length)
     expect(columnasMetricas, `columnas de métricas a ${ancho}px`).toBe(ancho >= 1536 ? 4 : ancho > 360 ? 2 : 3)
+    // Fila ancha: Nota y Puesto centrados en el espacio entre las métricas y los jugadores, no pegados a los retratos.
+    if (ancho > 360) {
+      const desvios = await filas.evaluateAll((lis) =>
+        lis.map((li) => {
+          const caja = (s: string) => li.querySelector(s)!.getBoundingClientRect()
+          const metricas = caja('.fila-partida__metricas')
+          const fila = caja('.fila-partida')
+          const nota = caja('.fila-partida .calificacion')
+          // La columna de la Nota va del borde de las métricas al de la fila, con el mismo hueco a cada lado.
+          return Math.abs(nota.left + nota.width / 2 - (metricas.right + fila.right) / 2)
+        }),
+      )
+      for (const d of desvios) expect(d, `Nota centrada a ${ancho}px`).toBeLessThanOrEqual(2)
+    }
     // En inglés los textos son más largos ("Left the game", "KDA ratio").
     await page.getByRole('button', { name: 'EN · English' }).click()
     await expect(filas.nth(4)).toContainText('Left the game')
