@@ -399,7 +399,7 @@ test('filtro de campeón buscable: top 5 de la cola, búsqueda sin tildes, tecla
   }
 })
 
-test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~96 px a 1440 y ~150 px a 360; axe (KAN-59, KAN-68)', async ({ page }) => {
+test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~96 px de 1440 a 1920 y ~150 px a 360; axe (KAN-59, KAN-68)', async ({ page }) => {
   const violacionesCsp: string[] = []
   await page.exposeFunction('reportarCsp', (v: string) => violacionesCsp.push(v))
   await page.addInitScript(() => {
@@ -436,6 +436,10 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
 
   for (const [ancho, alto] of [
     [1440, 96],
+    // 1920 × 1080 con escala de 125 % y al 100 %: las métricas van en tres líneas. A 1536 el historial
+    // mide ~837 px, apenas sobre el umbral de 52rem: es el caso más justo para que entren sin pisar la Nota.
+    [1536, 96],
+    [1920, 96],
     [360, 150],
   ]) {
     await page.setViewportSize({ width: ancho, height: 900 })
@@ -449,7 +453,7 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
     // Nada se encima: el contenido entra en la fila y no llega a los jugadores, el enlace ni la flecha.
     const encimados = () => filas.evaluateAll((lis) =>
       lis.flatMap((li, i) => {
-        const partes = ['.fila-partida__juego > *', '.fila-partida__build > *', '.fila-partida__metricas > *', '.fila-partida__nota > *', '.mini', '.historial__personaje', '.historial__flecha']
+        const partes = ['.fila-partida__juego > *', '.fila-partida__build > *', '.fila-partida__metricas dt', '.fila-partida__metricas dd', '.fila-partida__nota > *', '.mini', '.historial__personaje', '.historial__flecha']
           .flatMap((s) => [...li.querySelectorAll(s)].map((e) => ({ s, r: e.getBoundingClientRect() })))
           .filter(({ r }) => r.width > 1)
         return partes.flatMap((a, j) =>
@@ -461,6 +465,9 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
       }),
     )
     expect(await encimados(), `elementos encimados a ${ancho}px`).toEqual([])
+    // Historial ancho: métricas en cuatro columnas (K/D/A; Ratio y CS/min; KP y Daño), no una por línea.
+    const columnasMetricas = await filas.nth(0).locator('.fila-partida__metricas').evaluate((dl) => getComputedStyle(dl).gridTemplateColumns.split(' ').length)
+    expect(columnasMetricas, `columnas de métricas a ${ancho}px`).toBe(ancho >= 1536 ? 4 : ancho > 360 ? 2 : 3)
     // En inglés los textos son más largos ("Left the game", "KDA ratio").
     await page.getByRole('button', { name: 'EN · English' }).click()
     await expect(filas.nth(4)).toContainText('Left the game')
