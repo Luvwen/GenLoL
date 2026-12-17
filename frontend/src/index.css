@@ -3562,9 +3562,60 @@
     cursor: pointer;
   }
 
-  .filtros-leaderboard select:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
+  .filtros-leaderboard__campeon {
+    min-width: 0;
+  }
+
+  /* El combo de campeón (KAN-58) usa el estilo compacto del historial: acá se iguala a Región y Rol. */
+  .filtros-leaderboard__campeon .selector__etiqueta {
+    font-size: var(--texto-sm);
+  }
+
+  .filtros-leaderboard .combo__campo {
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0 var(--espacio-3);
+    background: var(--fondo);
+    font-size: inherit;
+  }
+
+  /* Aviso de datos parciales con filtro de rol o campeón (KAN-103). */
+  .leaderboard__parcial {
+    margin: 0;
+    padding: var(--espacio-2) var(--espacio-3);
+    border: 1px solid var(--borde);
+    border-left: 3px solid var(--acento);
+    border-radius: var(--radio-chico);
+    background: var(--superficie);
+    color: var(--texto-suave);
+    font-size: var(--texto-sm);
+  }
+
+  .tabla-leaderboard__iconos {
+    display: inline-flex;
+    gap: var(--espacio-1);
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .icono-rol {
+    flex: none;
+    color: var(--texto);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .icono-rol__mapa {
+    stroke: var(--texto-suave);
+    stroke-width: 1;
+    opacity: 0.55;
+  }
+
+  .icono-rol__trazo {
+    color: var(--acento-fuerte);
   }
 
   .tabla-leaderboard__contenedor {

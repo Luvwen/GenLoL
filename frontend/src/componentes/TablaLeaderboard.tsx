@@ -1,9 +1,13 @@
 import { Link } from 'react-router'
 import type { ColaApex, JugadorLeaderboard } from '../api/leaderboard'
 import { useIdioma } from '../i18n/idioma'
+import { esIdCampeon } from '../idCampeon'
+import { ROLES } from '../roles'
 import { esRegion } from '../regiones'
 import { rutaPerfil } from '../rutas'
+import { RetratoCampeon } from './Campeon'
 import { IconoInvocador } from './IconoInvocador'
+import { IconoRol } from './IconoRol'
 
 const SIN_DATO = '—'
 
@@ -56,7 +60,36 @@ function Invocador({ jugador }: { jugador: JugadorLeaderboard }) {
   )
 }
 
-const lista = (valores: string[]) => (valores.length > 0 ? valores.join(', ') : SIN_DATO)
+/** Hasta 3 ids numéricos válidos (el servidor ya manda el top 3; lo demás se descarta). */
+const idsCampeon = (valores: string[]) =>
+  valores
+    .filter(esIdCampeon)
+    .slice(0, 3)
+    .map(Number)
+
+function CeldaRoles({ roles }: { roles: string[] }) {
+  const validos = [...new Set(roles.filter((r) => ROLES.has(r)))]
+  if (validos.length === 0) return <>{SIN_DATO}</>
+  return (
+    <span className="tabla-leaderboard__iconos">
+      {validos.map((r) => (
+        <IconoRol key={r} rol={r} />
+      ))}
+    </span>
+  )
+}
+
+function CeldaCampeones({ campeones }: { campeones: string[] }) {
+  const ids = idsCampeon(campeones)
+  if (ids.length === 0) return <>{SIN_DATO}</>
+  return (
+    <span className="tabla-leaderboard__iconos">
+      {ids.map((id) => (
+        <RetratoCampeon key={id} id={id} tamano={32} />
+      ))}
+    </span>
+  )
+}
 
 export function TablaLeaderboard({ jugadores }: { jugadores: JugadorLeaderboard[] }) {
   const { t } = useIdioma()
@@ -81,14 +114,18 @@ export function TablaLeaderboard({ jugadores }: { jugadores: JugadorLeaderboard[
               <td>
                 <Invocador jugador={j} />
               </td>
-              <td>{lista(j.roles)}</td>
+              <td>
+                <CeldaRoles roles={j.roles} />
+              </td>
               <td>
                 <CeldaCola cola={j.solo} />
               </td>
               <td>
                 <CeldaCola cola={j.flex} />
               </td>
-              <td>{lista(j.campeones)}</td>
+              <td>
+                <CeldaCampeones campeones={j.campeones} />
+              </td>
             </tr>
           ))}
         </tbody>
