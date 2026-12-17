@@ -173,7 +173,7 @@ export function ResumenCampeones({
     <ol className="lista-lateral lista-lateral--campeones">
       {/* Encabezado de columnas (KAN-104), solo visual: cada celda ya se anuncia con su propio texto para
           lectores, y como ítem de la lista se leería como un campeón más. */}
-      <li className="lista-lateral__encabezado" aria-hidden="true">
+      <li aria-hidden="true">
         <div className="lista-lateral__fila fila-campeon fila-campeon--encabezado">
           <span className="fila-campeon__celda">{t('campeones.columnaCampeon')}</span>
           <span className="fila-campeon__celda fila-campeon__celda--numero">{t('campeones.columnaKda')}</span>

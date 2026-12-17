@@ -440,6 +440,8 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
     // mide ~837 px, apenas sobre el umbral de 52rem: es el caso más justo para que entren sin pisar la Nota.
     [1536, 96],
     [1920, 96],
+    // Justo sobre el umbral de 52rem (historial de ~832 px): el caso más justo para la columna CS/min · Daño.
+    [1531, 96],
     [360, 150],
   ]) {
     await page.setViewportSize({ width: ancho, height: 900 })
@@ -469,7 +471,7 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
     const huecos = await filas.evaluateAll((lis) => lis.slice(1).map((li, i) => li.getBoundingClientRect().top - lis[i].getBoundingClientRect().bottom))
     for (const h of huecos) expect(h, `hueco entre cards a ${ancho}px`).toBeCloseTo(9, 0)
 
-    if (ancho >= 1536) {
+    if (ancho >= 1531) {
       // Historial ancho (KAN-104): CS/min y Daño son una columna propia, a la derecha de K/D/A · Ratio · KP,
       // y queda el mismo espacio entre esa columna, la Nota y el borde de la fila (los jugadores).
       const medidas = await filas.evaluateAll((lis) =>
@@ -503,7 +505,7 @@ test('tarjetas del historial cerradas: tinte por resultado, glow y excelencia; ~
       expect(orden, `orden de las métricas a ${ancho}px`).toEqual(['Ratio KDA', 'CS/min', 'KP', 'Daño'])
     }
     // Fila de 1440: Nota y Puesto centrados en el espacio entre las métricas y los jugadores, no pegados a los retratos.
-    if (ancho > 360 && ancho < 1536) {
+    if (ancho > 360 && ancho < 1531) {
       const desvios = await filas.evaluateAll((lis) =>
         lis.map((li) => {
           const caja = (s: string) => li.querySelector(s)!.getBoundingClientRect()
