@@ -150,10 +150,13 @@ for (const ancho of ANCHOS) {
         const valores = [...ol.querySelector('a.fila-campeon')!.children].slice(1).map((c) => c.firstElementChild!.getBoundingClientRect())
         return { encabezado: celdas('.fila-campeon--encabezado'), fila: celdas('a.fila-campeon'), textos, valores, nombre: ol.querySelector('a.fila-campeon .fila-campeon__nombre')!.getBoundingClientRect() }
       })
-      // Mismas columnas que las filas.
-      medidas.encabezado.forEach((c, i) => {
-        expect(Math.abs(c.left - medidas.fila[i].left), `columna ${i + 1}: borde izquierdo`).toBeLessThanOrEqual(1)
-        expect(Math.abs(c.right - medidas.fila[i].right), `columna ${i + 1}: borde derecho`).toBeLessThanOrEqual(1)
+      // Mismas columnas que las filas: la del nombre con los mismos bordes; las de números (celdas de 0 px,
+      // para que el título no ensanche la columna) en el centro de la columna.
+      expect(Math.abs(medidas.encabezado[0].left - medidas.fila[0].left), 'columna 1: borde izquierdo').toBeLessThanOrEqual(1)
+      expect(Math.abs(medidas.encabezado[0].right - medidas.fila[0].right), 'columna 1: borde derecho').toBeLessThanOrEqual(1)
+      medidas.encabezado.slice(1).forEach((c, i) => {
+        const f = medidas.fila[i + 1]
+        expect(Math.abs(c.left + c.width / 2 - (f.left + f.width / 2)), `columna ${i + 2}: centro`).toBeLessThanOrEqual(1)
       })
       // "Campeón" arranca donde el nombre; K/D/A, W/L y Nota, centrados sobre su valor.
       expect(Math.abs(medidas.textos[0].left - medidas.nombre.left)).toBeLessThanOrEqual(1)

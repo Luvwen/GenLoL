@@ -274,7 +274,7 @@ describe('resúmenes', () => {
   })
 
   it('los textos cambian a inglés', async () => {
-    renderizar(
+    const { container } = renderizar(
       <>
         <SelectorIdioma />
         <JugasteCon companeros={[]} region="la2" />
@@ -284,5 +284,8 @@ describe('resúmenes', () => {
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(screen.getByText(/Players who were on your team/)).toBeInTheDocument()
     expect(screen.getByRole('link')).toHaveTextContent('0% win rate1 game')
+    // Encabezado de columnas en inglés (KAN-104).
+    const encabezado = container.querySelector('.fila-campeon--encabezado')!
+    expect(Array.from(encabezado.children).map((c) => c.textContent)).toEqual(['Champion', 'K/D/A', 'W/L', 'Score'])
   })
 })

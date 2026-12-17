@@ -1289,6 +1289,17 @@
       font-weight: 600;
       white-space: nowrap;
     }
+
+    /* Los títulos de los números no definen el ancho de su columna (lo definen los datos): "Nota" es más
+       ancho que "9,4" y, en la columna angosta, le quitaba lugar al nombre del campeón. La celda mide 0 y va
+       en el centro de la columna; el título desborda lo mismo hacia cada lado y queda centrado. */
+    & .fila-campeon__celda--numero {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      justify-self: center;
+      width: 0;
+    }
   }
 
   .lista-lateral__nombre {
