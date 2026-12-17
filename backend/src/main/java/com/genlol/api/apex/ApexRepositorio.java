@@ -420,6 +420,7 @@ public class ApexRepositorio {
      * Una página del leaderboard (KAN-91), del mejor al peor: tier, LP y, para un orden estable, región y
      * PUUID. Trae también la entrada de la otra cola (misma región y mismo PUUID, nula si no está) y el Riot
      * ID e ícono si ya se enriquecieron y su Resumen Apex (KAN-101) si ya se calculó. El PUUID no sale de aquí.
+     * Con filtro de rol o campeón (KAN-102) el JOIN al resumen es interno: los jugadores sin resumen quedan fuera.
      */
     List<FilaLeaderboard> paginaLeaderboard(ColaApex cola, Collection<String> regiones, FiltroLeaderboard filtro,
             int desde, int limite) {

@@ -97,7 +97,8 @@ class LeaderboardController {
         if (valor == null) {
             return null;
         }
-        if (valor.isEmpty() || valor.length() > CAMPEON_LARGO_MAXIMO || !valor.chars().allMatch(c -> c >= '0' && c <= '9')) {
+        if (valor.isEmpty() || valor.length() > CAMPEON_LARGO_MAXIMO
+                || !valor.chars().allMatch(c -> c >= '0' && c <= '9')) {
             throw campeonInvalido();
         }
         int id = Integer.parseInt(valor);
