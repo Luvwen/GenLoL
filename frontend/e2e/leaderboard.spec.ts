@@ -13,14 +13,31 @@ const jugador = (rank: number) => ({
   ligaPuntos: 600 - rank,
   solo: { tier: 'MASTER', ligaPuntos: 600 - rank, victorias: 100, derrotas: 80, winrate: 56 },
   flex: null,
-  roles: [],
-  campeones: [],
+  roles: rank === 1 ? ['MIDDLE', 'UTILITY'] : [],
+  campeones: rank === 1 ? ['103', '266'] : [],
 })
 
+const CATALOGO = {
+  data: {
+    Ahri: { key: '103', id: 'Ahri', name: 'Ahri' },
+    Aatrox: { key: '266', id: 'Aatrox', name: 'Aatrox' },
+  },
+}
+
+// PNG de 1x1: nada sale a la red real.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+
 async function simularApi(page: Page, pedidos: URL[]) {
-  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => {
+    const url = r.request().url()
+    if (url.endsWith('versions.json')) return r.fulfill({ json: ['26.23.1'] })
+    if (url.endsWith('champion.json')) return r.fulfill({ json: CATALOGO })
+    return r.fulfill({ status: 200, contentType: 'image/png', body: PNG })
+  })
   await page.route('**/health', (r) => r.fulfill({ json: { status: 'UP' } }))
   await page.route('**/leaderboard?**', (r) => {
+    // La navegación a /leaderboard?rol=… también coincide con el patrón: solo se intercepta la API.
+    if (r.request().resourceType() === 'document') return r.fallback()
     const url = new URL(r.request().url())
     pedidos.push(url)
     const pagina = Number(url.searchParams.get('pagina') ?? '0')
@@ -55,8 +72,54 @@ test('leaderboard: muestra filas, cambia a Flex y pagina', async ({ page }) => {
   expect(pedidos.at(-1)?.searchParams.get('pagina')).toBe('1')
 })
 
+test('leaderboard: columnas con íconos, filtros de rol y campeón en la URL y aviso parcial', async ({ page }) => {
+  const pedidos: URL[] = []
+  await simularApi(page, pedidos)
+  await page.goto('/leaderboard')
+  const fila = page.getByRole('row').nth(1)
+  await expect(fila.getByRole('img', { name: 'Mid' })).toBeVisible()
+  await expect(fila.getByRole('img', { name: 'Soporte' })).toBeVisible()
+  await expect(fila.getByRole('img', { name: 'Ahri' })).toBeVisible()
+  await expect(page.getByText('Solo aparecen los jugadores con partidas analizadas')).toHaveCount(0)
+
+  await page.getByRole('combobox', { name: 'Rol' }).selectOption('MIDDLE')
+  await expect(page).toHaveURL(/rol=MIDDLE/)
+  await expect.poll(() => pedidos.at(-1)?.searchParams.get('rol')).toBe('MIDDLE')
+  await expect(page.getByText('Solo aparecen los jugadores con partidas analizadas')).toBeVisible()
+
+  await page.getByRole('combobox', { name: 'Campeón' }).click()
+  await page.getByRole('option', { name: 'Ahri' }).click()
+  await expect(page).toHaveURL(/campeon=103/)
+  await expect.poll(() => pedidos.at(-1)?.searchParams.get('campeon')).toBe('103')
+  expect(pedidos.at(-1)?.searchParams.get('pagina')).toBe('0')
+
+  await page.getByRole('combobox', { name: 'Rol' }).selectOption('')
+  await expect(page).not.toHaveURL(/rol=/)
+  await expect(page).toHaveURL(/campeon=103/)
+})
+
+test('leaderboard: valores inválidos en la URL se ignoran', async ({ page }) => {
+  const pedidos: URL[] = []
+  await simularApi(page, pedidos)
+  await page.goto('/leaderboard?rol=%3Cscript%3E&campeon=999999')
+  await expect(page.getByText('Jugador1#LAS')).toBeVisible()
+  await expect(page.getByText('Solo aparecen los jugadores con partidas analizadas')).toHaveCount(0)
+  expect(pedidos.every((u) => !u.searchParams.has('rol') && !u.searchParams.has('campeon'))).toBe(true)
+})
+
+for (const idioma of ['es', 'en']) {
+  test(`leaderboard con filtros activos: sin violaciones de axe en ${idioma}`, async ({ page }) => {
+    await page.addInitScript((i) => localStorage.setItem('genlol.idioma', i), idioma)
+    await simularApi(page, [])
+    await page.goto('/leaderboard?rol=MIDDLE&campeon=103')
+    await expect(page.getByText('Jugador1#LAS')).toBeVisible()
+    await expect(page.getByRole('row').nth(1).getByRole('img').first()).toBeVisible()
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  })
+}
+
 for (const ancho of [360, 1440]) {
-  test(`leaderboard a ${ancho}px: sin violaciones de axe, sin desborde y filtros deshabilitados`, async ({ page }) => {
+  test(`leaderboard a ${ancho}px: sin violaciones de axe, sin desborde y filtros habilitados`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: 900 })
     await simularApi(page, [])
     await page.goto('/leaderboard')
@@ -64,7 +127,7 @@ for (const ancho of [360, 1440]) {
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
     const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(desborde).toBeLessThanOrEqual(0)
-    await expect(page.getByRole('combobox', { name: 'Rol' })).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByRole('combobox', { name: 'Campeón' })).toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByRole('combobox', { name: 'Rol' })).toBeEnabled()
+    await expect(page.getByRole('combobox', { name: 'Campeón' })).toBeEnabled()
   })
 }

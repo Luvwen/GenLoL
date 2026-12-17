@@ -1,8 +1,12 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ColaApex, JugadorLeaderboard, Leaderboard as Datos } from '../api/leaderboard'
+import type { Catalogo } from '../api/dataDragon'
+import { ProveedorCampeones } from '../componentes/Campeon'
+import { es } from '../i18n/es'
+import { en } from '../i18n/en'
 import { renderizar } from '../test-utils'
 import { Leaderboard } from './Leaderboard'
 
@@ -51,15 +55,35 @@ function simular(generar: (url: URL) => Datos) {
 const urls = (mock: ReturnType<typeof simular>) => mock.mock.calls.map(([u]) => new URL(u))
 const ultima = (mock: ReturnType<typeof simular>) => urls(mock).at(-1)!
 
-function montar() {
+const catalogo: Catalogo = new Map([
+  [103, { nombre: 'Ahri', imagen: 'https://ddragon.leagueoflegends.com/cdn/26.23.1/img/champion/Ahri.png' }],
+  [266, { nombre: 'Aatrox', imagen: 'https://ddragon.leagueoflegends.com/cdn/26.23.1/img/champion/Aatrox.png' }],
+])
+
+function montar(ruta = '/leaderboard') {
   return renderizar(
     <Routes>
-      <Route path="/leaderboard" element={<Leaderboard />} />
+      <Route
+        path="/leaderboard"
+        element={
+          <ProveedorCampeones cargar={async () => catalogo}>
+            <Leaderboard />
+            <UbicacionActual />
+          </ProveedorCampeones>
+        }
+      />
       <Route path="/perfil/:region/:riotId" element={<p>perfil</p>} />
     </Routes>,
-    { ruta: '/leaderboard' },
+    { ruta },
   )
 }
+
+function UbicacionActual() {
+  const { search } = useLocation()
+  return <span data-testid="busqueda">{search}</span>
+}
+const AVISO = 'Solo aparecen los jugadores con partidas analizadas; el resto se completa de a poco.'
+const busqueda = () => screen.getByTestId('busqueda').textContent
 
 const porPagina = (url: URL) => (url.searchParams.get('pagina') === '1' ? respuesta(1, [jugador(101)]) : respuesta(0, [jugador(1), jugador(2)]))
 
@@ -125,19 +149,104 @@ describe('Leaderboard', () => {
     expect(screen.getByText('Ñandú Raro#A&B1')).toHaveAttribute('title', 'Ñandú Raro#A&B1')
   })
 
-  it('rol y campeón están deshabilitados, dicen Próximamente y no se envían', async () => {
+  it('sin filtros no envía rol ni campeón y no muestra el aviso de datos parciales', async () => {
     const mock = simular(porPagina)
     montar()
     await screen.findByText('Jugador1#LAS')
-    for (const nombre of ['Rol', 'Campeón']) {
-      const filtro = screen.getByRole('combobox', { name: nombre })
-      expect(filtro).toBeDisabled()
-      expect(filtro).toHaveAttribute('aria-disabled', 'true')
-      expect(filtro).toHaveDisplayValue('Próximamente')
-    }
     const { searchParams } = ultima(mock)
     expect(searchParams.has('rol')).toBe(false)
     expect(searchParams.has('campeon')).toBe(false)
+    expect(screen.queryByText(AVISO)).toBeNull()
+  })
+
+  it('muestra íconos de rol con nombre accesible y retratos de campeón con alt', async () => {
+    simular(() => respuesta(0, [jugador(1, { roles: ['MIDDLE', 'UTILITY', 'XXX'], campeones: ['103', '266', 'abc', '5', '6'] })]))
+    montar()
+    await screen.findByText('Jugador1#LAS')
+    const celdas = within(screen.getAllByRole('row')[1]).getAllByRole('cell')
+    expect(within(celdas[2]).getAllByRole('img').map((i) => i.getAttribute('aria-label'))).toEqual(['Mid', 'Soporte'])
+    await vi.waitFor(() => expect(within(celdas[5]).getByRole('img', { name: 'Ahri' })).toHaveAttribute('referrerpolicy', 'no-referrer'))
+    expect(within(celdas[5]).getByRole('img', { name: 'Aatrox' })).toBeInTheDocument()
+    // Hasta 3, y un id no numérico no se dibuja.
+    expect(within(celdas[5]).getAllByRole('img')).toHaveLength(3)
+  })
+
+  it('elegir rol actualiza la URL, pide rol y vuelve a la página 0; quitarlo lo borra', async () => {
+    const mock = simular(porPagina)
+    montar()
+    await screen.findByText('Jugador1#LAS')
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    await screen.findByText('101')
+    const selector = screen.getByRole('combobox', { name: 'Rol' })
+    await userEvent.selectOptions(selector, 'JUNGLE')
+    await vi.waitFor(() => expect(ultima(mock).searchParams.get('rol')).toBe('JUNGLE'))
+    expect(ultima(mock).searchParams.get('pagina')).toBe('0')
+    expect(busqueda()).toBe('?rol=JUNGLE')
+    expect(screen.getByText(AVISO)).toHaveAttribute('role', 'status')
+    await userEvent.selectOptions(selector, '')
+    await vi.waitFor(() => expect(ultima(mock).searchParams.has('rol')).toBe(false))
+    expect(busqueda()).toBe('')
+    expect(screen.queryByText(AVISO)).toBeNull()
+  })
+
+  it('elegir campeón y combinarlo con rol; quitar cada uno', async () => {
+    const mock = simular(porPagina)
+    montar()
+    await screen.findByText('Jugador1#LAS')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'MIDDLE')
+    await vi.waitFor(() => expect(busqueda()).toBe('?rol=MIDDLE'))
+    const campo = screen.getByRole('combobox', { name: 'Campeón' })
+    await userEvent.click(campo)
+    await userEvent.click(await screen.findByRole('option', { name: 'Ahri' }))
+    await vi.waitFor(() => expect(ultima(mock).searchParams.get('campeon')).toBe('103'))
+    expect(ultima(mock).searchParams.get('rol')).toBe('MIDDLE')
+    expect(ultima(mock).searchParams.get('pagina')).toBe('0')
+    expect(busqueda()).toBe('?rol=MIDDLE&campeon=103')
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Campeón' }))
+    await userEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Todos' }))
+    await vi.waitFor(() => expect(ultima(mock).searchParams.has('campeon')).toBe(false))
+    expect(ultima(mock).searchParams.get('rol')).toBe('MIDDLE')
+    expect(screen.getByText(AVISO)).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), '')
+    await vi.waitFor(() => expect(screen.queryByText(AVISO)).toBeNull())
+  })
+
+  it('valores inválidos en la URL se ignoran', async () => {
+    const mock = simular(porPagina)
+    montar('/leaderboard?rol=%3Cscript%3E&campeon=999999')
+    await screen.findByText('Jugador1#LAS')
+    // Con el catálogo cargado, el campeón inexistente tampoco se envía.
+    await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Campeón' })).toHaveValue(''))
+    for (const u of urls(mock)) {
+      expect(u.searchParams.has('rol')).toBe(false)
+      expect(u.searchParams.has('campeon')).toBe(false)
+    }
+    expect(screen.getByRole('combobox', { name: 'Rol' })).toHaveDisplayValue('Todos')
+    expect(screen.queryByText(AVISO)).toBeNull()
+  })
+
+  it('rol y campeón válidos en la URL se envían y muestran el aviso', async () => {
+    const mock = simular(porPagina)
+    montar('/leaderboard?rol=TOP&campeon=103')
+    await vi.waitFor(() => expect(ultima(mock).searchParams.get('campeon')).toBe('103'))
+    expect(ultima(mock).searchParams.get('rol')).toBe('TOP')
+    expect(screen.getByRole('combobox', { name: 'Rol' })).toHaveDisplayValue('Top')
+    expect(screen.getByText(AVISO)).toBeInTheDocument()
+  })
+
+  it('con filtro y sin resultados muestra el mensaje de vacío filtrado', async () => {
+    simular(() => respuesta(0, [], { total: 0, totalPaginas: 0 }))
+    montar('/leaderboard?rol=TOP')
+    expect(await screen.findByText(es['leaderboard.vacioFiltrado'])).toBeInTheDocument()
+  })
+
+  it('las claves nuevas existen en ES y EN', () => {
+    for (const clave of ['leaderboard.parcial', 'leaderboard.vacioFiltrado'] as const) {
+      expect(es[clave]).toBeTruthy()
+      expect(en[clave]).toBeTruthy()
+    }
+    expect(en['leaderboard.parcial']).toBe('Only players with analyzed matches are shown; the rest fill in over time.')
   })
 
   it('muestra los textos en inglés', async () => {
@@ -148,7 +257,7 @@ describe('Leaderboard', () => {
     expect(screen.getByRole('columnheader', { name: 'Summoner' })).toBeInTheDocument()
     expect(screen.getByText('120W · 80L · 60%')).toBeInTheDocument()
     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Role' })).toHaveDisplayValue('Coming soon')
+    expect(screen.getByRole('combobox', { name: 'Role' })).toHaveDisplayValue('All')
   })
 
   it('pagina: siguiente pide pagina=1 y anterior queda deshabilitado en la página 0', async () => {

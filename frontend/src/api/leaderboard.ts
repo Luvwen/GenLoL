@@ -40,11 +40,17 @@ export type ParametrosLeaderboard = {
   /** 'todas' (o undefined) no envía region. */
   region?: RegionLeaderboard | 'todas'
   pagina: number
+  /** Rol de Riot (TOP|JUNGLE|MIDDLE|BOTTOM|UTILITY); sin valor no se envía. */
+  rol?: string
+  /** Id numérico del campeón; sin valor no se envía. */
+  campeon?: number
 }
 
-/** Una página del leaderboard Apex. Nunca se envía rol ni campeón: todavía no hay filtros por jugador. */
-export function obtenerLeaderboard({ cola, region, pagina }: ParametrosLeaderboard, signal?: AbortSignal) {
+/** Una página del leaderboard Apex. rol y campeón se envían solo si tienen valor (KAN-102). */
+export function obtenerLeaderboard({ cola, region, pagina, rol, campeon }: ParametrosLeaderboard, signal?: AbortSignal) {
   const parametros = new URLSearchParams({ cola, pagina: String(pagina) })
   if (region && region !== 'todas') parametros.set('region', region)
+  if (rol) parametros.set('rol', rol)
+  if (campeon !== undefined) parametros.set('campeon', String(campeon))
   return apiGet<Leaderboard>(`/leaderboard?${parametros}`, signal)
 }
