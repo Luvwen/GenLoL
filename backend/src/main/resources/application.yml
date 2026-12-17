@@ -90,6 +90,19 @@ genlol:
       ttl: 7d
       # Intervalo mínimo entre ciclos de una región y cola (y vigencia de la toma si el proceso muere).
       lease: 2m
+    # Resumen Apex (KAN-101, ADR 0006): roles y campeones más jugados de cada jugador, de sus últimas partidas ranked.
+    # Un jugador por ciclo, a baja prioridad, desde la lectura del Leaderboard, sin worker.
+    roles-campeones:
+      # Interruptor: en false no se llama a Riot para esto (se apaga sin desplegar código si compite con los usuarios).
+      habilitado: true
+      # Cada cuánto se recalcula el resumen de un jugador ya calculado.
+      ttl: 3d
+      # Intervalo mínimo entre ciclos de todo el cluster (y vigencia de la toma si el proceso muere).
+      lease: 1m
+      # Partidas ranked que se analizan por jugador (1 pedido de ids y 1 de detalle por partida).
+      partidas: 10
+      # Con menos partidas válidas no hay roles ni campeones.
+      minimo: 5
   # Backfill de ítems, runas y hechizos (KAN-60): solo con el perfil "backfill" (application-backfill.yml).
   backfill-items:
     # Por debajo de los 100 pedidos cada 2 minutos de la development key: deja margen a los usuarios.

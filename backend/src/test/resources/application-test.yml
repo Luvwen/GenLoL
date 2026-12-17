@@ -3,6 +3,10 @@ genlol:
     api-key: test-key
   cors:
     allowed-origins: http://localhost:5173
+  apex:
+    roles-campeones:
+      # Los tests de otras áreas no deben llamar a Riot: los de KAN-101 arman su propio servicio.
+      habilitado: false
   limites:
     # Los tests de otras áreas hacen muchas peticiones desde la misma IP: se prueban en LimitesIT.
     habilitado: false

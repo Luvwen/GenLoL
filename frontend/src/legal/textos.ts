@@ -54,6 +54,7 @@ const es: Documentos = {
           'El PUUID, que usamos internamente y no mostramos.',
           'El Riot ID (nombre y etiqueta) y el ícono de invocador.',
           'El tier, la división, los puntos de liga (LP), las victorias y derrotas en las colas Solo/Duo y Flex y otros indicadores públicos de la liga, como si está en racha.',
+          'Los roles y los campeones más jugados, calculados de sus últimas 10 partidas ranked; de esas partidas no guardamos nada más.',
         ],
       },
       {
@@ -83,7 +84,7 @@ const es: Documentos = {
         titulo: 'Cuánto tiempo los guardamos',
         parrafos: [
           'No hay un plazo fijo: guardamos los Perfiles, su historial de rangos y las partidas mientras el servicio los use para mostrar estadísticas, igual que otros sitios de estadísticas del juego. Los eliminamos cuando lo pide su titular o cuando Riot Games nos informa que un jugador pidió borrar sus datos.',
-          'En el ranking, el tier, los LP y las victorias y derrotas se reemplazan en cada actualización. El Riot ID, el ícono y el PUUID de los jugadores del ranking siguen la misma regla que los Perfiles: sin plazo fijo, y los eliminamos a pedido del titular o cuando Riot Games nos informa una baja.',
+          'En el ranking, el tier, los LP y las victorias y derrotas se reemplazan en cada actualización. El Riot ID, el ícono, el PUUID y los roles y campeones más jugados (que se recalculan periódicamente) de los jugadores del ranking siguen la misma regla que los Perfiles: sin plazo fijo, y los eliminamos a pedido del titular o cuando Riot Games nos informa una baja.',
         ],
       },
       {
@@ -196,6 +197,7 @@ const en: Documentos = {
           'The PUUID, which we use internally and never display.',
           'The Riot ID (name and tag) and summoner icon.',
           'The tier, division, league points (LP), wins and losses in the Solo/Duo and Flex queues, and other public league indicators, such as whether they are on a winning streak.',
+          'The most played roles and champions, calculated from their last 10 ranked matches; we store nothing else from those matches.',
         ],
       },
       {
@@ -225,7 +227,7 @@ const en: Documentos = {
         titulo: 'How long we keep it',
         parrafos: [
           'There is no fixed period: we keep profiles, their rank history and matches for as long as the service uses them to show statistics, like other game statistics sites. We delete them when the owner asks, or when Riot Games tells us a player has requested deletion of their data.',
-          'On the leaderboard, tier, LP and wins and losses are replaced on every update. The Riot ID, icon and PUUID of leaderboard players follow the same rule as profiles: no fixed period, and we delete them when the owner asks or when Riot Games notifies us of a deletion request.',
+          'On the leaderboard, tier, LP and wins and losses are replaced on every update. The Riot ID, icon, PUUID and most played roles and champions (recalculated periodically) of leaderboard players follow the same rule as profiles: no fixed period, and we delete them when the owner asks or when Riot Games notifies us of a deletion request.',
         ],
       },
       {

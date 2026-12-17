@@ -1,5 +1,6 @@
 package com.genlol.api.apex;
 
+import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -11,6 +12,8 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 import com.genlol.api.riot.ColaApex;
 
@@ -220,6 +223,112 @@ public class ApexRepositorio {
                 .update();
     }
 
+    /**
+     * Toma el ciclo del Resumen Apex (KAN-101) de forma atómica: solo si nadie lo tomó dentro de
+     * {@code lease}. El lease no se suelta al terminar: es el intervalo mínimo entre ciclos del cluster,
+     * también con varias instancias.
+     *
+     * @return el turno (región que empieza este ciclo, 0 a 3), o vacío si otro lo tiene
+     */
+    Optional<Integer> tomarCicloResumen(Instant ahora, Duration lease) {
+        return jdbc.sql("""
+                UPDATE apex_resumen_estado SET tomado_en = :ahora
+                WHERE id = 1 AND (tomado_en IS NULL OR tomado_en < :vencimientoLease)
+                RETURNING turno""")
+                .param("ahora", ts(ahora)).param("vencimientoLease", ts(ahora.minus(lease)))
+                .query(Integer.class).optional();
+    }
+
+    /** Fija la región que empieza el próximo ciclo (0 a 3). */
+    void guardarTurnoResumen(int turno) {
+        jdbc.sql("UPDATE apex_resumen_estado SET turno = :turno WHERE id = 1").param("turno", turno).update();
+    }
+
+    /**
+     * PUUID de la región al que le toca el Resumen Apex: del snapshot publicado, sin resumen o con el cálculo
+     * vencido ({@code ttl}), sin estar en espera por una falla. Los que nunca tuvieron resumen van antes que
+     * los vencidos; después, los de Solo/Duo del mejor al peor (tier, LP) y por último los que solo están
+     * en Flex, también por tier y LP.
+     */
+    Optional<String> siguienteParaResumen(String region, Instant ahora, Duration ttl) {
+        return jdbc.sql("""
+                WITH solo AS (
+                    SELECT e.puuid, e.tier_codigo, e.liga_puntos FROM apex_entrada e
+                    JOIN apex_estado st ON st.snapshot_publicado_id = e.snapshot_id
+                    WHERE st.region_codigo = :region AND st.cola_id = :colaSolo
+                ), flex AS (
+                    SELECT e.puuid, e.tier_codigo, e.liga_puntos FROM apex_entrada e
+                    JOIN apex_estado st ON st.snapshot_publicado_id = e.snapshot_id
+                    WHERE st.region_codigo = :region AND st.cola_id = :colaFlex
+                ), candidatos AS (
+                    SELECT puuid, tier_codigo, liga_puntos, 0 AS grupo FROM solo
+                    UNION ALL
+                    SELECT f.puuid, f.tier_codigo, f.liga_puntos, 1 FROM flex f
+                    WHERE NOT EXISTS (SELECT 1 FROM solo s WHERE s.puuid = f.puuid)
+                )
+                SELECT c.puuid
+                FROM candidatos c
+                JOIN tier t ON t.codigo = c.tier_codigo
+                LEFT JOIN apex_resumen r ON r.puuid = c.puuid
+                WHERE (r.calculado_en IS NULL OR r.calculado_en < :vencimientoTtl)
+                  AND (r.proximo_intento_en IS NULL OR r.proximo_intento_en <= :ahora)
+                ORDER BY (r.calculado_en IS NULL) DESC, c.grupo, t.orden DESC, c.liga_puntos DESC, c.puuid
+                LIMIT 1""")
+                .param("region", region)
+                .param("colaSolo", ColaApex.SOLO.colaId()).param("colaFlex", ColaApex.FLEX.colaId())
+                .param("ahora", ts(ahora)).param("vencimientoTtl", ts(ahora.minus(ttl)))
+                .query(String.class).optional();
+    }
+
+    /**
+     * Guarda el resumen calculado y limpia las fallas. Si el jugador todavía no tiene fila en
+     * {@code apex_jugador} (aún sin enriquecer) la crea antes, con un upsert que no pisa nada.
+     */
+    void guardarResumen(String puuid, ResumenApex resumen, Instant ahora) {
+        String roles = "{" + String.join(",", resumen.roles()) + "}";      // solo nombres de Rol
+        String campeones = "{" + resumen.campeones().stream().map(String::valueOf)
+                .collect(Collectors.joining(",")) + "}";      // solo enteros
+        tx.executeWithoutResult(s -> {
+            asegurarJugador(puuid);
+            jdbc.sql("""
+                    INSERT INTO apex_resumen (puuid, roles, campeones, partidas_analizadas, calculado_en)
+                    VALUES (:puuid, CAST(:roles AS text[]), CAST(:campeones AS integer[]), :partidas, :ahora)
+                    ON CONFLICT (puuid) DO UPDATE
+                    SET roles = EXCLUDED.roles, campeones = EXCLUDED.campeones,
+                        partidas_analizadas = EXCLUDED.partidas_analizadas, calculado_en = EXCLUDED.calculado_en,
+                        fallas = 0, proximo_intento_en = NULL""")
+                    .param("puuid", puuid).param("roles", roles).param("campeones", campeones)
+                    .param("partidas", resumen.partidasAnalizadas()).param("ahora", ts(ahora)).update();
+        });
+    }
+
+    /**
+     * Suma una falla al resumen del jugador y lo deja en espera con backoff exponencial (10 min × 2^fallas,
+     * tope 24 h), en columnas propias de {@code apex_resumen}. No toca un resumen ya calculado.
+     */
+    void registrarFallaResumen(String puuid, Instant ahora) {
+        tx.executeWithoutResult(s -> {
+            asegurarJugador(puuid);
+            jdbc.sql("""
+                    INSERT INTO apex_resumen (puuid, fallas, proximo_intento_en)
+                    VALUES (:puuid, 1, CAST(:ahora AS timestamptz) + make_interval(secs => :inicial))
+                    ON CONFLICT (puuid) DO UPDATE
+                    SET fallas = apex_resumen.fallas + 1,
+                        proximo_intento_en = CAST(:ahora AS timestamptz) + make_interval(secs =>
+                            LEAST(:inicial * power(2, LEAST(apex_resumen.fallas, 10)), :maximo))""")
+                    .param("puuid", puuid).param("ahora", ts(ahora))
+                    .param("inicial", (double) BACKOFF_JUGADOR_INICIAL.toSeconds())
+                    .param("maximo", (double) BACKOFF_JUGADOR_MAXIMO.toSeconds())
+                    .update();
+        });
+    }
+
+    /** La fila de {@code apex_jugador} que exige la FK del resumen; si ya existe, no cambia nada. */
+    private void asegurarJugador(String puuid) {
+        jdbc.sql("INSERT INTO apex_jugador (puuid) VALUES (:puuid) ON CONFLICT (puuid) DO NOTHING")
+                .param("puuid", puuid).update();
+    }
+
     int fallasConsecutivas(String region, int cola) {
         return jdbc.sql("SELECT fallas_consecutivas FROM apex_estado WHERE region_codigo = :region AND cola_id = :cola")
                 .param("region", region).param("cola", cola).query(Integer.class).optional().orElse(0);
@@ -293,7 +402,7 @@ public class ApexRepositorio {
     /**
      * Una página del leaderboard (KAN-91), del mejor al peor: tier, LP y, para un orden estable, región y
      * PUUID. Trae también la entrada de la otra cola (misma región y mismo PUUID, nula si no está) y el Riot
-     * ID e ícono si ya se enriquecieron. El PUUID no sale de aquí.
+     * ID e ícono si ya se enriquecieron y su Resumen Apex (KAN-101) si ya se calculó. El PUUID no sale de aquí.
      */
     List<FilaLeaderboard> paginaLeaderboard(ColaApex cola, Collection<String> regiones, int desde, int limite) {
         ColaApex otra = cola == ColaApex.SOLO ? ColaApex.FLEX : ColaApex.SOLO;
@@ -303,21 +412,34 @@ public class ApexRepositorio {
                        e.derrotas AS p_d, e.veterano AS p_ve, e.inactivo AS p_in, e.nuevo AS p_nu, e.racha AS p_ra,
                        o.tier_codigo AS o_tier, o.liga_puntos AS o_lp, o.division AS o_div, o.victorias AS o_v,
                        o.derrotas AS o_d, o.veterano AS o_ve, o.inactivo AS o_in, o.nuevo AS o_nu, o.racha AS o_ra,
-                       j.nombre_juego, j.etiqueta, j.icono_id
+                       j.nombre_juego, j.etiqueta, j.icono_id, r.roles, r.campeones
                 FROM apex_entrada e
                 JOIN apex_estado st ON st.snapshot_publicado_id = e.snapshot_id
                 JOIN tier t ON t.codigo = e.tier_codigo
                 LEFT JOIN apex_estado so ON so.region_codigo = st.region_codigo AND so.cola_id = :otra
                 LEFT JOIN apex_entrada o ON o.snapshot_id = so.snapshot_publicado_id AND o.puuid = e.puuid
                 LEFT JOIN apex_jugador j ON j.puuid = e.puuid
+                LEFT JOIN apex_resumen r ON r.puuid = e.puuid
                 WHERE st.cola_id = :cola AND st.region_codigo IN (:regiones)
                 ORDER BY t.orden DESC, e.liga_puntos DESC, st.region_codigo, e.puuid
                 LIMIT :limite OFFSET :desde""")
                 .param("cola", cola.colaId()).param("otra", otra.colaId()).param("regiones", regiones)
                 .param("limite", limite).param("desde", desde)
                 .query((rs, n) -> new FilaLeaderboard(rs.getString("region_codigo"), entrada(rs, "p"), entrada(rs, "o"),
-                        rs.getString("nombre_juego"), rs.getString("etiqueta"), (Integer) rs.getObject("icono_id")))
+                        rs.getString("nombre_juego"), rs.getString("etiqueta"), (Integer) rs.getObject("icono_id"),
+                        textos(rs, "roles"), enteros(rs, "campeones")))
                 .list();
+    }
+
+    /** Un {@code text[]} de la fila; vacío si no hay resumen (LEFT JOIN nulo). */
+    private static List<String> textos(ResultSet rs, String columna) throws SQLException {
+        Array valor = rs.getArray(columna);
+        return valor == null ? List.of() : List.of((String[]) valor.getArray());
+    }
+
+    private static List<Integer> enteros(ResultSet rs, String columna) throws SQLException {
+        Array valor = rs.getArray(columna);
+        return valor == null ? List.of() : List.of((Integer[]) valor.getArray());
     }
 
     private static EntradaApex entrada(ResultSet rs, String p) throws SQLException {
