@@ -56,8 +56,8 @@ class LeaderboardControllerTest {
         for (String campeon : List.of("", "abc", "0", "-1", "+5", "1.5", "1,2", " 7", "10001", "99999999999999999999",
                 "1".repeat(500), "\u0663", "7; DROP TABLE apex_resumen")) {
             assertThatThrownBy(() -> LeaderboardController.campeon(campeon)).as(campeon)
-                    .isInstanceOf(ParametroInvalidoException.class).message()
-                    .doesNotContain(campeon.length() > 5 ? campeon : "\u0000");   // los cortos pueden coincidir con 1..10000
+                    .isInstanceOf(ParametroInvalidoException.class)
+                    .hasMessage("Campeón inválido: use un id entre 1 y 10000");     // mensaje fijo: nunca el valor recibido
         }
     }
 }
