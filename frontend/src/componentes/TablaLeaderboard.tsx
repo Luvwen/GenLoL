@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { ColaApex, JugadorLeaderboard } from '../api/leaderboard'
 import { useIdioma } from '../i18n/idioma'
+import { esIdCampeon } from '../idCampeon'
 import { ROLES } from '../roles'
 import { esRegion } from '../regiones'
 import { rutaPerfil } from '../rutas'
@@ -62,12 +63,12 @@ function Invocador({ jugador }: { jugador: JugadorLeaderboard }) {
 /** Hasta 3 ids numéricos válidos (el servidor ya manda el top 3; lo demás se descarta). */
 const idsCampeon = (valores: string[]) =>
   valores
-    .filter((v) => /^[1-9]\d{0,9}$/.test(v))
+    .filter(esIdCampeon)
     .slice(0, 3)
     .map(Number)
 
 function CeldaRoles({ roles }: { roles: string[] }) {
-  const validos = roles.filter((r) => ROLES.has(r))
+  const validos = [...new Set(roles.filter((r) => ROLES.has(r)))]
   if (validos.length === 0) return <>{SIN_DATO}</>
   return (
     <span className="tabla-leaderboard__iconos">

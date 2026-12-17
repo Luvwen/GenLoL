@@ -1,10 +1,11 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes, useLocation } from 'react-router'
+import { Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ColaApex, JugadorLeaderboard, Leaderboard as Datos } from '../api/leaderboard'
 import type { Catalogo } from '../api/dataDragon'
 import { ProveedorCampeones } from '../componentes/Campeon'
+import { SelectorIdioma } from '../componentes/SelectorIdioma'
 import { es } from '../i18n/es'
 import { en } from '../i18n/en'
 import { renderizar } from '../test-utils'
@@ -76,6 +77,29 @@ function montar(ruta = '/leaderboard') {
     </Routes>,
     { ruta },
   )
+}
+
+function BotonRol() {
+  const [, set] = useSearchParams()
+  return <button onClick={() => set({ rol: 'TOP' })}>ir-top</button>
+}
+
+function montarConNavegacion() {
+  renderizar(
+    <Routes>
+      <Route
+        path="/leaderboard"
+        element={
+          <ProveedorCampeones cargar={async () => catalogo}>
+            <Leaderboard />
+            <BotonRol />
+          </ProveedorCampeones>
+        }
+      />
+    </Routes>,
+    { ruta: '/leaderboard' },
+  )
+  return { navegar: screen.getByRole('button', { name: 'ir-top' }) }
 }
 
 function UbicacionActual() {
@@ -182,7 +206,7 @@ describe('Leaderboard', () => {
     await vi.waitFor(() => expect(ultima(mock).searchParams.get('rol')).toBe('JUNGLE'))
     expect(ultima(mock).searchParams.get('pagina')).toBe('0')
     expect(busqueda()).toBe('?rol=JUNGLE')
-    expect(screen.getByText(AVISO)).toHaveAttribute('role', 'status')
+    expect(screen.getByText(AVISO).closest('[role="status"]')).not.toBeNull()
     await userEvent.selectOptions(selector, '')
     await vi.waitFor(() => expect(ultima(mock).searchParams.has('rol')).toBe(false))
     expect(busqueda()).toBe('')
@@ -218,10 +242,9 @@ describe('Leaderboard', () => {
     await screen.findByText('Jugador1#LAS')
     // Con el catálogo cargado, el campeón inexistente tampoco se envía.
     await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Campeón' })).toHaveValue(''))
-    for (const u of urls(mock)) {
-      expect(u.searchParams.has('rol')).toBe(false)
-      expect(u.searchParams.has('campeon')).toBe(false)
-    }
+    // Mientras el catálogo carga se conserva el id (el backend lo valida); ya cargado, se descarta.
+    await vi.waitFor(() => expect(ultima(mock).searchParams.has('campeon')).toBe(false))
+    for (const u of urls(mock)) expect(u.searchParams.has('rol')).toBe(false)
     expect(screen.getByRole('combobox', { name: 'Rol' })).toHaveDisplayValue('Todos')
     expect(screen.queryByText(AVISO)).toBeNull()
   })
@@ -246,7 +269,73 @@ describe('Leaderboard', () => {
       expect(es[clave]).toBeTruthy()
       expect(en[clave]).toBeTruthy()
     }
-    expect(en['leaderboard.parcial']).toBe('Only players with analyzed matches are shown; the rest fill in over time.')
+  })
+
+  it('catálogo lento: con ?campeon=103 nunca sale una petición sin campeon', async () => {
+    const mock = simular(porPagina)
+    let liberar: (c: Catalogo) => void = () => {}
+    const lento = new Promise<Catalogo>((r) => (liberar = r))
+    renderizar(
+      <Routes>
+        <Route
+          path="/leaderboard"
+          element={
+            <ProveedorCampeones cargar={() => lento}>
+              <Leaderboard />
+            </ProveedorCampeones>
+          }
+        />
+      </Routes>,
+      { ruta: '/leaderboard?campeon=103' },
+    )
+    await vi.waitFor(() => expect(mock).toHaveBeenCalled())
+    liberar(catalogo)
+    await screen.findByText('Jugador1#LAS')
+    expect(screen.getByText(AVISO)).toBeInTheDocument()
+    for (const u of urls(mock)) expect(u.searchParams.get('campeon')).toBe('103')
+  })
+
+  it('cambio de idioma con filtro de campeón: no se pierde el filtro ni el aviso', async () => {
+    const mock = simular(porPagina)
+    renderizar(
+      <Routes>
+        <Route
+          path="/leaderboard"
+          element={
+            <ProveedorCampeones cargar={async () => catalogo}>
+              <SelectorIdioma />
+              <Leaderboard />
+              <UbicacionActual />
+            </ProveedorCampeones>
+          }
+        />
+      </Routes>,
+      { ruta: '/leaderboard?campeon=103' },
+    )
+    await screen.findByText('Jugador1#LAS')
+    await userEvent.click(screen.getByRole('button', { name: /English/ }))
+    await screen.findByText('Page 1 of 2')
+    expect(screen.getByText(en['leaderboard.parcial'])).toBeInTheDocument()
+    expect(busqueda()).toBe('?campeon=103')
+    for (const u of urls(mock)) expect(u.searchParams.get('campeon')).toBe('103')
+  })
+
+  it('el vacío filtrado se anuncia en una región role=status', async () => {
+    simular(() => respuesta(0, [], { total: 0, totalPaginas: 0 }))
+    montar('/leaderboard?rol=TOP')
+    const texto = await screen.findByText(es['leaderboard.vacioFiltrado'])
+    expect(texto.closest('[role="status"]')).not.toBeNull()
+  })
+
+  it('atrás/adelante con otro rol vuelve a la página 0', async () => {
+    const mock = simular(porPagina)
+    const { navegar } = montarConNavegacion()
+    await screen.findByText('Jugador1#LAS')
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    await screen.findByText('101')
+    await userEvent.click(navegar)
+    await vi.waitFor(() => expect(ultima(mock).searchParams.get('rol')).toBe('TOP'))
+    expect(ultima(mock).searchParams.get('pagina')).toBe('0')
   })
 
   it('muestra los textos en inglés', async () => {

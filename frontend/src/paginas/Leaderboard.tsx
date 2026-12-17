@@ -6,6 +6,7 @@ import { Cargando, ErrorEstado, Vacio } from '../componentes/Estados'
 import { FiltrosLeaderboard } from '../componentes/FiltrosLeaderboard'
 import { PaginacionLeaderboard } from '../componentes/PaginacionLeaderboard'
 import { TablaLeaderboard } from '../componentes/TablaLeaderboard'
+import { esIdCampeon } from '../idCampeon'
 import { useIdioma } from '../i18n/idioma'
 import { ROLES } from '../roles'
 
@@ -20,22 +21,30 @@ export function Leaderboard() {
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [intento, setIntento] = useState(0)
   // Rol y campeón viven en la URL (atrás/adelante los recupera). Lo inválido se ignora: el rol sale de una
-  // lista cerrada y el campeón solo vale si es un id del catálogo (sin catálogo no se puede validar).
+  // lista cerrada y el campeón es un id numérico; con el catálogo cargado también debe pertenecer a él. Sin catálogo
+  // (cargando, cambio de idioma o Data Dragon caído) se conserva el id: el backend lo valida igual.
   const [parametros, setParametros] = useSearchParams()
   const catalogo = useCatalogoCampeones()
   const rolUrl = parametros.get('rol')
   const rol = rolUrl !== null && ROLES.has(rolUrl) ? rolUrl : undefined
   const campeonUrl = parametros.get('campeon')
-  const campeonNum = campeonUrl !== null && /^[1-9]\d{0,9}$/.test(campeonUrl) ? Number(campeonUrl) : undefined
-  const campeon = campeonNum !== undefined && catalogo?.has(campeonNum) ? campeonNum : undefined
+  const campeonNum = campeonUrl !== null && esIdCampeon(campeonUrl) ? Number(campeonUrl) : undefined
+  const campeon = campeonNum !== undefined && (catalogo === null || catalogo.has(campeonNum)) ? campeonNum : undefined
   const hayFiltro = rol !== undefined || campeon !== undefined
+
+  // Atrás/adelante cambian rol o campeón sin pasar por los selectores: la página vuelve a 0.
+  const filtroActual = `${rol ?? ''}|${campeon ?? ''}`
+  const [filtroPrevio, setFiltroPrevio] = useState(filtroActual)
+  if (filtroPrevio !== filtroActual) {
+    setFiltroPrevio(filtroActual)
+    setPagina(0)
+  }
 
   const cambiarUrl = (clave: 'rol' | 'campeon', valor: string | undefined) => {
     const nuevos = new URLSearchParams(parametros)
     if (valor === undefined) nuevos.delete(clave)
     else nuevos.set(clave, valor)
     setParametros(nuevos)
-    setPagina(0)
   }
 
   // Un resultado solo vale para la clave que lo pidió: con otra clave, la pantalla está cargando.
@@ -82,23 +91,24 @@ export function Leaderboard() {
         campeon={campeon}
         onCampeon={(c) => cambiarUrl('campeon', c === undefined ? undefined : String(c))}
       />
-      {hayFiltro && (
-        <p className="leaderboard__parcial" role="status">
-          {t('leaderboard.parcial')}
-        </p>
-      )}
+      <div className="leaderboard__parcial" role="status">
+        {hayFiltro && <p>{t('leaderboard.parcial')}</p>}
+      </div>
       {actualizado && <p className="leaderboard__actualizado">{t('leaderboard.actualizado').replace('{fecha}', actualizado)}</p>}
       {!vigente && <Cargando />}
       {vigente && !datos && <ErrorEstado onReintentar={reintentar} />}
-      {datos &&
-        (datos.jugadores.length === 0 ? (
+      {/* Región siempre montada: el lector anuncia el vacío cuando aparece su texto. */}
+      <div role="status">
+        {datos && datos.jugadores.length === 0 && (
           <Vacio texto={t(hayFiltro ? 'leaderboard.vacioFiltrado' : 'leaderboard.vacio')} />
-        ) : (
-          <>
-            <TablaLeaderboard jugadores={datos.jugadores} />
-            <PaginacionLeaderboard pagina={pagina} totalPaginas={datos.totalPaginas} onCambio={setPagina} />
-          </>
-        ))}
+        )}
+      </div>
+      {datos && datos.jugadores.length > 0 && (
+        <>
+          <TablaLeaderboard jugadores={datos.jugadores} />
+          <PaginacionLeaderboard pagina={pagina} totalPaginas={datos.totalPaginas} onCambio={setPagina} />
+        </>
+      )}
     </div>
   )
 }

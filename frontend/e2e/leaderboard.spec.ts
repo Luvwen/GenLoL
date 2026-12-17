@@ -104,7 +104,9 @@ test('leaderboard: valores inválidos en la URL se ignoran', async ({ page }) =>
   await page.goto('/leaderboard?rol=%3Cscript%3E&campeon=999999')
   await expect(page.getByText('Jugador1#LAS')).toBeVisible()
   await expect(page.getByText('Solo aparecen los jugadores con partidas analizadas')).toHaveCount(0)
-  expect(pedidos.every((u) => !u.searchParams.has('rol') && !u.searchParams.has('campeon'))).toBe(true)
+  // El rol inválido nunca se envía; el campeón se conserva solo mientras el catálogo carga y luego se descarta.
+  expect(pedidos.every((u) => !u.searchParams.has('rol'))).toBe(true)
+  await expect.poll(() => pedidos.at(-1)?.searchParams.has('campeon')).toBe(false)
 })
 
 for (const idioma of ['es', 'en']) {

@@ -29,7 +29,7 @@ export function FiltrosLeaderboard({ cola, region, onCola, onRegion, rol, onRol,
   const catalogo = useCatalogoCampeones()
   const id = useId()
   const nombre = `${id}-cola`
-  // Solo campeones del catálogo; si el elegido no estuviera (no debería: Leaderboard lo valida), igual tiene su opción.
+  // Las opciones salen del catálogo; sin catálogo (cargando o caído) la lista queda vacía.
   const opciones: OpcionCampeon[] = catalogo ? [...catalogo].map(([cid, c]) => ({ id: cid, nombre: c.nombre })) : []
   return (
     <div className="filtros-leaderboard" role="group" aria-label={t('leaderboard.filtros')}>
