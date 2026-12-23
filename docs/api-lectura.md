@@ -12,6 +12,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | `GET /perfiles/{region}/{Nombre-TAG}/personajes/{campeonId}/rasgos` | Fortalezas y Puntos débiles del jugador con un personaje (KAN-32). No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/resumen?cola=420` | Campeones más jugados y "jugaste con" de la temporada en curso (KAN-40). Sin `cola`, todas. No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/lp?cola=420&dias=30` | Serie de LP de Solo/Duo (420, por defecto) o Flex (440) en los últimos `dias` (solo 1, 7 o 30; por defecto 30), de la más vieja a la más nueva (KAN-40). No importa. |
+| `GET /campeones/{id}/estadisticas?rol=&tier=&region=` | Partidas, victorias, winrate y posiciones jugadas de un campeón, sobre las Partidas guardadas (KAN-106). No consulta a Riot. |
 | `POST /perfiles/{region}/{Nombre-TAG}/actualizar` | La Actualización a demanda (KAN-14). |
 
 ## Reglas
@@ -83,6 +84,14 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `campeones`: hasta 20, ordenados por partidas. Cada uno trae `campeonId`, `partidas`, `victorias`, `winrate`, `kda` ((K + A) / max(M, 1)), `notaPromedio` (null si ninguna tiene Nota, como en ARAM) y, desde KAN-57, los promedios por Partida `asesinatosPromedio`, `muertesPromedio`, `asistenciasPromedio` y `csPromedio` (un decimal), y `csPorMinuto` (CS total sobre la duración total, un decimal; null si la duración suma 0).
   - `jugasteCon`: quienes jugaron en el mismo equipo al menos 2 Partidas, hasta 10. Solo `nombre` y `etiqueta`, más `partidas`, `victorias` y `winrate`.
 - **Serie de LP** (KAN-40): cada punto trae `fecha`, `tier`, `division` y `lp`, tal como se registraron (ver Perfil). `cola` solo acepta 420 o 440, y `dias` solo acepta 1, 7 o 30 (KAN-77); cualquier otro valor da 400, sin ajuste silencioso. Sin registros, `[]`.
+- **Estadísticas de campeón** (KAN-106, [ADR 0007](adr/0007-estadisticas-de-campeones.md)):
+  - `{id}` es el id numérico del campeón (`[1-9][0-9]{0,5}`). `rol` (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM` o `UTILITY`), `tier` (`IRON` a `CHALLENGER`) y `region` (código de plataforma: `la2`, `euw1`...) son opcionales, combinables y sin distinguir mayúsculas; ausentes o vacíos significan todos. Un valor inválido da 400 `PARAMETRO_INVALIDO` con un mensaje fijo.
+  - Solo cuentan las Partidas de Ranked Solo/Duo (420) sin Remakes y con Rol, de todos los parches. Los Abandonos cuentan. El tier es el del Participante en esa Partida, con la regla de los benchmarks (KAN-81).
+  - Respuesta: `campeonId`, `rol` (el aplicado: el pedido o el más jugado con esos `tier` y `region`; en empate, el primero en el orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY; null sin Partidas), `tier` (null = todos), `region` (en minúscula; null = todas), `partidas`, `victorias` y `winrate` (0 a 100, un decimal; null con 0 Partidas) del Rol aplicado, y `posiciones`: siempre los 5 Roles en ese orden, cada uno con `rol` y `partidas`.
+  - Un campeón o una combinación sin Partidas responde 200 con ceros. No se exponen PUUID, Riot ID ni ids de Perfil o Partida.
+  - Se calcula al leer y se guarda en memoria 10 minutos: una Partida recién importada puede tardar ese rato en verse.
+  - **Límite por IP propio**: 30 por minuto (`genlol.limites.campeones`), además del general.
+  - Respuesta `Cache-Control: no-store`.
 - **Límite por IP**: `/resumen`, `/lp` y `/partidas` cuentan como los rasgos por personaje (límite general y control de enumeración de Perfiles).
 - **Datos expuestos**: no se exponen PUUID ni ids internos. Las Partidas se identifican por su id de Riot.
 - **Caché**: todas las respuestas llevan `Cache-Control: no-store`.
@@ -119,7 +128,7 @@ Los errores propios de Spring MVC también traen `codigo`:
 ## Límites por IP (KAN-25)
 
 Por IP y por minuto: 60 peticiones a la API pública, 15 búsquedas de Perfil (pueden importar), 5
-consultas de rangos de una Partida (KAN-79, llaman a Riot) y 5 Actualizaciones. Más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos (enumeración);
+consultas de rangos de una Partida (KAN-79, llaman a Riot), 30 de estadísticas de campeón (KAN-106) y 5 Actualizaciones. Más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos (enumeración);
 los rasgos por personaje, el resumen, la serie de LP y el historial también cuentan para ese tope. Al pasarse: 429 `LIMITE_EXCEDIDO` con
 `Retry-After`. `/health` no cuenta. La cuota de Riot la siguen protegiendo además el tope de
 importaciones simultáneas y el tope global de Actualizaciones. Detalle en

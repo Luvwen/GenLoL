@@ -7,6 +7,7 @@
   - Búsqueda (`GET /perfiles/{region}/{riotId}`, puede importar desde Riot): 15.
   - Rangos de una Partida (`GET /partidas/{id}/rangos`, llama a Riot hasta 10 veces, KAN-79): 5. Métrica de rechazos con `nivel=rangos`.
   - Leaderboard Apex (`GET /leaderboard`, KAN-91, no llama a Riot; frena el scraping): 20. Métrica de rechazos con `nivel=leaderboard`.
+  - Estadísticas de campeón (`GET /campeones/{id}/estadisticas`, KAN-106, no llama a Riot; cada combinación nueva de filtros agrega en la base): 30. Métrica de rechazos con `nivel=campeones`.
   - Actualización (`POST .../actualizar`): 5.
   - Enumeración: más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos, para toda la API.
 - **Respuesta**: 429 `application/problem+json` con `codigo: LIMITE_EXCEDIDO` y `Retry-After`. Lleva las

@@ -42,6 +42,12 @@ Una Partida evaluable con al menos un Abandono.
 La importación de las Partidas nuevas de un Perfil, disparada a demanda por quien lo consulta.
 _Avoid_: sync, refresh, sincronización
 
+### Campeones
+
+**Estadísticas de campeón**:
+Cuántas Partidas y victorias tiene un campeón, por Rol, en las Partidas de Ranked Solo/Duo guardadas en GenLoL (sin Remakes), con filtros de tier y región. Describen nuestra muestra, no todo el juego.
+_Avoid_: tier list, meta, winrate global
+
 ### Ranked
 
 **Temporada**:

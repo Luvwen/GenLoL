@@ -1,0 +1,162 @@
+package com.genlol.api.campeones;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import com.genlol.api.modelo.Rol;
+
+import org.junit.jupiter.api.Test;
+
+/** La caché de las estadísticas, con el repositorio falso y un reloj que avanza a mano. */
+class EstadisticasServiceTest {
+
+    private static final class Reloj extends Clock {
+        private Instant ahora = Instant.parse("2026-12-23T12:00:00Z");
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zona) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return ahora;
+        }
+    }
+
+    private static final Map<Rol, Conteo> CON_PARTIDAS = Map.of(Rol.TOP, new Conteo(2, 1));
+
+    private final Reloj reloj = new Reloj();
+    private final CampeonesRepositorio repositorio = mock(CampeonesRepositorio.class);
+
+    private EstadisticasService servicio(int maximo) {
+        return new EstadisticasService(repositorio, new CacheCampeonesProperties(maximo, Duration.ofMinutes(10)), reloj);
+    }
+
+    private static Filtros campeon(int id) {
+        return new Filtros(id, null, null, null);
+    }
+
+    private void verificarConsultas(int campeonId, int veces) {
+        verify(repositorio, times(veces)).porRol(campeonId, null, null);
+    }
+
+    @Test
+    void dentroDelTtlNoVuelveAConsultarYVencidaSi() {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
+        var servicio = servicio(10);
+
+        servicio.estadisticas(campeon(1));
+        reloj.ahora = reloj.ahora.plus(Duration.ofMinutes(10)).minusMillis(1);
+        servicio.estadisticas(campeon(1));
+        verificarConsultas(1, 1);
+
+        reloj.ahora = reloj.ahora.plusMillis(1);
+        servicio.estadisticas(campeon(1));
+        verificarConsultas(1, 2);
+    }
+
+    @Test
+    void alSuperarElTopeSaleLaMenosUsadaYLosResultadosSinPartidasNoOcupanLugar() {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
+        when(repositorio.porRol(99, null, null)).thenReturn(Map.of());
+        var servicio = servicio(2);
+
+        servicio.estadisticas(campeon(1));
+        servicio.estadisticas(campeon(2));
+        servicio.estadisticas(campeon(1));    // la 2 queda como la menos usada
+        servicio.estadisticas(campeon(99));   // sin Partidas: no se guarda ni desplaza
+        servicio.estadisticas(campeon(99));
+        servicio.estadisticas(campeon(2));
+        verificarConsultas(2, 1);
+        verificarConsultas(99, 2);
+
+        servicio.estadisticas(campeon(1));    // ahora la menos usada es la 1
+        servicio.estadisticas(campeon(3));    // desplaza a la 2
+        servicio.estadisticas(campeon(1));
+        servicio.estadisticas(campeon(2));
+        verificarConsultas(1, 1);
+        verificarConsultas(2, 2);
+    }
+
+    @Test
+    void laClaveSonLosFiltrosNormalizados() {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
+        var servicio = servicio(10);
+
+        var primero = servicio.estadisticas(Filtros.de("5", "top", "gold", "LA2"));
+        assertThat(servicio.estadisticas(Filtros.de("5", "TOP", "GOLD", "la2"))).isSameAs(primero);
+        assertThat(servicio.estadisticas(Filtros.de("5", "", null, "")))
+                .isSameAs(servicio.estadisticas(Filtros.de("5", null, "", null)));
+        for (Filtros distinto : List.of(Filtros.de("6", "top", "gold", "la2"), Filtros.de("5", "jungle", "gold", "la2"),
+                Filtros.de("5", "top", "iron", "la2"), Filtros.de("5", "top", "gold", "la1"))) {
+            assertThat(servicio.estadisticas(distinto)).isNotSameAs(primero);
+        }
+        verify(repositorio, times(6)).porRol(anyInt(), any(), any());
+    }
+
+    @Test
+    void losPedidosSimultaneosHacenUnSoloCalculoYUnErrorLlegaATodosSinQuedarGuardado() throws Exception {
+        var falla = new IllegalStateException("base caída");
+        var adentro = new CountDownLatch(1);
+        var seguir = new CountDownLatch(1);
+        when(repositorio.porRol(anyInt(), any(), any())).thenAnswer(i -> {
+            adentro.countDown();
+            assertThat(seguir.await(10, TimeUnit.SECONDS)).isTrue();
+            throw falla;
+        });
+        var servicio = servicio(10);
+        var errores = new ConcurrentLinkedQueue<Throwable>();
+        Runnable pedido = () -> {
+            try {
+                servicio.estadisticas(campeon(1));
+            } catch (Throwable e) {
+                errores.add(e);
+            }
+        };
+
+        List<Thread> hilos = new ArrayList<>();
+        hilos.add(Thread.ofPlatform().start(pedido));
+        assertThat(adentro.await(10, TimeUnit.SECONDS)).isTrue();
+        for (int i = 0; i < 4; i++) {
+            hilos.add(Thread.ofPlatform().start(pedido));
+        }
+        Instant limite = Instant.now().plusSeconds(10);
+        while (hilos.stream().skip(1).anyMatch(h -> h.getState() != Thread.State.WAITING)) {
+            assertThat(Instant.now()).isBefore(limite);
+            Thread.sleep(5);
+        }
+        seguir.countDown();
+        for (Thread hilo : hilos) {
+            hilo.join(Duration.ofSeconds(10));
+        }
+
+        assertThat(errores).hasSize(5).allSatisfy(e -> assertThat(e).isSameAs(falla));
+        verificarConsultas(1, 1);
+        assertThatThrownBy(() -> servicio.estadisticas(campeon(1))).isSameAs(falla);
+        verificarConsultas(1, 2);
+    }
+}

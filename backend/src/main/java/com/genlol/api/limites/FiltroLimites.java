@@ -22,8 +22,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Límites por IP (KAN-25): toda la API pública, más estrictos en la búsqueda (puede importar desde
- * Riot), en los rangos de una Partida (KAN-79, llama a Riot), en la Actualización y en el leaderboard Apex (KAN-91,
- * contra el scraping), y bloqueo temporal ante enumeración. Al pasarse responde 429
+ * Riot), en los rangos de una Partida (KAN-79, llama a Riot), en la Actualización, en el leaderboard Apex (KAN-91,
+ * contra el scraping) y en las estadísticas de campeón (KAN-106), y bloqueo temporal ante enumeración. Al pasarse responde 429
  * {@code LIMITE_EXCEDIDO} con Retry-After, sin llegar a los controladores.
  */
 @Component
@@ -37,6 +37,8 @@ class FiltroLimites extends OncePerRequestFilter {
     private static final Pattern RANGOS_DE_PARTIDA = Pattern.compile("^/partidas/[^/]+/rangos$");
     /** Leaderboard Apex (KAN-91): no llama a Riot en la lectura, pero un tope propio frena el scraping de listas. */
     private static final Pattern LEADERBOARD = Pattern.compile("^/leaderboard$");
+    /** Estadísticas de campeón (KAN-106): sin Riot, pero cada combinación nueva de filtros agrega en la base. */
+    private static final Pattern ESTADISTICAS_DE_CAMPEON = Pattern.compile("^/campeones/[^/]+/estadisticas$");
     private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
     private static final String CUERPO = """
             {"type":"about:blank","title":"Too Many Requests","status":429,\
@@ -66,7 +68,8 @@ class FiltroLimites extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest pedido) {
         String ruta = RutaPedido.de(pedido);
         return !props.habilitado() || "OPTIONS".equals(pedido.getMethod())
-                || !(ruta.startsWith("/perfiles/") || ruta.startsWith("/partidas/") || ruta.startsWith("/leaderboard"));
+                || !(ruta.startsWith("/perfiles/") || ruta.startsWith("/partidas/") || ruta.startsWith("/leaderboard")
+                        || ruta.startsWith("/campeones/"));
     }
 
     @Override
@@ -102,6 +105,10 @@ class FiltroLimites extends OncePerRequestFilter {
         if (espera == 0 && "GET".equals(pedido.getMethod()) && LEADERBOARD.matcher(ruta).matches()) {
             nivel = "leaderboard";
             espera = limitador.intentar("l|" + ip, props.leaderboard());
+        }
+        if (espera == 0 && "GET".equals(pedido.getMethod()) && ESTADISTICAS_DE_CAMPEON.matcher(ruta).matches()) {
+            nivel = "campeones";
+            espera = limitador.intentar("c|" + ip, props.campeones());
         }
         Matcher enumerable = LECTURA_SIN_RIOT.matcher(ruta);
         if (espera == 0 && "GET".equals(pedido.getMethod()) && enumerable.matches()) {
