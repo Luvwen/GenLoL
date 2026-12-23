@@ -9,15 +9,19 @@ import com.genlol.api.modelo.Rol;
  * Cuánto se elige y cuánto se banea un campeón (KAN-114). Los porcentajes van de 0 a 100 con un decimal.
  *
  * @param pickRate                en el Rol aplicado; nulo con base 0
- * @param basePickRate            Partidas o, con filtro de tier, participaciones de ese tier
+ * @param basePickRate            Partidas o, con filtro de tier, participaciones de ese tier; nulo si no se pudo leer
  * @param banRate                 en cualquier Rol; nulo si no se informa, y {@code motivoSinBanRate} dice por qué
  * @param partidasConBaneo        nulo con filtro de tier
  * @param partidasConDatoDeBaneos base del ban rate; nulo con filtro de tier
  */
-record Presencia(BigDecimal pickRate, int basePickRate, BigDecimal banRate, Integer partidasConBaneo,
+record Presencia(BigDecimal pickRate, Integer basePickRate, BigDecimal banRate, Integer partidasConBaneo,
         Integer partidasConDatoDeBaneos, MotivoSinBanRate motivoSinBanRate) {
 
-    enum MotivoSinBanRate { SIN_DATOS, FILTRO_DE_RANGO }
+    enum MotivoSinBanRate { SIN_DATOS, FILTRO_DE_RANGO, NO_DISPONIBLE }
+
+    /** El agregado falló o superó el tope: el resto de la respuesta sale igual. */
+    static final Presencia NO_DISPONIBLE =
+            new Presencia(null, null, null, null, null, MotivoSinBanRate.NO_DISPONIBLE);
 
     private static final int JUGADORES = 10;
     private static final BigDecimal CIEN = BigDecimal.valueOf(1000, 1);
@@ -31,7 +35,7 @@ record Presencia(BigDecimal pickRate, int basePickRate, BigDecimal banRate, Inte
             return new Presencia(pickRate == null ? null : pickRate.min(CIEN), universo.base(), null, null, null,
                     MotivoSinBanRate.FILTRO_DE_RANGO);
         }
-        int baneado = universo.baneados().getOrDefault(campeonId, 0);
+        int baneado = universo.baneado(campeonId);
         BigDecimal banRate = porcentaje(baneado, universo.conDatoDeBaneos());
         return new Presencia(porcentaje(elegido, universo.base()), universo.base(), banRate, baneado,
                 universo.conDatoDeBaneos(), banRate == null ? MotivoSinBanRate.SIN_DATOS : null);

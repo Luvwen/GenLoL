@@ -18,6 +18,7 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
  * @param winrate   porcentaje de victorias (0 a 100, un decimal); nulo sin Partidas
  * @param partidasMuestra cuántas de las {@code partidas} del Rol aplicado vienen de la Muestra Apex (KAN-111)
  * @param presencia pick rate y ban rate (KAN-114); sus campos van al mismo nivel que los demás
+ * @param categoria cómo queda frente a los demás campeones del Rol aplicado (KAN-115)
  * @param posiciones siempre los 5 Roles, en orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY
  * @param runas       página de runas más jugada en el Rol aplicado (KAN-107)
  * @param hechizos    par de hechizos más jugado en el Rol aplicado
@@ -25,12 +26,12 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
  * @param items       ítems iniciales, cores y opciones más jugados en el Rol aplicado (KAN-108)
  */
 record Estadisticas(int campeonId, Rol rol, Tier tier, String region, int partidas, int victorias,
-        BigDecimal winrate, int partidasMuestra, @JsonUnwrapped Presencia presencia, List<Posicion> posiciones,
-        Runas runas, Hechizos hechizos, Habilidades habilidades, Items items) {
+        BigDecimal winrate, int partidasMuestra, @JsonUnwrapped Presencia presencia, Categoria categoria,
+        List<Posicion> posiciones, Runas runas, Hechizos hechizos, Habilidades habilidades, Items items) {
 
-    Estadisticas con(Presencia otra) {
+    Estadisticas con(Presencia otra, Categoria suya) {
         return new Estadisticas(campeonId, rol, tier, region, partidas, victorias, winrate, partidasMuestra, otra,
-                posiciones, runas, hechizos, habilidades, items);
+                suya, posiciones, runas, hechizos, habilidades, items);
     }
 
     record Posicion(Rol rol, int partidas) {

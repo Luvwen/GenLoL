@@ -79,8 +79,10 @@ class MuestraRendimientoIT {
                 for (Plataforma region : new Plataforma[] {null, Plataforma.LA2}) {
                     long inicio = System.nanoTime();
                     Universo universo = repositorio.universo(tier, region);
+                    Categoria categoria = Categoria.de(1, com.genlol.api.modelo.Rol.TOP, universo);
                     Duration duracion = Duration.ofNanos(System.nanoTime() - inicio);
                     assertThat(universo.elegido(1, com.genlol.api.modelo.Rol.TOP)).isPositive();
+                    assertThat(categoria.puntaje()).isNotNull();
                     assertThat(universo.baneados().isEmpty()).isEqualTo(tier != null);
                     log.info("Universo con la muestra llena: tier={} región={} base={} cálculo={} ms", tier, region,
                             universo.base(), duracion.toMillis());

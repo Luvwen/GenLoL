@@ -84,8 +84,9 @@ class EstadisticasService {
 
     /**
      * Sin Partidas en ningún Rol no se guarda: así ids inventados no desplazan entradas útiles. Tampoco sin el
-     * catálogo de ítems, para no dejar fija una respuesta incompleta. El pick rate y el ban rate se agregan después,
-     * desde un agregado común a todos los campeones que se guarda siempre: un id inventado no lo vuelve a calcular.
+     * catálogo de ítems, para no dejar fija una respuesta incompleta. El pick rate, el ban rate y la categoría se
+     * agregan después, desde un agregado común a todos los campeones que se guarda siempre: un id inventado no lo
+     * vuelve a calcular. Si ese agregado falla, salen como no disponibles y el resto de la respuesta no cambia.
      */
     Estadisticas estadisticas(Filtros filtros) {
         disparar();
@@ -94,9 +95,16 @@ class EstadisticasService {
             CatalogoItems items = catalogo.get().orElse(null);
             return repositorio.enLaMismaFoto(() -> calcular(filtros, items));
         }, e -> e.items().completosDisponibles() && e.posiciones().stream().anyMatch(p -> p.partidas() > 0));
-        Universo universo = universos.obtener(new Corte(filtros.tier(), filtros.region()),
-                () -> repositorio.universo(filtros.tier(), filtros.region()), u -> true);
-        return propias.con(Presencia.de(filtros.campeonId(), propias.rol(), universo));
+        Universo universo;
+        try {
+            universo = universos.obtener(new Corte(filtros.tier(), filtros.region()),
+                    () -> repositorio.universo(filtros.tier(), filtros.region()), u -> true);
+        } catch (RuntimeException e) {
+            log.warn("Sin pick rate, ban rate ni categoría: falló el agregado ({})", e.getClass().getSimpleName());
+            return propias.con(Presencia.NO_DISPONIBLE, Categoria.NO_DISPONIBLE);
+        }
+        return propias.con(Presencia.de(filtros.campeonId(), propias.rol(), universo),
+                Categoria.de(filtros.campeonId(), propias.rol(), universo));
     }
 
     /** Las filas del Rol aplicado se leen solo si hay Partidas en él. */

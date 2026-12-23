@@ -157,25 +157,27 @@ class CampeonesRepositorio {
     }
 
     /**
-     * Lo que comparten todos los campeones para el pick rate y el ban rate (KAN-114): recorre las dos fuentes
+     * Lo que comparten todos los campeones para el pick rate, el ban rate (KAN-114) y la categoría (KAN-115): recorre las dos fuentes
      * enteras, con las exclusiones de {@link #porRol} y en una sola foto, así que nunca se elige más de lo que se
      * jugó. Con {@code tier} no se leen los baneos: son de la Partida y no de un Participante.
      */
     Universo universo(Tier tier, Plataforma region) {
         return enLaMismaFoto(() -> {
             Map<String, Object> parametros = parametros(tier, region);
-            Map<Integer, Map<Rol, Integer>> elegidos = new HashMap<>();
+            Map<Integer, Map<Rol, Conteo>> elegidos = new HashMap<>();
             int participaciones = 0;
-            for (Eleccion e : lectura.sql("SELECT campeon_id, rol, count(*) AS veces\n  FROM (\n"
-                    + "SELECT p.campeon_id, p.rol\n" + GUARDADAS + dondeGuardadas(tier, region)
-                    + " UNION ALL\nSELECT mp.campeon_id, mp.rol\n" + MUESTRA + filtrosDeMuestra(tier, region)
+            for (Eleccion e : lectura.sql("SELECT campeon_id, rol, count(*) AS partidas,\n"
+                    + "       count(*) FILTER (WHERE gano) AS victorias\n  FROM (\n"
+                    + "SELECT p.campeon_id, p.rol, p.gano\n" + GUARDADAS + dondeGuardadas(tier, region)
+                    + " UNION ALL\nSELECT mp.campeon_id, mp.rol, mp.gano\n" + MUESTRA + filtrosDeMuestra(tier, region)
                     + ") t GROUP BY campeon_id, rol").params(parametros)
-                    .query((rs, n) -> new Eleccion(rs.getInt("campeon_id"), rs.getString("rol"), rs.getInt("veces")))
+                    .query((rs, n) -> new Eleccion(rs.getInt("campeon_id"), rs.getString("rol"),
+                            new Conteo(rs.getInt("partidas"), rs.getInt("victorias"))))
                     .list()) {
-                participaciones += e.veces();
+                participaciones += e.conteo().partidas();
                 if (e.rol() != null) {
                     elegidos.computeIfAbsent(e.campeon(), c -> new EnumMap<>(Rol.class))
-                            .put(Rol.valueOf(e.rol()), e.veces());
+                            .put(Rol.valueOf(e.rol()), e.conteo());
                 }
             }
             if (tier != null) {
@@ -198,8 +200,8 @@ class CampeonesRepositorio {
         });
     }
 
-    /** Cuántas veces se jugó un campeón en un Rol; {@code rol} nulo si Riot no lo informó. */
-    private record Eleccion(int campeon, String rol, int veces) {
+    /** Lo que se jugó un campeón en un Rol; {@code rol} nulo si Riot no lo informó. */
+    private record Eleccion(int campeon, String rol, Conteo conteo) {
     }
 
     private static String dondeGuardadas(Tier tier, Plataforma region) {

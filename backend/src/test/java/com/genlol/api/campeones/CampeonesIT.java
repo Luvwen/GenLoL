@@ -308,6 +308,8 @@ class CampeonesIT {
         assertThat(respuesta.get("pickRate").isNumber()).isTrue();
         assertThat(respuesta.get("basePickRate").asInt()).isPositive();
         assertThat(respuesta.has("presencia")).isFalse();
+        assertThat(respuesta.get("categoria").get("letra").isNull()).isTrue();
+        assertThat(respuesta.get("categoria").get("motivo").asString()).isEqualTo("MUESTRA_INSUFICIENTE");
         JsonNode conTier = leer(610001, "?tier=GOLD");
         for (String nulo : List.of("banRate", "partidasConBaneo", "partidasConDatoDeBaneos")) {
             assertThat(conTier.get(nulo).isNull()).as(nulo).isTrue();

@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -36,6 +38,7 @@ import com.genlol.api.riot.Plataforma;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.QueryTimeoutException;
 
 /** La caché de las estadísticas, con el repositorio falso y un reloj que avanza a mano. */
 class EstadisticasServiceTest {
@@ -69,7 +72,7 @@ class EstadisticasServiceTest {
     @BeforeEach
     void ejecutarLasConsultasDentroDeLaFoto() {
         when(repositorio.enLaMismaFoto(any())).thenAnswer(i -> i.<Supplier<?>>getArgument(0).get());
-        when(repositorio.universo(any(), any())).thenReturn(Universo.sinTier(8, Map.of(1, Map.of(Rol.TOP, 2)), 4,
+        when(repositorio.universo(any(), any())).thenReturn(Universo.sinTier(8, Map.of(1, Map.of(Rol.TOP, new Conteo(2, 1))), 4,
                 Map.of(99, 1)));
     }
 
@@ -108,6 +111,54 @@ class EstadisticasServiceTest {
 
     private void verificarConsultas(int campeonId, int veces) {
         verify(repositorio, times(veces)).porRol(campeonId, null, null);
+    }
+
+    @Test
+    void losPedidosSimultaneosDeCampeonesDistintosCompartenUnSoloAgregado() throws Exception {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
+        var seguir = new CountDownLatch(1);
+        doAnswer(i -> {
+            assertThat(seguir.await(10, TimeUnit.SECONDS)).isTrue();
+            return Universo.sinTier(8, Map.of(), 0, Map.of());
+        }).when(repositorio).universo(any(), any());
+        var servicio = servicio(10);
+        var respuestas = new ConcurrentLinkedQueue<Estadisticas>();
+
+        List<Thread> hilos = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            int id = i;
+            hilos.add(Thread.ofPlatform().start(() -> respuestas.add(servicio.estadisticas(campeon(id)))));
+        }
+        // Uno espera el latch dentro del agregado y los otros cuatro, su resultado.
+        Instant limite = Instant.now().plusSeconds(10);
+        while (hilos.stream().anyMatch(h -> h.getState() != Thread.State.WAITING
+                && h.getState() != Thread.State.TIMED_WAITING)) {
+            assertThat(Instant.now()).isBefore(limite);
+            Thread.sleep(5);
+        }
+        seguir.countDown();
+        for (Thread hilo : hilos) {
+            hilo.join(Duration.ofSeconds(10));
+        }
+
+        assertThat(respuestas).hasSize(5).allSatisfy(r -> assertThat(r.presencia().basePickRate()).isEqualTo(8));
+        verify(repositorio, times(1)).universo(any(), any());
+    }
+
+    @Test
+    void siFallaElAgregadoLaRespuestaSaleIgualSinPresenciaNiCategoriaYSeReintenta() {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
+        doThrow(new QueryTimeoutException("tarde")).when(repositorio).universo(any(), any());
+        var servicio = servicio(10);
+
+        var sinAgregado = servicio.estadisticas(campeon(1));
+        assertThat(sinAgregado.partidas()).isEqualTo(2);
+        assertThat(sinAgregado.presencia()).isEqualTo(Presencia.NO_DISPONIBLE);
+        assertThat(sinAgregado.categoria()).isEqualTo(Categoria.NO_DISPONIBLE);
+
+        doReturn(Universo.conTier(10, Map.of())).when(repositorio).universo(any(), any());
+        assertThat(servicio.estadisticas(campeon(1)).presencia().basePickRate()).isEqualTo(10);
+        verificarConsultas(1, 1);
     }
 
     @Test
