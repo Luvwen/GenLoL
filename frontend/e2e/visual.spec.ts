@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { imagenesCargadas, simularCampeon } from './datosCampeon'
 
 /*
  * Regresión visual (KAN-64): capturas de las pantallas principales a 360 y 1440 px. El refactor a
@@ -176,6 +177,19 @@ for (const ancho of [360, 1440]) {
       .poll(() => page.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0)))
       .toBe(true)
     await expect(page).toHaveScreenshot(`campeones-${ancho}.png`, { fullPage: true })
+  })
+}
+
+for (const ancho of [360, 1440]) {
+  test(`campeón a ${ancho}px se ve igual que la línea base`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await simularCampeon(page)
+    await page.goto('/campeones/103')
+    await expect(page.getByRole('region', { name: 'Objetos' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Habilidades' }).locator('img').first()).toBeVisible()
+    await expect(page.getByText('Conectada')).toBeVisible()
+    await expect.poll(() => imagenesCargadas(page)).toBe(true)
+    await expect(page).toHaveScreenshot(`campeon-${ancho}.png`, { fullPage: true })
   })
 }
 

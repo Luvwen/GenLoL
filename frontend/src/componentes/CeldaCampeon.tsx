@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { rutaCampeon } from '../rutas'
 import { useCatalogoCampeones } from './Campeon'
 
 /**
- * Celda de la grilla de campeones (KAN-109): ícono cuadrado y nombre debajo. Recibe solo el id
- * numérico para poder envolverla en un enlace (KAN-110); hoy no es interactiva.
+ * Celda de la grilla de campeones (KAN-109): ícono cuadrado y nombre debajo. Toda la celda es el
+ * enlace a las estadísticas del campeón (KAN-110).
  */
 export function CeldaCampeon({ id }: { id: number }) {
   const campeon = useCatalogoCampeones()?.get(id)
@@ -11,7 +13,7 @@ export function CeldaCampeon({ id }: { id: number }) {
   if (!campeon) return null
 
   return (
-    <div className="celda-campeon">
+    <Link to={rutaCampeon(id)} className="celda-campeon">
       {imagenRota === campeon.imagen ? (
         // Imagen rota: un marcador del mismo tamaño mantiene la alineación.
         <span className="celda-campeon__imagen" aria-hidden="true" data-testid="campeon-marcador" />
@@ -29,6 +31,6 @@ export function CeldaCampeon({ id }: { id: number }) {
         />
       )}
       <span className="celda-campeon__nombre">{campeon.nombre}</span>
-    </div>
+    </Link>
   )
 }

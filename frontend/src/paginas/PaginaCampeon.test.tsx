@@ -1,0 +1,377 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reiniciarCatalogo, reiniciarHabilidades, reiniciarRecursos } from '../api/dataDragon'
+import { ProveedorCampeones } from '../componentes/Campeon'
+import { SelectorIdioma } from '../componentes/SelectorIdioma'
+import { ProveedorIdioma } from '../i18n/idioma'
+import { estadisticas, sinDatos } from '../test-campeones'
+import { Campeones } from './Campeones'
+import { PaginaCampeon } from './PaginaCampeon'
+
+const json = (cuerpo: unknown, init?: ResponseInit) => new Response(JSON.stringify(cuerpo), init)
+const png = (full: string) => ({ image: { full } })
+
+/** Data Dragon mínimo, con los ids que usan las estadísticas de prueba. */
+function dataDragon(url: string): Response {
+  if (url.endsWith('versions.json')) return json(['26.23.1'])
+  if (url.endsWith('/champion.json')) return json({ data: { Ahri: { key: '103', id: 'Ahri', name: 'Ahri' } } })
+  if (url.endsWith('/champion/Ahri.json'))
+    return json({ data: { Ahri: { spells: ['Orbe', 'Fuego', 'Encanto', 'Impulso'].map((name, i) => ({ name, ...png(`Ahri${i}.png`) })) } } })
+  if (url.endsWith('item.json'))
+    return json({
+      data: Object.fromEntries(
+        [1056, 2003, 6655, 3020, 4645, 3089, 3157].map((id) => [id, { name: `Item ${id}`, ...png(`${id}.png`) }]),
+      ),
+    })
+  if (url.endsWith('summoner.json'))
+    return json({ data: { F: { key: '4', name: 'Destello', ...png('f.png') }, I: { key: '14', name: 'Prender', ...png('i.png') } } })
+  const runa = (id: number, name: string) => ({ id, name, icon: `perk-images/${id}.png` })
+  return json([
+    { ...runa(8100, 'Dominación'), slots: [[8112], [8139], [8138], [8135]].map(([id]) => ({ runes: [runa(id, `Runa ${id}`)] })) },
+    { ...runa(8200, 'Brujería'), slots: [[8214], [8226], [8210], [8237]].map(([id]) => ({ runes: [runa(id, `Runa ${id}`)] })) },
+  ])
+}
+
+type Responder = (url: URL, signal?: AbortSignal | null) => Response | Promise<Response>
+
+let pedidos: string[]
+let responder: Responder
+let catalogoCaido: boolean
+
+beforeEach(() => {
+  pedidos = []
+  catalogoCaido = false
+  responder = () => json(estadisticas())
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (entrada: string, init?: RequestInit) => {
+      if (entrada.startsWith('https://ddragon.')) return catalogoCaido ? new Response('', { status: 503 }) : dataDragon(entrada)
+      const url = new URL(entrada, 'http://api.test')
+      pedidos.push(`${url.pathname}${url.search}`)
+      return responder(url, init?.signal)
+    }),
+  )
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+  reiniciarCatalogo()
+  reiniciarRecursos()
+  reiniciarHabilidades()
+})
+
+function montar(ruta = '/campeones/103') {
+  const router = createMemoryRouter(
+    [
+      { path: '/campeones', element: <Campeones /> },
+      { path: '/campeones/:campeonId', element: <PaginaCampeon /> },
+    ],
+    { initialEntries: [ruta] },
+  )
+  render(
+    <ProveedorIdioma>
+      <ProveedorCampeones>
+        <SelectorIdioma />
+        <RouterProvider router={router} />
+      </ProveedorCampeones>
+    </ProveedorIdioma>,
+  )
+  return router
+}
+
+const panel = (nombre: string) => screen.findByRole('region', { name: nombre })
+const posicion = (nombre: string) => screen.getByRole('radio', { name: nombre })
+const rango = () => screen.getByRole('combobox', { name: 'Rango' })
+const servidor = () => screen.getByRole('combobox', { name: 'Servidor' })
+const cifras = () => document.querySelector('.ficha-campeon__cifras')!
+
+describe('página del campeón (KAN-110): filtros', () => {
+  it('sin filtros no envía parámetros y marca la posición que aplicó la API', async () => {
+    montar()
+    await panel('Runas')
+    expect(pedidos).toEqual(['/campeones/103/estadisticas'])
+    expect(posicion('Mid')).toBeChecked()
+    expect(screen.getAllByRole('radio', { checked: true })).toHaveLength(1)
+    expect(rango()).toHaveValue('')
+    expect(servidor()).toHaveValue('')
+  })
+
+  it('con rol null en la respuesta no marca ninguna posición', async () => {
+    responder = () => json(sinDatos())
+    montar()
+    await panel('Runas')
+    expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument()
+  })
+
+  it('lee de la URL los tres filtros combinados, sin importar mayúsculas', async () => {
+    montar('/campeones/103?rol=top&tier=Gold&region=LA2')
+    await panel('Runas')
+    expect(pedidos).toEqual(['/campeones/103/estadisticas?rol=TOP&tier=GOLD&region=la2'])
+    expect(posicion('Top')).toBeChecked()
+    expect(rango()).toHaveValue('GOLD')
+    expect(servidor()).toHaveValue('la2')
+  })
+
+  it('un filtro inválido queda en su valor por defecto, no se envía ni se muestra', async () => {
+    montar('/campeones/103?rol=SUP&tier=%3Cimg%3E&region=xx1')
+    await panel('Runas')
+    expect(pedidos).toEqual(['/campeones/103/estadisticas'])
+    expect(rango()).toHaveValue('')
+    expect(servidor()).toHaveValue('')
+    expect(posicion('Mid')).toBeChecked()
+    expect(document.body.innerHTML).not.toMatch(/SUP|xx1|&lt;img/)
+  })
+
+  it('cambiar un filtro agrega una entrada al historial sin saltar arriba, y Atrás lo recupera', async () => {
+    const router = montar()
+    await panel('Runas')
+    await userEvent.selectOptions(rango(), 'DIAMOND')
+    expect(router.state.historyAction).toBe('PUSH')
+    expect(router.state.preventScrollReset).toBe(true)
+    expect(router.state.location.search).toBe('?tier=DIAMOND')
+    await userEvent.selectOptions(servidor(), 'kr')
+    await userEvent.click(posicion('Jungla'))
+    expect(router.state.location.search).toBe('?tier=DIAMOND&region=kr&rol=JUNGLE')
+    await panel('Runas')
+    expect(pedidos.at(-1)).toBe('/campeones/103/estadisticas?rol=JUNGLE&tier=DIAMOND&region=kr')
+    await act(() => router.navigate(-1))
+    expect(posicion('Mid')).toBeChecked()
+    expect(servidor()).toHaveValue('kr')
+  })
+
+  it('mientras carga no quedan datos del filtro anterior y se mantiene la posición marcada', async () => {
+    montar()
+    await panel('Runas')
+    responder = () => new Promise<Response>(() => {})
+    await userEvent.selectOptions(rango(), 'IRON')
+    expect(screen.queryByRole('region', { name: 'Runas' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando…')
+    expect(screen.queryByText(/guardadas en GenLoL/)).not.toBeInTheDocument()
+    expect(cifras()).toBeEmptyDOMElement()
+    expect(screen.getByRole('heading', { level: 1, name: 'Ahri' })).toBeInTheDocument()
+    expect(posicion('Mid')).toBeChecked()
+  })
+
+  it('descarta la respuesta vieja que llega después de la nueva', async () => {
+    const pendientes: ((r: Response) => void)[] = []
+    // El fetch de prueba ignora la señal: la respuesta abortada llega igual.
+    responder = () => new Promise<Response>((resolver) => pendientes.push(resolver))
+    montar()
+    await screen.findByRole('combobox', { name: 'Rango' })
+    await userEvent.selectOptions(rango(), 'GOLD')
+    expect(pendientes).toHaveLength(2)
+    await act(async () => pendientes[1](json(estadisticas({ partidas: 222, victorias: 111, winrate: 50 }))))
+    await act(async () => pendientes[0](json(estadisticas({ partidas: 999, victorias: 999, winrate: 100 }))))
+    expect(cifras()).toHaveTextContent('222 partidas')
+    expect(screen.queryByText('999 partidas')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Runas' })).toBeInTheDocument()
+  })
+})
+
+describe('página del campeón (KAN-110): datos', () => {
+  it('muestra el encabezado, la aclaración y winrate y cantidad en cada bloque', async () => {
+    montar()
+    const runas = await panel('Runas')
+    expect(cifras()).toHaveTextContent('55,0%de victorias40 partidas')
+    expect(cifras().querySelector('span')).toHaveClass('nivel-5')
+    expect(
+      screen.getByText(
+        'Partidas de Ranked Solo/Duo, de todos los parches: 15 guardadas en GenLoL y 25 de una muestra de jugadores Apex.',
+      ),
+    ).toBeInTheDocument()
+    expect(runas).toHaveTextContent('61,1%de victorias18 de 37 partidas')
+    expect(screen.getByRole('region', { name: 'Hechizos' })).toHaveTextContent('56,7%de victorias30 de 36 partidas')
+    expect(screen.getByRole('region', { name: 'Habilidades' })).toHaveTextContent('52,0%de victorias25 de 35 partidas')
+    const objetos = screen.getByRole('region', { name: 'Objetos' })
+    expect(objetos).toHaveTextContent('54,5%de victorias22 de 34 partidas')
+    expect(objetos).toHaveTextContent('66,7%de victorias12 de 31 partidas')
+    expect(objetos).toHaveTextContent('60,0%20 partidas')
+  })
+
+  it('arma runas, hechizos, prioridad, grilla e ítems con los componentes compartidos', async () => {
+    montar()
+    const runas = await panel('Runas')
+    expect(await within(runas).findByRole('img', { name: 'Runa 8112' })).toBeInTheDocument()
+    expect(within(runas).getByText('Fragmentos')).toBeInTheDocument()
+    const hechizos = screen.getByRole('region', { name: 'Hechizos' })
+    expect(within(hechizos).getByText('Destello')).toBeInTheDocument()
+    expect(hechizos).not.toHaveTextContent(/\b[DF]\b/)
+    const habilidades = screen.getByRole('region', { name: 'Habilidades' })
+    const pasos = within(habilidades).getAllByRole('listitem')
+    await within(habilidades).findAllByRole('img', { name: 'Orbe' })
+    expect(pasos.map((p) => p.textContent?.replace('>', '').trim())).toEqual(['Q', 'E', 'W'])
+    const grilla = within(habilidades).getByRole('group', { name: 'Habilidad que más se sube en cada nivel' })
+    expect(within(grilla).getAllByRole('columnheader')).toHaveLength(19)
+    // 17 niveles con dato; el 18 (null) queda sin marcar.
+    expect(grilla.querySelectorAll('.habilidades__subida')).toHaveLength(17)
+    const objetos = screen.getByRole('region', { name: 'Objetos' })
+    // Los repetidos se agrupan.
+    expect(within(objetos).getAllByRole('img', { name: 'Item 2003' })).toHaveLength(1)
+    expect(within(objetos).getByText('×2')).toBeInTheDocument()
+    expect(objetos.querySelectorAll('.ficha-objetos__flecha')).toHaveLength(2)
+    expect(within(objetos).getByRole('heading', { name: '4.º objeto' })).toBeInTheDocument()
+    for (const img of document.querySelectorAll('img')) expect(img).toHaveAttribute('referrerpolicy', 'no-referrer')
+    expect(document.querySelector('[style]')).toBeNull()
+  })
+
+  it.each([
+    [19, true],
+    [20, false],
+  ])('con %i partidas, muestra chica: %s', async (n, chica) => {
+    const cuenta = { partidas: n, victorias: 10, winrate: 50 }
+    const base = estadisticas()
+    responder = () =>
+      json(
+        estadisticas({
+          ...cuenta,
+          partidasMuestra: 0,
+          runas: { ...base.runas, ...cuenta },
+          hechizos: null,
+          habilidades: null,
+          items: { completosDisponibles: true, opciones: [{ posicion: 4, partidasConDato: 30, items: [{ item: 3089, ...cuenta }] }] },
+        }),
+      )
+    montar()
+    await panel('Runas')
+    // Encabezado, runas y la opción de ítem.
+    expect(screen.queryAllByText('Muestra chica')).toHaveLength(chica ? 3 : 0)
+  })
+
+  it('sin partidas muestra el estado vacío, sin porcentajes ni íconos', async () => {
+    responder = () => json(sinDatos())
+    montar()
+    await panel('Runas')
+    // Runas, hechizos, habilidades, iniciales, core y las tres posiciones.
+    expect(screen.getAllByText('Sin partidas con estos filtros.')).toHaveLength(8)
+    expect(cifras()).toHaveTextContent(/^0 partidas$/)
+    const bloques = document.querySelector('.ficha-campeon__bloques')!
+    expect(bloques).not.toHaveTextContent('%')
+    expect(bloques.querySelector('img, [role="img"], table')).toBeNull()
+    expect(screen.queryByText('Muestra chica')).not.toBeInTheDocument()
+    expect(screen.queryByText('Este dato no está disponible por ahora.')).not.toBeInTheDocument()
+  })
+
+  it('sin objetos completos en el servidor, core y opciones dicen no disponible', async () => {
+    responder = () => json(estadisticas({ items: { ...estadisticas().items, completosDisponibles: false, core: null, opciones: null } }))
+    montar()
+    const objetos = await panel('Objetos')
+    expect(within(objetos).getAllByText('Este dato no está disponible por ahora.')).toHaveLength(2)
+    expect(within(objetos).queryByText('Sin partidas con estos filtros.')).not.toBeInTheDocument()
+    expect(objetos).toHaveTextContent('22 de 34 partidas')
+  })
+
+  it('un bloque mal formado o ausente queda no disponible sin romper el resto', async () => {
+    const base = estadisticas()
+    responder = () =>
+      json(
+        estadisticas({
+          rol: '<b>',
+          runas: { ...base.runas, principales: ['javascript:alert(1)'] },
+          hechizos: undefined,
+          habilidades: { ...base.habilidades, niveles: [9] },
+        }),
+      )
+    montar()
+    for (const nombre of ['Runas', 'Hechizos', 'Habilidades']) {
+      expect(await panel(nombre)).toHaveTextContent('Este dato no está disponible por ahora.')
+    }
+    expect(screen.getByRole('region', { name: 'Objetos' })).toHaveTextContent('66,7%')
+    expect(document.body.innerHTML).not.toContain('javascript:')
+    expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument()
+  })
+
+  it('un cuerpo irreconocible es un error', async () => {
+    responder = () => json({ hola: 'mundo' })
+    montar()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Algo salió mal')
+    expect(screen.queryByRole('region', { name: 'Runas' })).not.toBeInTheDocument()
+  })
+
+  it('en inglés traduce la página', async () => {
+    montar()
+    await panel('Runas')
+    await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
+    expect(await panel('Runes')).toHaveTextContent('61.1%win rate18 of 37 games')
+    expect(screen.getByRole('region', { name: 'Abilities' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Rank' })).toHaveDisplayValue('All')
+    expect(screen.getByRole('combobox', { name: 'Server' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Jungle' })).toBeInTheDocument()
+    expect(screen.getByText(/15 stored in GenLoL and 25 from a sample of Apex players/)).toBeInTheDocument()
+  })
+})
+
+describe('página del campeón (KAN-110): errores y navegación', () => {
+  it.each([
+    ['un 500', () => new Response('', { status: 500 })],
+    ['la red caída', () => Promise.reject(new TypeError('sin red'))],
+  ])('con %s muestra el error y Reintentar vuelve a pedir', async (_, falla) => {
+    responder = falla
+    montar()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Algo salió mal')
+    expect(screen.getByRole('heading', { level: 1, name: 'Ahri' })).toBeInTheDocument()
+    expect(rango()).toBeInTheDocument()
+    responder = () => json(estadisticas())
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await panel('Runas')).toBeInTheDocument()
+    expect(pedidos).toHaveLength(2)
+  })
+
+  it.each([
+    [{ 'Retry-After': '30' }, 30],
+    [{}, 60],
+    [{ 'Retry-After': '999999' }, 3600],
+  ] as [Record<string, string>, number][])('con 429 y cabeceras %j espera %i s antes de Reintentar', async (headers, segundos) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    responder = () => json({ codigo: 'DEMASIADAS_PETICIONES' }, { status: 429, headers })
+    montar()
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Probá de nuevo en ${segundos} s.`)
+    // El temporizador se arma en un efecto: se lo deja correr antes de adelantar el reloj.
+    await act(async () => {})
+    const boton = screen.getByRole('button', { name: 'Reintentar' })
+    expect(boton).toBeDisabled()
+    act(() => void vi.advanceTimersByTime(segundos * 1000 - 5000))
+    expect(boton).toBeDisabled()
+    act(() => void vi.advanceTimersByTime(6000))
+    expect(boton).toBeEnabled()
+  })
+
+  it.each(['0', '007', '1234567', 'abc', '103x'])('el id %s es inválido: no encontrado, sin pedir a la API', async (id) => {
+    montar(`/campeones/${id}`)
+    expect(screen.getByRole('heading', { name: 'No encontramos ese campeón.' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Todos los campeones' })).toHaveAttribute('href', '/campeones')
+    expect(document.body.textContent).not.toContain(id === '0' ? '103' : id)
+    expect(pedidos).toEqual([])
+  })
+
+  it('un campeón que no está en el catálogo es no encontrado aunque la API responda ceros', async () => {
+    responder = () => json({ ...sinDatos(), campeonId: 999 })
+    montar('/campeones/999')
+    expect(await screen.findByRole('heading', { name: 'No encontramos ese campeón.' })).toBeInTheDocument()
+    expect(screen.queryByRole('region')).not.toBeInTheDocument()
+  })
+
+  it('con el catálogo caído muestra los datos con "Campeón {id}"', async () => {
+    catalogoCaido = true
+    montar()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Campeón 103' })).toBeInTheDocument()
+    expect(await panel('Runas')).toHaveTextContent('18 de 37 partidas')
+  })
+
+  it('un retrato roto deja un marcador', async () => {
+    montar()
+    await panel('Runas')
+    fireEvent.error(document.querySelector('img.ficha-campeon__retrato')!)
+    expect(screen.getByTestId('campeon-marcador')).toHaveClass('ficha-campeon__retrato')
+  })
+
+  it('un clic en la grilla abre las estadísticas del campeón', async () => {
+    const router = montar('/campeones')
+    await userEvent.click(await screen.findByRole('link', { name: 'Ahri' }))
+    expect(router.state.location.pathname).toBe('/campeones/103')
+    expect(await panel('Runas')).toBeInTheDocument()
+  })
+})

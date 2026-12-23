@@ -130,5 +130,5 @@ export function comprasPorMinuto(compras: readonly EventoItem[]): Minuto[] {
 }
 
 /** Niveles que muestra la grilla: los habituales, o más si el jugador los pasó. */
-export const nivelesDeGrilla = (habilidades: readonly number[]): number[] =>
+export const nivelesDeGrilla = (habilidades: readonly (number | null)[]): number[] =>
   Array.from({ length: Math.max(NIVELES_BASE, habilidades.length) }, (_, i) => i + 1)
