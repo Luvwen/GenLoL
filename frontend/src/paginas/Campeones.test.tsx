@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -141,8 +141,7 @@ describe('página de campeones (KAN-109)', () => {
     )
     await enIngles()
     await screen.findByText('Ahri EN')
-    resolverEs(CAMPEONES)
-    await Promise.resolve()
+    await act(async () => resolverEs(CAMPEONES))
     expect(nombres()).toEqual(['Ahri EN'])
   })
 
