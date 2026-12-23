@@ -325,6 +325,7 @@ export const en: Diccionario = {
   'campeon.deTotal': '{partidas} of {total} games',
   'campeon.deTotalUna': '{partidas} of {total} game',
   'campeon.sinPartidas': 'No games with these filters.',
+  'campeon.sinOpciones': 'No other options.',
   'campeon.noDisponible': 'This data is not available for now.',
   'campeon.habilidades': 'Abilities',
   'campeon.prioridad': 'Level-up priority',

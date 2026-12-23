@@ -84,10 +84,12 @@ function Ficha({ id }: { id: number }) {
   const vigente = resultado?.clave === clave ? resultado : null
   const datos = vigente?.datos ?? null
 
-  // Sin `rol` en la URL se marca el que aplicó la API; mientras carga, el último marcado de este campeón.
+  // Sin `rol` en la URL se marca el que aplicó la API; mientras carga o si falla, el último que aplicó
+  // por su cuenta para este campeón (no el elegido en un filtro que ya no está).
   const [ultimo, setUltimo] = useState<{ id: number; rol: string | null }>({ id, rol: null })
-  const marcado = rol ?? (datos ? datos.rol : ultimo.id === id ? ultimo.rol : null)
-  if (ultimo.id !== id || ultimo.rol !== marcado) setUltimo({ id, rol: marcado })
+  const aplicado = !rol && datos ? datos.rol : ultimo.id === id ? ultimo.rol : null
+  if (ultimo.id !== id || ultimo.rol !== aplicado) setUltimo({ id, rol: aplicado })
+  const marcado = rol ?? aplicado
 
   if (inexistente) return <CampeonNoEncontrado />
   if (estado === 'cargando') return <Cargando />

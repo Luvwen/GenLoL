@@ -324,6 +324,7 @@ export const es = {
   'campeon.deTotal': '{partidas} de {total} partidas',
   'campeon.deTotalUna': '{partidas} de {total} partida',
   'campeon.sinPartidas': 'Sin partidas con estos filtros.',
+  'campeon.sinOpciones': 'Sin otras opciones.',
   'campeon.noDisponible': 'Este dato no está disponible por ahora.',
   'campeon.habilidades': 'Habilidades',
   'campeon.prioridad': 'Prioridad de mejora',

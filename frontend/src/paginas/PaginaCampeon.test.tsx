@@ -156,6 +156,29 @@ describe('página del campeón (KAN-110): filtros', () => {
     expect(posicion('Mid')).toBeChecked()
   })
 
+  it('al volver con Atrás a la URL sin posición, si el pedido falla no queda marcada la del filtro', async () => {
+    const router = montar()
+    await panel('Runas')
+    responder = () => json(estadisticas({ rol: 'TOP' }))
+    await userEvent.click(posicion('Top'))
+    await panel('Runas')
+    expect(posicion('Top')).toBeChecked()
+    responder = () => new Response('', { status: 500 })
+    await act(() => router.navigate(-1))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(posicion('Mid')).toBeChecked()
+  })
+
+  it('la posición marcada no pasa de un campeón a otro', async () => {
+    catalogoCaido = true
+    const router = montar()
+    await panel('Runas')
+    expect(posicion('Mid')).toBeChecked()
+    responder = () => new Promise<Response>(() => {})
+    await act(() => router.navigate('/campeones/1'))
+    expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument()
+  })
+
   it('descarta la respuesta vieja que llega después de la nueva', async () => {
     const pendientes: ((r: Response) => void)[] = []
     // El fetch de prueba ignora la señal: la respuesta abortada llega igual.
@@ -253,6 +276,22 @@ describe('página del campeón (KAN-110): datos', () => {
     expect(bloques.querySelector('img, [role="img"], table')).toBeNull()
     expect(screen.queryByText('Muestra chica')).not.toBeInTheDocument()
     expect(screen.queryByText('Este dato no está disponible por ahora.')).not.toBeInTheDocument()
+  })
+
+  it('muestra hasta tres opciones, con winrate 0, y distingue no tener otras de no tener partidas', async () => {
+    const opcion = (item: number, victorias: number, winrate: number) => ({ item, partidas: 20, victorias, winrate })
+    const opciones = [
+      { posicion: 4, partidasConDato: 60, items: [opcion(3089, 0, 0), opcion(3157, 10, 50), opcion(4645, 20, 100)] },
+      { posicion: 5, partidasConDato: 3, items: [] },
+      { posicion: 6, partidasConDato: 0, items: [] },
+    ]
+    responder = () => json(estadisticas({ items: { ...estadisticas().items, opciones } }))
+    montar()
+    const objetos = await panel('Objetos')
+    expect(objetos.querySelectorAll('.ficha-opciones__opcion')).toHaveLength(3)
+    expect(objetos).toHaveTextContent('4.º objeto0,0%20 partidas50,0%20 partidas100,0%20 partidas')
+    expect(objetos).toHaveTextContent('5.º objetoSin otras opciones.')
+    expect(objetos).toHaveTextContent('6.º objetoSin partidas con estos filtros.')
   })
 
   it('sin objetos completos en el servidor, core y opciones dicen no disponible', async () => {

@@ -192,8 +192,11 @@ function Opciones({ opciones }: { opciones: OpcionesPosicion[] | null }) {
         <Seccion key={posicion} titulo={t(TITULO_POSICION[posicion])}>
           {!datos ? (
             <NoDisponible />
-          ) : datos.items.length === 0 || datos.partidasConDato === 0 ? (
+          ) : datos.partidasConDato === 0 ? (
             <SinPartidas />
+          ) : datos.items.length === 0 ? (
+            // Hubo partidas, pero todo lo comprado en esa posición ya está en los tres primeros.
+            <p className="ficha-vacio">{t('campeon.sinOpciones')}</p>
           ) : (
             <ul className="ficha-opciones__lista">
               {datos.items.map((o) => (
