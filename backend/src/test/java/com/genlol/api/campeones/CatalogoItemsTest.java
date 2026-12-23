@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -90,5 +91,35 @@ class CatalogoItemsTest {
             assertThatThrownBy(() -> CatalogoItems.desde(JSON.readTree(raro)))
                     .isInstanceOf(IllegalArgumentException.class);
         }
+    }
+
+    private static List<Integer> componentes(CatalogoItems catalogo, int item) {
+        return catalogo.recetas().get(item).componentes().stream().map(Receta.Componente::id).toList();
+    }
+
+    @Test
+    void conservaLaRecetaDeCadaCompletoYDescartaLasAnomalas() {
+        CatalogoItems real = recorte();
+        assertThat(real.recetas().keySet()).isEqualTo(real.completos());
+        // Varios niveles, con repetidos; el 2022 no está en el recorte y queda sin componentes.
+        assertThat(componentes(real, 3004)).containsExactly(3070, 3133, 1036, 2022, 1036, 1036);
+        assertThat(componentes(real, 3006)).containsExactly(1001, 1042, 1042);
+        assertThat(real.recetas().get(3004).componentes().get(1)).isEqualTo(new Receta.Componente(3133, 1, 5));
+
+        String cadena = IntStream.rangeClosed(100, 108).mapToObj(i -> item(i, ",\"from\":[\"" + (i + 1) + "\"]"))
+                .collect(Collectors.joining(","));
+        String muchos = IntStream.rangeClosed(1, Receta.MAXIMO_COMPONENTES + 1).mapToObj(i -> "\"7\"")
+                .collect(Collectors.joining(","));
+        CatalogoItems raro = desde(String.join(",", cadena,
+                item(10, ",\"from\":[\"20\"],\"tags\":[]"), item(20, ",\"from\":[\"21\"]"),
+                item(21, ",\"from\":[\"20\"]"),                                             // ciclo
+                item(11, ",\"from\":[\"11\"],\"tags\":[]"),
+                item(12, ",\"from\":[\"22\"],\"tags\":[]"), item(22, ",\"from\":7"),        // from ilegible
+                item(13, ",\"from\":[\"101\"],\"tags\":[]"),                                // demasiados niveles
+                item(14, ",\"from\":[\"102\"],\"tags\":[]"),                                // justo en el tope
+                item(15, ",\"from\":[" + muchos + "],\"tags\":[]")));
+        assertThat(raro.completos()).contains(10, 12, 13, 14, 15);
+        assertThat(raro.recetas()).containsOnlyKeys(14);
+        assertThat(componentes(raro, 14)).hasSize(Receta.MAXIMA_PROFUNDIDAD);
     }
 }

@@ -22,7 +22,7 @@ function dataDragon(url: string): Response {
   if (url.endsWith('item.json'))
     return json({
       data: Object.fromEntries(
-        [1056, 2003, 6655, 3020, 4645, 3089, 3157].map((id) => [id, { name: `Item ${id}`, ...png(`${id}.png`) }]),
+        [1056, 2003, 6655, 3020, 4645, 3089, 3157, 1001, 1052, 3145].map((id) => [id, { name: `Item ${id}`, ...png(`${id}.png`) }]),
       ),
     })
   if (url.endsWith('summoner.json'))
@@ -232,7 +232,7 @@ describe('página del campeón (KAN-110): datos', () => {
     // Los repetidos se agrupan.
     expect(within(objetos).getAllByRole('img', { name: 'Item 2003' })).toHaveLength(1)
     expect(within(objetos).getByText('×2')).toBeInTheDocument()
-    expect(objetos.querySelectorAll('.ficha-objetos__flecha')).toHaveLength(6)
+    expect(objetos.querySelectorAll('.ficha-objetos__lista .ficha-objetos__flecha')).toHaveLength(6)
     expect(within(objetos).getByRole('heading', { name: '4.º objeto' })).toBeInTheDocument()
     for (const img of document.querySelectorAll('img')) expect(img).toHaveAttribute('referrerpolicy', 'no-referrer')
     expect(document.querySelector('[style]')).toBeNull()
@@ -296,7 +296,7 @@ describe('página del campeón (KAN-110): datos', () => {
     const objetos = await panel('Objetos')
     await within(objetos).findAllByRole('img', { name: 'Item 6655' })
     const cores = [...objetos.querySelectorAll<HTMLElement>('.ficha-cores__core')]
-    expect(cores.map((c) => within(c).getAllByRole('img').map((i) => i.getAttribute('alt')))).toEqual([
+    expect(cores.map((c) => within(c.querySelector<HTMLElement>('.ficha-objetos__lista')!).getAllByRole('img').map((i) => i.getAttribute('alt')))).toEqual([
       ['Item 6655', 'Item 3020', 'Item 4645'],
       ['Item 6655', 'Item 4645', 'Item 3020'],
       ['Item 3020', 'Item 6655', 'Item 3089'],
@@ -304,6 +304,40 @@ describe('página del campeón (KAN-110): datos', () => {
     expect(cores[0]).toHaveTextContent('66,7%de victorias12 de 31 partidasMuestra chica')
     expect(cores[1]).toHaveTextContent('42,9%de victorias7 de 31 partidasMuestra chica')
     expect(cores[2]).toHaveTextContent('0,0%de victorias1 de 31 partidasMuestra chica')
+  })
+
+  const caminos = (objetos: HTMLElement) =>
+    [...objetos.querySelectorAll<HTMLElement>('.ficha-caminos__camino')].map((c) => [
+      within(c).getAllByRole('img').map((i) => i.getAttribute('alt')?.replace('Item ', '')).join(' '),
+      // Lo que se lee, sin las flechas decorativas.
+      c.textContent?.replaceAll('→', ''),
+    ])
+
+  it('muestra cómo se arma cada objeto de cada core (KAN-118)', async () => {
+    montar()
+    const objetos = await panel('Objetos')
+    await within(objetos).findAllByRole('img', { name: 'Item 3145' })
+    const luden = ['3145 1052 1052 6655', '21 de 30 partidas']
+    const botas = ['1001 3020', '14 de 29 partidasMuestra chica']
+    const llama = ['4645', 'Se compra de una vez1 de 1 partidaMuestra chica']
+    expect(caminos(objetos)).toEqual([luden, botas, llama, luden, llama, botas, botas, luden, ['3089', 'Se compra de una vez20 de 22 partidas']])
+    expect(within(objetos).getAllByRole('list', { name: 'Orden de compra de los componentes' })).toHaveLength(3)
+  })
+
+  it('un camino ausente o mal formado queda no disponible sin tocar el core, en inglés (KAN-118)', async () => {
+    localStorage.setItem('genlol.idioma', 'en')
+    const base = estadisticas().items
+    const malos = [
+      { item: 6655, partidas: 31, partidasConDato: 30, componentes: [1001] },
+      { item: 3020, partidas: 1, partidasConDato: 1, componentes: ['<b>'] },
+      { item: 3089, partidas: 20, partidasConDato: 22, componentes: [] },
+    ]
+    responder = () => json(estadisticas({ items: { ...base, caminos: malos } }))
+    montar()
+    const objetos = await panel('Items')
+    const no = 'Purchase order not available'
+    expect(caminos(objetos).map(([, texto]) => texto)).toEqual([no, no, no, no, no, no, no, no, 'Bought all at once20 of 22 games'])
+    expect(objetos.querySelector('.ficha-cores__core')).toHaveTextContent('66.7%win rate12 of 31 games')
   })
 
   it('desde 20 partidas un core no lleva muestra chica', async () => {
@@ -316,8 +350,8 @@ describe('página del campeón (KAN-110): datos', () => {
     responder = () => json(estadisticas({ items: { ...base, cores: { partidasConDato: 39, opciones } } }))
     montar()
     const cores = (await panel('Objetos')).querySelectorAll('.ficha-cores__core')
-    expect(cores[0]).not.toHaveTextContent('Muestra chica')
-    expect(cores[1]).toHaveTextContent('Muestra chica')
+    expect(cores[0].querySelector('.ficha-resumen')).not.toHaveTextContent('Muestra chica')
+    expect(cores[1].querySelector('.ficha-resumen')).toHaveTextContent('Muestra chica')
   })
 
   it('con menos de tres cores muestra los que hay, sin huecos', async () => {

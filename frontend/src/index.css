@@ -3287,6 +3287,11 @@
     height: 40px;
   }
 
+  .icono--28 {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
   .icono--20 {
     width: 20px;
     height: 20px;
@@ -4262,13 +4267,34 @@
     }
 
     .ficha-panel--hechizos {
-      grid-area: 3 / 1;
-      align-self: end;
+      grid-area: 1 / 2;
     }
 
     .ficha-panel--habilidades {
-      grid-area: 2 / 2 / span 2;
-      align-content: end;
+      grid-area: 2 / 2;
+      align-content: start;
+    }
+
+    /* A todo el ancho: los tres cores van uno al lado del otro, cada uno con sus caminos (KAN-118). */
+    .ficha-panel--objetos {
+      grid-area: 3 / 1 / auto / -1;
+
+      & .ficha-objetos > .ficha-seccion:first-child {
+        grid-column: span 1;
+      }
+
+      & .ficha-objetos > .ficha-seccion:nth-child(2) {
+        grid-column: span 5;
+      }
+
+      & .ficha-cores {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--espacio-4);
+      }
+
+      & .ficha-cores__core {
+        align-content: start;
+      }
     }
   }
 
@@ -4600,6 +4626,64 @@
       flex: 1 1 14.5rem;
       min-width: 0;
     }
+  }
+
+  .ficha-cores__ayuda {
+    margin-block-end: var(--espacio-2);
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
+  }
+
+  /* Cómo se arma cada objeto del core: un renglón por objeto, con la cantidad al final. */
+  .ficha-caminos {
+    display: grid;
+    flex: 1 0 100%;
+    gap: var(--espacio-2);
+    min-width: 0;
+    margin: var(--espacio-1) 0 0;
+    padding: var(--espacio-2) var(--espacio-3);
+    border-radius: var(--radio-chico);
+    background: var(--superficie-alta);
+    list-style: none;
+  }
+
+  .ficha-caminos__camino {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--espacio-1) var(--espacio-3);
+    min-width: 0;
+    font-size: var(--texto-sm);
+  }
+
+  .ficha-caminos__pasos,
+  .ficha-caminos__paso,
+  .ficha-caminos__cifras {
+    display: flex;
+    align-items: center;
+    gap: var(--espacio-1);
+  }
+
+  .ficha-caminos__pasos,
+  .ficha-caminos__cifras {
+    flex-wrap: wrap;
+  }
+
+  .ficha-caminos__pasos .icono {
+    flex: none;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-chico);
+  }
+
+  .ficha-caminos__cifras {
+    gap: var(--espacio-1) var(--espacio-2);
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
+  }
+
+  .ficha-caminos__una-vez {
+    margin-inline-start: var(--espacio-1);
   }
 
   .ficha-objetos__item {

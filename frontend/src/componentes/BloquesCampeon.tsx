@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import type { Bloque, Cores, EstadisticasCampeon, Habilidades, Hechizos, ItemsElegidos, OpcionesPosicion, Posicion, Runas } from '../api/campeones'
+import type { Bloque, Camino, Cores, EstadisticasCampeon, Habilidades, Hechizos, ItemsElegidos, OpcionesPosicion, Posicion, Runas } from '../api/campeones'
 import { HABILIDADES } from '../build'
 import { formatoNumero } from '../formato'
 import type { Clave } from '../i18n/es'
@@ -33,7 +33,7 @@ export function BloquesCampeon({ datos, campeonId }: { datos: EstadisticasCampeo
             <Resumen bloque={datos.iniciales} />
           </Seccion>
           <Seccion titulo={t('campeon.core')}>
-            <ListaCores cores={datos.cores} />
+            <ListaCores cores={datos.cores} caminos={datos.caminos} />
           </Seccion>
           <Opciones opciones={datos.opciones} />
         </div>
@@ -174,19 +174,60 @@ function Iniciales({ items }: ItemsElegidos) {
   )
 }
 
-/** Un renglón por core, del más jugado al menos, con sus cifras al lado. */
-function ListaCores({ cores }: { cores: Cores | null }) {
+/** Del más jugado al menos: sus objetos con las cifras al lado y, debajo, cómo se arma cada uno. */
+function ListaCores({ cores, caminos }: { cores: Cores | null; caminos: ReadonlyMap<number, Camino> }) {
+  const { t } = useIdioma()
   if (!cores) return <NoDisponible />
   if (cores.opciones.length === 0) return <SinPartidas />
   return (
-    <ol className="ficha-cores">
-      {cores.opciones.map((opcion) => (
-        <li key={opcion.contenido?.items.join('-')} className="ficha-cores__core">
-          {opcion.contenido && <Core {...opcion.contenido} />}
-          <Resumen bloque={opcion} />
-        </li>
-      ))}
-    </ol>
+    <>
+      <p className="ficha-cores__ayuda">{t('campeon.caminosAyuda')}</p>
+      <ol className="ficha-cores">
+        {cores.opciones.map((opcion) => (
+          <li key={opcion.contenido?.items.join('-')} className="ficha-cores__core">
+            {opcion.contenido && <Core {...opcion.contenido} />}
+            <Resumen bloque={opcion} />
+            <ul className="ficha-caminos" aria-label={t('campeon.caminos')}>
+              {opcion.contenido?.items.map((item, i) => (
+                <li key={i} className="ficha-caminos__camino">
+                  <CaminoDeItem item={item} camino={caminos.get(item)} />
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    </>
+  )
+}
+
+/** Los componentes en orden de compra y, al final, el objeto que arman (KAN-118). */
+function CaminoDeItem({ item, camino }: { item: number; camino: Camino | undefined }) {
+  const { t, idioma } = useIdioma()
+  return (
+    <>
+      <span className="ficha-caminos__pasos">
+        {camino?.componentes.map((componente, i) => (
+          <span key={i} className="ficha-caminos__paso">
+            <IconoRecurso tipo="items" id={componente} tamano={28} />
+            <span className="ficha-objetos__flecha" aria-hidden="true">
+              →
+            </span>
+          </span>
+        ))}
+        <IconoRecurso tipo="items" id={item} tamano={28} />
+        {camino?.componentes.length === 0 && <span className="ficha-caminos__una-vez">{t('campeon.deUnaVez')}</span>}
+        {!camino && <span className="ficha-caminos__cifras">{t('campeon.caminoNoDisponible')}</span>}
+      </span>
+      {camino && (
+        <span className="ficha-caminos__cifras">
+          {t(camino.partidasConDato === 1 ? 'campeon.deTotalUna' : 'campeon.deTotal')
+            .replace('{partidas}', formatoNumero(camino.partidas, idioma))
+            .replace('{total}', formatoNumero(camino.partidasConDato, idioma))}
+          <MuestraChica partidas={camino.partidas} />
+        </span>
+      )}
+    </>
   )
 }
 

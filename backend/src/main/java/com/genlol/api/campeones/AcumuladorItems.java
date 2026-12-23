@@ -2,8 +2,10 @@ package com.genlol.api.campeones;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
 
@@ -19,6 +21,9 @@ import java.util.stream.IntStream;
  * jugados (KAN-117); los mismos ítems en otro orden son otro core.</li>
  * <li>Opciones: en las posiciones 4, 5 y 6, sobre todas las Partidas que llegaron a esa posición, los 3 más
  * jugados sin contar los del core más jugado.</li>
+ * <li>Caminos (KAN-118): por cada ítem de los cores mostrados, en qué orden se compran sus componentes, sobre todas
+ * las Partidas que lo completaron. No se guarda qué componente usó cada ítem, así que se infiere: los completos se
+ * procesan en orden de compra y cada uno toma, de lo comprado antes y no vendido, lo que pide su {@link Receta}.</li>
  * </ul>
  */
 final class AcumuladorItems {
@@ -41,6 +46,8 @@ final class AcumuladorItems {
     private final Recuento core = new Recuento();
     private final List<Recuento> opciones = IntStream.rangeClosed(PRIMERA_OPCION, ULTIMA_OPCION)
             .mapToObj(posicion -> new Recuento()).toList();
+    /** Por ítem completo; solo guarda conteos por secuencia, y una secuencia no pasa del largo de la receta. */
+    private final Map<Integer, Recuento> caminos = new HashMap<>();
 
     AcumuladorItems(CatalogoItems catalogo) {
         this.catalogo = catalogo;
@@ -82,9 +89,22 @@ final class AcumuladorItems {
 
     private void sumarCompletos(List<FilaCampeon.Evento> eventos, boolean gano) {
         var comprados = new LinkedHashSet<Integer>();
+        List<Integer> sueltos = new ArrayList<>();
         for (FilaCampeon.Evento evento : eventos) {
-            if (!evento.venta() && catalogo.completo(evento.item())) {
-                comprados.add(evento.item());
+            Integer item = evento.item();
+            if (evento.venta()) {
+                // De varias copias se vende la última.
+                int vendido = sueltos.lastIndexOf(item);
+                if (vendido >= 0) {
+                    sueltos.remove(vendido);
+                }
+            } else if (!catalogo.completo(item)) {
+                sueltos.add(item);
+            } else if (comprados.add(item)) {
+                Receta receta = catalogo.recetas().get(item);
+                if (receta != null) {
+                    caminos.computeIfAbsent(item, k -> new Recuento()).sumar(receta.tomarDe(sueltos), gano);
+                }
             }
         }
         List<Integer> completos = List.copyOf(comprados);
@@ -99,7 +119,7 @@ final class AcumuladorItems {
     Estadisticas.Items resultado() {
         Estadisticas.ConjuntoItems mostrados = conjunto(iniciales);
         if (catalogo == null) {
-            return new Estadisticas.Items(mostrados, false, null, null);
+            return new Estadisticas.Items(mostrados, false, null, null, null);
         }
         List<Recuento.Opcion> cores = core.masJugadas(CORES_MOSTRADOS, Set.of());
         // Solo los del primero: con los de los tres casi no quedarían opciones.
@@ -114,7 +134,17 @@ final class AcumuladorItems {
         return new Estadisticas.Items(mostrados, true, new Estadisticas.Cores(core.total(), cores.stream()
                 .map(o -> new Estadisticas.OpcionCore(o.ids(), o.conteo().partidas(), o.conteo().victorias(),
                         CalculoEstadisticas.winrate(o.conteo())))
-                .toList()), porPosicion);
+                .toList()), porPosicion, caminos(cores));
+    }
+
+    private List<Estadisticas.Camino> caminos(List<Recuento.Opcion> cores) {
+        return cores.stream().flatMap(core -> core.ids().stream()).distinct().filter(caminos::containsKey)
+                .map(item -> {
+                    Recuento.Opcion camino = caminos.get(item).masJugada();
+                    return new Estadisticas.Camino(item, camino.conteo().partidas(), caminos.get(item).total(),
+                            camino.ids());
+                })
+                .toList();
     }
 
     private static Estadisticas.ConjuntoItems conjunto(Recuento recuento) {

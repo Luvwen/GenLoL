@@ -127,7 +127,7 @@ class MuestraApexIT {
     @AfterEach
     void limpiar() {
         riot.resetAll();
-        when(catalogo.actual()).thenReturn(Optional.of(new CatalogoItems(Set.of())));
+        when(catalogo.actual()).thenReturn(Optional.of(new CatalogoItems(Set.of(), Map.of())));
         jdbc.update("DELETE FROM muestra_partida");
         jdbc.update("DELETE FROM partida");
         jdbc.update("UPDATE apex_estado SET snapshot_publicado_id = NULL, actualizado_en = NULL, "

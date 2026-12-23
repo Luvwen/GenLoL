@@ -21,8 +21,10 @@ import tools.jackson.databind.JsonNode;
  * transformaciones) o es una bota mejorada (tag {@code Boots}). Nunca es completo si alguno de los ítems de los que
  * viene, directa o indirectamente, ya lo es: las botas de nivel 3 son la mejora de una bota ya contada. Los no
  * comprables hoy pueden ser completos: hay Partidas de parches viejos.
+ *
+ * @param recetas la de cada completo (KAN-118); sin entrada si es anómala
  */
-record CatalogoItems(Set<Integer> completos) {
+record CatalogoItems(Set<Integer> completos, Map<Integer, Receta> recetas) {
 
     /** Lo que se acepta como mucho; con más, la respuesta no se considera un catálogo. */
     static final int MAXIMO_ITEMS = 5_000;
@@ -77,7 +79,16 @@ record CatalogoItems(Set<Integer> completos) {
             }
         }
         candidatos.removeAll(mejoras);
-        return new CatalogoItems(Set.copyOf(candidatos));
+        Map<Integer, List<Integer>> from = new HashMap<>();
+        items.forEach((id, item) -> from.put(id, item.from()));
+        Map<Integer, Receta> recetas = new HashMap<>();
+        for (Integer completo : candidatos) {
+            Receta receta = Receta.de(completo, from);
+            if (receta != null) {
+                recetas.put(completo, receta);
+            }
+        }
+        return new CatalogoItems(Set.copyOf(candidatos), Map.copyOf(recetas));
     }
 
     /** Las condiciones propias del ítem, sin mirar de qué viene. */

@@ -157,15 +157,50 @@ for (const idioma of ['es', 'en']) {
       await simularCampeon(page)
       await page.goto('/campeones/103')
       const objetos = panel(page, idioma === 'es' ? 'Objetos' : 'Items')
-      await expect(objetos.locator('.ficha-cores .icono')).toHaveCount(9)
+      await expect(objetos.locator('.ficha-cores .ficha-objetos__lista .icono')).toHaveCount(9)
       await expect(objetos.locator('.ficha-cores__core')).toContainText(idioma === 'es' ? ['214 de 903 partidas', '131 de 903 partidas', '17 de 903 partidas'] : ['214 of 903 games', '131 of 903 games', '17 of 903 games'])
       const [{ left, right }] = await cajas(page, '.ficha-panel--objetos')
       // Íconos, flechas y cifras de cada core, y los renglones entre sí.
-      const partes = await cajas(page, '.ficha-cores .icono, .ficha-cores .ficha-objetos__flecha, .ficha-cores .ficha-resumen')
-      expect(partes).toHaveLength(18)
+      const partes = await cajas(page, '.ficha-cores .ficha-objetos__lista .icono, .ficha-cores .ficha-objetos__lista .ficha-objetos__flecha, .ficha-cores .ficha-resumen, .ficha-caminos')
+      expect(partes).toHaveLength(21)
       for (const [i, a] of partes.entries()) {
         expect(a.left).toBeGreaterThanOrEqual(left)
         expect(a.right).toBeLessThanOrEqual(right)
+        for (const b of partes.slice(i + 1)) {
+          const pisa = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+          expect(pisa, JSON.stringify([a, b])).toBe(false)
+        }
+      }
+      expect(await desborde(page)).toBeLessThanOrEqual(0)
+    })
+
+    test(`campeón en ${idioma} a ${ancho}px: el camino de compra de cada objeto`, async ({ page }) => {
+      const es = idioma === 'es'
+      await page.addInitScript((i) => localStorage.setItem('genlol.idioma', i), idioma)
+      await page.setViewportSize({ width: ancho, height: 900 })
+      await simularCampeon(page)
+      await page.goto('/campeones/103')
+      const caminos = page.locator('.ficha-caminos__camino')
+      await expect(caminos).toHaveCount(9)
+      await expect(caminos.first().getByRole('img')).toHaveCount(9)
+      expect(await caminos.first().getByRole('img').evaluateAll((is) => is.map((i) => i.getAttribute('alt')?.replace('Objeto ', '')))).toEqual(
+        ['1052', '1052', '3145', '3802', '1052', '3191', '1052', '3802', '6655'],
+      )
+      await expect(caminos.first()).toContainText(es ? '388 de 1012 partidas' : '388 of 1,012 games')
+      await expect(caminos.last()).toContainText(es ? 'Se compra de una vez12 de 38 partidasMuestra chica' : 'Bought all at once12 of 38 gamesSmall sample')
+      // Todo dentro de la caja de su core, sin pisarse.
+      const afuera = await page.locator('.ficha-caminos').evaluateAll((listas) =>
+        listas.flatMap((lista) => {
+          const caja = lista.getBoundingClientRect()
+          return [...lista.querySelectorAll('*')].filter((e) => {
+            const { left, right } = e.getBoundingClientRect()
+            return left < caja.left || right > caja.right
+          })
+        }).length,
+      )
+      expect(afuera).toBe(0)
+      const partes = await cajas(page, '.ficha-caminos .icono, .ficha-caminos .ficha-objetos__flecha, .ficha-caminos__cifras')
+      for (const [i, a] of partes.entries()) {
         for (const b of partes.slice(i + 1)) {
           const pisa = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
           expect(pisa, JSON.stringify([a, b])).toBe(false)

@@ -72,6 +72,10 @@ _Avoid_: ítem legendario, ítem final
 Los 3 primeros Ítems completos que compra un campeón en una Partida, en ese orden.
 _Avoid_: build (es todo lo que se elige y compra), rush
 
+**Camino de compra**:
+El orden en que un campeón compra los componentes de un Ítem completo antes de tenerlo. Se infiere de las compras y la receta: Riot no informa qué componente se usó en cada ítem.
+_Avoid_: build path, receta (es la lista de componentes, sin orden)
+
 **Muestra Apex**:
 Las Partidas de Ranked Solo/Duo que el ciclo del Resumen Apex ya descarga, guardadas con sus 10 participantes (campeón, Rol, resultado, tier, runas, hechizos, habilidades y compras), sin PUUID ni Riot ID, para las estadísticas de campeón. Es seudónima: el id de la Partida permite saber en Riot quién la jugó. No son Partidas de GenLoL: no aparecen en ningún historial ni llevan Nota (ADR 0008).
 _Avoid_: muestra anónima, partidas Apex
