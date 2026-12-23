@@ -215,7 +215,30 @@ class ItemsIT {
                    {"posicion":4,"partidasConDato":2,"items":[{"item":3020,"partidas":2,"victorias":1,"winrate":50.0}]},
                    {"posicion":5,"partidasConDato":2,"items":[{"item":3002,"partidas":2,"victorias":1,"winrate":50.0}]},
                    {"posicion":6,"partidasConDato":2,"items":[{"item":3047,"partidas":2,"victorias":1,"winrate":50.0}]}
+                 ],
+                 "caminos":[
+                   {"item":3006,"partidas":3,"partidasConDato":3,"componentes":[]},
+                   {"item":3031,"partidas":3,"partidasConDato":3,"componentes":[]},
+                   {"item":3003,"partidas":3,"partidasConDato":3,"componentes":[]}
                  ]}"""));
+    }
+
+    @Test
+    void losCaminosUsanLasDosFuentesUnaVezPorPartidaSinRemakesYConFiltros() throws Exception {
+        ddragonBien(0);
+        int campeon = 810007;
+        String repetida = guardada(campeon, true, false,
+                "200:1036 300:1001 310:1042 320:1042 330:1042 335:-1042 400:3006 500:3031 600:3003");
+        muestreada(repetida, campeon, "la2", "MASTER", false, "300:1042 400:3006 500:3031 600:3003");
+        guardada(campeon, false, true, "300:1042 400:3006 500:3031 600:3003");
+        muestreada(campeon, "la1", "MASTER", false, "300:1001 310:1042 320:1042 400:3006");
+        muestreada(campeon, "la1", "MASTER", false, "300:1042 400:3006 500:3031 600:3003");
+
+        assertThat(leer(campeon, "").get("caminos").get(0)).isEqualTo(
+                esperado("{\"item\":3006,\"partidas\":2,\"partidasConDato\":3,\"componentes\":[1001,1042,1042]}"));
+        // Con la región, un empate a una partida sin victorias: gana el de ids menores.
+        assertThat(leer(campeon, "?region=la1&tier=MASTER").get("caminos").get(0)).isEqualTo(
+                esperado("{\"item\":3006,\"partidas\":1,\"partidasConDato\":2,\"componentes\":[1001,1042,1042]}"));
     }
 
     @Test
@@ -253,7 +276,8 @@ class ItemsIT {
                  "cores":{"partidasConDato":0,"opciones":[]},
                  "opciones":[{"posicion":4,"partidasConDato":0,"items":[]},
                              {"posicion":5,"partidasConDato":0,"items":[]},
-                             {"posicion":6,"partidasConDato":0,"items":[]}]}"""));
+                             {"posicion":6,"partidasConDato":0,"items":[]}],
+                 "caminos":[]}"""));
     }
 
     @Test
@@ -285,6 +309,7 @@ class ItemsIT {
         assertThat(caido.get("completosDisponibles").asBoolean()).isFalse();
         assertThat(caido.get("cores").isNull()).isTrue();
         assertThat(caido.get("opciones").isNull()).isTrue();
+        assertThat(caido.get("caminos").isNull()).isTrue();
         assertThat(caido.get("iniciales").get("items").toString()).isEqualTo("[1055]");
         assertThat(salida.getAll()).contains("catálogo de ítems: host=localhost estado=500 tipo=EstadoHttp")
                 .doesNotContain("detalle-interno").doesNotContain(VERSIONES);
@@ -295,7 +320,9 @@ class ItemsIT {
 
         reloj.avanzar(Duration.ofSeconds(61));
         // La respuesta degradada no quedó en la caché.
-        assertThat(leer(campeon, "").get("cores").get("partidasConDato").asInt()).isEqualTo(1);
+        JsonNode recuperado = leer(campeon, "");
+        assertThat(recuperado.get("cores").get("partidasConDato").asInt()).isEqualTo(1);
+        assertThat(recuperado.get("caminos")).hasSize(3);
         assertThat(descargas()).isEqualTo(2);
     }
 

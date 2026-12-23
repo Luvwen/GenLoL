@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -90,5 +91,32 @@ class CatalogoItemsTest {
             assertThatThrownBy(() -> CatalogoItems.desde(JSON.readTree(raro)))
                     .isInstanceOf(IllegalArgumentException.class);
         }
+    }
+
+    @Test
+    void conservaLaRecetaDeCadaCompletoYDescartaLasAnomalas() {
+        CatalogoItems real = recorte();
+        assertThat(real.recetas().directos().keySet()).containsAll(real.completos());
+        // Varios niveles, con repetidos; el 2022 no está en el recorte y queda sin componentes.
+        assertThat(real.recetas().partes(3004)).containsExactly(3070, 3133, 1036);
+        assertThat(real.recetas().partes(3133)).containsExactly(1036, 2022, 1036);
+        assertThat(real.recetas().partes(2022)).isEmpty();
+        assertThat(real.recetas().partes(3006)).containsExactly(1001, 1042, 1042);
+
+        String cadena = IntStream.rangeClosed(100, 108).mapToObj(i -> item(i, ",\"from\":[\"" + (i + 1) + "\"]"))
+                .collect(Collectors.joining(","));
+        String muchos = IntStream.rangeClosed(1, Recetas.MAXIMO_COMPONENTES + 1).mapToObj(i -> "\"7\"")
+                .collect(Collectors.joining(","));
+        CatalogoItems raro = desde(String.join(",", cadena,
+                item(10, ",\"from\":[\"20\"],\"tags\":[]"), item(20, ",\"from\":[\"21\"]"),
+                item(21, ",\"from\":[\"20\"]"),                                             // ciclo
+                item(11, ",\"from\":[\"11\"],\"tags\":[]"),
+                item(12, ",\"from\":[\"22\"],\"tags\":[]"), item(22, ",\"from\":7"),        // from ilegible
+                item(13, ",\"from\":[\"101\"],\"tags\":[]"),                                // demasiados niveles
+                item(14, ",\"from\":[\"102\"],\"tags\":[]"),                                // justo en el tope
+                item(15, ",\"from\":[" + muchos + "],\"tags\":[]")));
+        assertThat(raro.completos()).contains(10, 12, 13, 14, 15);
+        // Solo el 14 y los suyos: del 102 al 108 y el 109, que no está en el catálogo.
+        assertThat(raro.recetas().directos()).containsOnlyKeys(14, 102, 103, 104, 105, 106, 107, 108, 109);
     }
 }

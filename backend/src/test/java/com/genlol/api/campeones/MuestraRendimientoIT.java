@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -105,6 +107,9 @@ class MuestraRendimientoIT {
                 assertThat(resultado.habilidades().partidasConDato()).isEqualTo(resultado.partidas());
                 assertThat(resultado.items().iniciales().partidasConDato()).isEqualTo(resultado.partidas());
                 assertThat(resultado.items().cores().partidasConDato()).isEqualTo(resultado.partidas());
+                assertThat(resultado.items().caminos()).hasSizeBetween(3, 9)
+                        .anySatisfy(c -> assertThat(c.componentes()).isNotEmpty())
+                        .allSatisfy(c -> assertThat(c.partidasConDato()).isPositive());
                 assertThat(resultado.items().opciones()).allSatisfy(o -> assertThat(o.items()).hasSize(3));
                 assertThat(resultado.partidas()).isGreaterThan(resultado.partidasMuestra());
                 log.info("Muestra llena: tier={} región={} filas={} cálculo={} ms", filtro[0], filtro[1],
@@ -118,10 +123,17 @@ class MuestraRendimientoIT {
         }
     }
 
-    /** Reconoce como completos la mitad de los ids sembrados (1000 + g * 13). */
+    /**
+     * Reconoce como completos la mitad de los ids sembrados (1000 + g * 13), cada uno con una receta del largo máximo
+     * que pide todos los otros.
+     */
     private static CatalogoItems catalogo() {
-        return new CatalogoItems(IntStream.rangeClosed(1, 35).filter(g -> g % 2 == 0).map(g -> 1000 + g * 13)
-                .boxed().collect(Collectors.toSet()));
+        Set<Integer> completos = IntStream.rangeClosed(1, 35).filter(g -> g % 2 == 0).map(g -> 1000 + g * 13)
+                .boxed().collect(Collectors.toSet());
+        List<Integer> componentes = IntStream.range(0, Recetas.MAXIMO_COMPONENTES)
+                .map(i -> 1000 + (i % 18 * 2 + 1) * 13).boxed().toList();
+        return new CatalogoItems(completos, Recetas.de(completos,
+                completos.stream().collect(Collectors.toMap(id -> id, id -> componentes))));
     }
 
     /** Partidas guardadas con el campeón 1 en TOP (su Rol en la muestra), con build; los 5.000 Perfiles tienen rango MASTER. */

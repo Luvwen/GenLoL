@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -12,8 +13,15 @@ import org.junit.jupiter.api.Test;
 /** Los ítems iniciales, el core y las opciones (KAN-108). Completos: del 101 al 109. */
 class AcumuladorItemsTest {
 
+    /**
+     * 101 = 11 (1, 1) + 2; 102 = 11 (1, 1) + 1; 103 = 3. Los demás, sin receta.
+     */
+    private static final Map<Integer, List<Integer>> FROM = Map.of(101, List.of(11, 2), 102, List.of(11, 1),
+            103, List.of(3), 11, List.of(1, 1));
+
     private static final CatalogoItems CATALOGO = new CatalogoItems(
-            Set.of(101, 102, 103, 104, 105, 106, 107, 108, 109));
+            Set.of(101, 102, 103, 104, 105, 106, 107, 108, 109),
+            Recetas.de(FROM.keySet(), FROM));
 
     private static FilaCampeon.Evento compra(int segundo, int item) {
         return new FilaCampeon.Evento(segundo, item, false);
@@ -163,12 +171,89 @@ class AcumuladorItemsTest {
         assertThat(ids(resultado.opciones().get(0))).containsExactly(104);
     }
 
+    private static Estadisticas.Camino camino(int item, FilaCampeon... filas) {
+        return items(CATALOGO, filas).caminos().stream().filter(c -> c.item() == item).findFirst().orElseThrow();
+    }
+
+    /** El camino de cada ítem con receta, en una sola Partida que compra esos ítems (negativo = venta). */
+    private static List<List<Integer>> caminos(int... items) {
+        List<FilaCampeon.Evento> eventos = new ArrayList<>();
+        for (int i = 0; i < items.length; i++) {
+            eventos.add(new FilaCampeon.Evento(300 + i, Math.abs(items[i]), items[i] < 0));
+        }
+        return items(CATALOGO, fila(true, eventos)).caminos().stream().map(Estadisticas.Camino::componentes).toList();
+    }
+
+    @Test
+    void elCaminoVaEnOrdenDeCompraConRepetidosSinVendidosNiLosDeOtroItem() {
+        // Directos e indirectos; el 7 no es de ninguna receta.
+        assertThat(caminos(1, 7, 2, 1, 11, 101, 3, 103, 102)).containsExactly(List.of(1, 2, 1, 11), List.of(3), List.of());
+        // Lo vendido no cuenta; con dos copias queda una.
+        assertThat(caminos(2, 1, 1, -1, -2, 101, 102, 103)).containsExactly(List.of(1), List.of(), List.of());
+        // El componente que comparten 101 y 102 es del primero que se completa; la segunda copia, del otro.
+        assertThat(caminos(11, 11, 101, 102, 103)).containsExactly(List.of(11), List.of(11), List.of());
+        // Comprado el 11 entero, un 1 posterior ya no es suyo: queda para el 102.
+        assertThat(caminos(11, 1, 101, 102, 103)).containsExactly(List.of(11), List.of(1), List.of());
+        // El 1 suelto que también pide el 102: antes del 11 es parte de él, después es el directo.
+        assertThat(caminos(1, 11, 1, 102, 101, 103)).containsExactly(List.of(1, 11, 1), List.of(), List.of());
+        // Lo comprado después de la primera compra del ítem no es de su camino: lo usa la recompra.
+        assertThat(caminos(101, 11, 2, 1, -101, 101, 103, 102)).containsExactly(List.of(), List.of(), List.of(1));
+        // Vender un intermedio se lleva las partes con las que se armó.
+        assertThat(caminos(1, 1, 11, -11, 2, 101, 102, 103)).containsExactly(List.of(2), List.of(), List.of());
+    }
+
+    /** Como el Eco de Luden: 21 y 22 llevan el 1, así que una copia suelta no dice de cuál de los dos es. */
+    @Test
+    void dosIntermediosQueCompartenUnaParteUsanTodasLasCopiasSinImportarElOrden() {
+        for (List<Integer> receta : List.of(List.of(21, 22), List.of(22, 21))) {
+            // El 102 solo pide un 1: si al 101 le sobrara uno, aparecería en su camino.
+            var from = Map.of(101, receta, 21, List.of(1, 4), 22, List.of(1, 1), 102, List.of(1), 103, List.of(3));
+            var catalogo = new CatalogoItems(Set.of(101, 102, 103), Recetas.de(List.of(101, 102, 103), from));
+            for (List<Integer> compras : List.of(List.of(1, 1, 22, 1, 21), List.of(1, 21, 1, 1, 22),
+                    List.of(1, 1, 1, 21, 22), List.of(1, 4, 1, 1), List.of(22, 1, 4))) {
+                List<FilaCampeon.Evento> eventos = new ArrayList<>();
+                compras.forEach(item -> eventos.add(compra(300, item)));
+                List.of(101, 102, 103).forEach(item -> eventos.add(compra(400, item)));
+
+                assertThat(items(catalogo, fila(true, eventos)).caminos()).as("%s con %s", compras, receta)
+                        .extracting(Estadisticas.Camino::componentes).containsExactly(compras, List.of(), List.of());
+            }
+        }
+    }
+
+    @Test
+    void comprarDeUnaVezEsUnCaminoYSinCronologiaNoCuenta() {
+        var resultado = items(CATALOGO, comprando(true, 101, 104, 103), fila(true, null), fila(false, List.of()),
+                comprando(false, 2, 999999, 101));
+
+        // Cuenta la Partida que no llegó a core; el 104 no tiene receta y no tiene camino.
+        assertThat(resultado.caminos()).containsExactly(new Estadisticas.Camino(101, 1, 2, List.of()),
+                new Estadisticas.Camino(103, 1, 1, List.of()));
+    }
+
+    @Test
+    void elCaminoEsElMasJugadoConLaReglaDeDesempateYCadaItemSaleUnaVez() {
+        FilaCampeon[] core = {comprando(true, 101, 102, 103), comprando(false, 102, 101, 103)};
+        assertThat(items(CATALOGO, core).caminos()).extracting(Estadisticas.Camino::item)
+                .containsExactlyInAnyOrder(101, 102, 103);
+
+        // Más partidas.
+        assertThat(camino(101, core[0], comprando(false, 2, 11, 101), comprando(false, 2, 11, 101)))
+                .isEqualTo(new Estadisticas.Camino(101, 2, 3, List.of(2, 11)));
+        // A igual cantidad, más victorias; después, los ids menores.
+        assertThat(camino(101, comprando(false, 101, 102, 103), comprando(true, 11, 2, 101)).componentes())
+                .containsExactly(11, 2);
+        assertThat(camino(101, comprando(true, 11, 2, 101, 102, 103), comprando(true, 2, 11, 101)).componentes())
+                .containsExactly(2, 11);
+    }
+
     @Test
     void sinCatalogoSoloSalenLosInicialesYSinPartidasElCoreYLasPosicionesVanVacios() {
         var sinCatalogo = items(null, fila(true, List.of(compra(3, 1055))), comprando(true, 101, 102, 103));
         assertThat(sinCatalogo.completosDisponibles()).isFalse();
         assertThat(sinCatalogo.cores()).isNull();
         assertThat(sinCatalogo.opciones()).isNull();
+        assertThat(sinCatalogo.caminos()).isNull();
         assertThat(sinCatalogo.iniciales().items()).containsExactly(1055);
 
         var sinPartidas = items(CATALOGO);
@@ -176,6 +261,7 @@ class AcumuladorItemsTest {
         assertThat(sinPartidas.completosDisponibles()).isTrue();
         assertThat(sinPartidas.iniciales()).isEqualTo(vacio);
         assertThat(sinPartidas.cores()).isEqualTo(new Estadisticas.Cores(0, List.of()));
+        assertThat(sinPartidas.caminos()).isEmpty();
         assertThat(sinPartidas.opciones()).containsExactly(
                 new Estadisticas.OpcionesDePosicion(4, 0, List.of()),
                 new Estadisticas.OpcionesDePosicion(5, 0, List.of()),

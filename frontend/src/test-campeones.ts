@@ -53,6 +53,12 @@ export function estadisticas(cambios: Record<string, unknown> = {}) {
         { posicion: 5, partidasConDato: 14, items: [{ item: 3157, partidas: 6, victorias: 3, winrate: 50 }] },
         { posicion: 6, partidasConDato: 0, items: [] },
       ],
+      caminos: [
+        { item: 6655, partidas: 21, partidasConDato: 30, componentes: [3145, 1052, 1052] },
+        { item: 3020, partidas: 14, partidasConDato: 29, componentes: [1001] },
+        { item: 4645, partidas: 1, partidasConDato: 1, componentes: [] },
+        { item: 3089, partidas: 20, partidasConDato: 22, componentes: [] },
+      ],
     },
     ...cambios,
   }
@@ -83,5 +89,6 @@ export const sinDatos = () =>
       completosDisponibles: true,
       cores: { partidasConDato: 0, opciones: [] },
       opciones: [4, 5, 6].map((posicion) => ({ posicion, partidasConDato: 0, items: [] })),
+      caminos: [],
     },
   })

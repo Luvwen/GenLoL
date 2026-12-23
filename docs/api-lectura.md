@@ -120,6 +120,12 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
           {"posicion": 4, "partidasConDato": 19, "items": [{"item": 3089, "partidas": 8, "victorias": 5, "winrate": 62.5}]},
           {"posicion": 5, "partidasConDato": 9, "items": [{"item": 3135, "partidas": 4, "victorias": 2, "winrate": 50.0}]},
           {"posicion": 6, "partidasConDato": 0, "items": []}
+        ],
+        "caminos": [
+          {"item": 6655, "partidas": 12, "partidasConDato": 34, "componentes": [3145, 1052, 3802]},
+          {"item": 3020, "partidas": 21, "partidasConDato": 35, "componentes": [1001]},
+          {"item": 4645, "partidas": 9, "partidasConDato": 18, "componentes": []},
+          {"item": 3157, "partidas": 5, "partidasConDato": 11, "componentes": [3191]}
         ]
       }
     }
@@ -143,9 +149,12 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
     - Cada ítem completo cuenta una vez por Partida, en su primera compra, aunque después se venda o se recompre. Un ítem que no está en el catálogo vigente se saltea sin error, así que en esa Partida los siguientes corren una posición.
     - `cores`: un core son los 3 primeros completos, en orden de compra; los mismos ítems en otro orden son otro core. Con menos de 3 la Partida no cuenta. `opciones` son los 3 más jugados (o menos), del más jugado al menos, cada uno con sus `items`, `partidas`, `victorias` y `winrate`. `partidasConDato` son todas las Partidas con core, así que la suma puede ser menor (KAN-117; antes, `core` con uno solo).
     - `opciones`: posiciones 4, 5 y 6, sobre todas las Partidas que llegaron a esa posición (no solo las de los cores mostrados, porque la muestra es chica). `partidasConDato` son esas Partidas, e `items`, los 3 más jugados (o menos) sin los del core más jugado, con sus `partidas`, `victorias` y `winrate`. Por eso la suma puede ser menor que `partidasConDato`.
-    - **No disponible contra sin Partidas**: sin catálogo, `completosDisponibles` es false y `cores` y `opciones` vienen en null (los `iniciales` se calculan igual). Con catálogo y sin Partidas, `completosDisponibles` es true, `cores` viene con `partidasConDato` 0 y `opciones` vacío, y las 3 posiciones con `partidasConDato` 0 e `items` vacío.
+    - `caminos` (KAN-118): por cada ítem distinto de los cores mostrados (hasta 9, en el orden en que aparecen), en qué orden se compran sus componentes. `componentes` es el orden más jugado, con repetidos y con los componentes de los componentes; vacío significa que se compra de una vez. `partidas` son las que siguieron ese orden y `partidasConDato`, todas las que completaron el ítem, hayan llegado o no a un core.
+      - No se guarda qué componente usó cada ítem, así que se infiere. Se sigue la regla del juego: cada compra consume los componentes de su receta que el jugador ya tenga y, si le falta uno, los componentes de ese. Así, lo que se usó en un ítem no cuenta para otro. Vender un componente se lleva también las partes con las que se armó; de varias copias sale la última.
+      - La receta es la del catálogo vigente, no la del parche de cada Partida (ADR 0007). Un ítem con una receta anómala (un ciclo, más de 8 niveles o más de 64 componentes) no aparece en `caminos`.
+    - **No disponible contra sin Partidas**: sin catálogo, `completosDisponibles` es false y `cores`, `opciones` y `caminos` vienen en null (los `iniciales` se calculan igual). Con catálogo y sin Partidas, `completosDisponibles` es true, `cores` viene con `partidasConDato` 0 y `opciones` vacío, `caminos` vacío, y las 3 posiciones con `partidasConDato` 0 e `items` vacío.
     - **Catálogo**: se descarga de Data Dragon (`es_MX`, última versión) con el primer pedido y queda en memoria 24 horas (`genlol.campeones.items`). Sin copia, la respuesta puede esperar esa descarga unos 5 segundos; con una copia vencida se usa la anterior y se refresca en segundo plano. Después de un fallo no se reintenta durante 60 segundos. Una respuesta con `completosDisponibles` en false no se guarda en la caché.
-  - Empates, en los bloques, en cada nivel y en cada posición de `opciones`: más partidas, después más victorias y después los ids menores, comparados en orden lexicográfico (runas: `estiloPrincipal`, `principales`, `estiloSecundario`, `secundarias`, `fragmentos`; hechizos: `hechizo1`, `hechizo2`; habilidades: `prioridad`; nivel: la habilidad; iniciales, cores y opciones: los ítems en el orden mostrado).
+  - Empates, en los bloques, en cada nivel y en cada posición de `opciones`: más partidas, después más victorias y después los ids menores, comparados en orden lexicográfico (runas: `estiloPrincipal`, `principales`, `estiloSecundario`, `secundarias`, `fragmentos`; hechizos: `hechizo1`, `hechizo2`; habilidades: `prioridad`; nivel: la habilidad; iniciales, cores, opciones y caminos: los ítems en el orden mostrado).
   - Una Partida guardada sin build cuenta para `hechizos` pero no para `runas` ni `habilidades`, aunque esté también en la Muestra Apex. Un build incompleto no da error: no cuenta en su bloque.
   - Un campeón o una combinación sin Partidas responde 200 con ceros. No se exponen PUUID, Riot ID ni ids de Perfil o Partida.
   - Se calcula al leer y se guarda en memoria 10 minutos: una Partida recién importada puede tardar ese rato en verse.

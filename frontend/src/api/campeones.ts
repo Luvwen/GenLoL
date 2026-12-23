@@ -38,6 +38,8 @@ export type Habilidades = { prioridad: number[]; niveles: (number | null)[] }
 export type ItemsElegidos = { items: number[] }
 /** Los cores más jugados, de 0 a 3, cada uno sobre el total de partidas con core. */
 export type Cores = { partidasConDato: number; opciones: Bloque<ItemsElegidos>[] }
+/** Orden de compra más jugado de los componentes de un ítem (KAN-118); vacío = se compra de una vez. */
+export type Camino = { partidas: number; partidasConDato: number; componentes: number[] }
 export type OpcionItem = { item: number; partidas: number; victorias: number; winrate: number }
 export type Posicion = 4 | 5 | 6
 /** Las opciones para el 4.º, 5.º o 6.º objeto; `datos` null es no disponible. */
@@ -70,6 +72,8 @@ export type EstadisticasCampeon = {
   habilidades: Bloque<Habilidades> | null
   iniciales: Bloque<ItemsElegidos> | null
   cores: Cores | null
+  /** Por id de ítem; sin entrada, no disponible. */
+  caminos: ReadonlyMap<number, Camino>
   /** null: no disponible. */
   opciones: OpcionesPosicion[] | null
 }
@@ -86,6 +90,10 @@ const esObjeto = (v: unknown): v is Objeto => typeof v === 'object' && v !== nul
 const esEntero = (v: unknown, minimo: number, maximo: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= minimo && v <= maximo
 const esCantidad = (v: unknown): v is number => esEntero(v, 0, Number.MAX_SAFE_INTEGER)
+/** Tres ítems de tres cores, y el tope de componentes de la API. */
+const MAX_CAMINOS = 9
+const MAX_COMPONENTES = 64
+
 const esId = (v: unknown): v is number => esEntero(v, 1, 999_999)
 const esWinrate = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 100
 
@@ -150,6 +158,18 @@ function cores(v: unknown): Cores | null {
   return opciones.every((o): o is Bloque<ItemsElegidos> => o !== null && o.contenido !== null) ? { partidasConDato, opciones } : null
 }
 
+function caminos(v: unknown): Map<number, Camino> {
+  const porItem = new Map<number, Camino>()
+  if (!Array.isArray(v)) return porItem
+  for (const c of v.slice(0, MAX_CAMINOS)) {
+    if (!esObjeto(c) || !esId(c.item) || !esEntero(c.partidasConDato, 1, Number.MAX_SAFE_INTEGER)) continue
+    const { item, partidas, partidasConDato, componentes } = c
+    if (!esEntero(partidas, 1, partidasConDato) || !Array.isArray(componentes)) continue
+    if (componentes.length <= MAX_COMPONENTES && componentes.every(esId)) porItem.set(item, { partidas, partidasConDato, componentes })
+  }
+  return porItem
+}
+
 function opcionItem(v: unknown): OpcionItem | null {
   if (!esObjeto(v) || !esId(v.item)) return null
   const cuenta = recuento(v)
@@ -212,6 +232,7 @@ export function leerEstadisticas(cuerpo: unknown, campeonId: number): Estadistic
     habilidades: bloque(cuerpo.habilidades, habilidades),
     iniciales: bloque(items.iniciales, iniciales),
     cores: completos ? cores(items.cores) : null,
+    caminos: caminos(completos ? items.caminos : null),
     opciones: completos ? opciones(items.opciones) : null,
   }
 }

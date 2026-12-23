@@ -66,7 +66,17 @@ record Estadisticas(int campeonId, Rol rol, Tier tier, String region, int partid
      * @param opciones             las posiciones 4, 5 y 6, en ese orden
      */
     record Items(ConjuntoItems iniciales, boolean completosDisponibles, Cores cores,
-            List<OpcionesDePosicion> opciones) {
+            List<OpcionesDePosicion> opciones, List<Camino> caminos) {
+    }
+
+    /**
+     * El orden más jugado en que se compran los componentes de un ítem de los cores (KAN-118).
+     *
+     * @param partidas        Partidas con ese orden
+     * @param partidasConDato Partidas que completaron el ítem, con o sin core
+     * @param componentes     en orden de compra, con repetidos; vacía = se compra de una vez
+     */
+    record Camino(int item, int partidas, int partidasConDato, List<Integer> componentes) {
     }
 
     /** @param items de menor a mayor id */

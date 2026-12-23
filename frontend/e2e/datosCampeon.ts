@@ -15,7 +15,7 @@ const RECURSOS: [string, unknown][] = [
   ['champion/Ahri.json', { data: { Ahri: { spells: ['Orbe', 'Fuego', 'Encanto', 'Impulso'].map((name, i) => ({ name, ...imagen(`A${i}.png`) })) } } }],
   [
     'item.json',
-    { data: Object.fromEntries([1056, 2003, 6655, 3020, 4645, 3089, 3157].map((id) => [id, { name: `Objeto ${id}`, ...imagen(`${id}.png`) }])) },
+    { data: Object.fromEntries([1056, 2003, 6655, 3020, 4645, 3089, 3157, 1001, 1052, 3145, 3802, 3191].map((id) => [id, { name: `Objeto ${id}`, ...imagen(`${id}.png`) }])) },
   ],
   ['summoner.json', { data: { F: { key: '4', name: 'Destello', ...imagen('f.png') }, I: { key: '14', name: 'Prender', ...imagen('i.png') } } }],
   [
@@ -52,6 +52,7 @@ export function estadisticas(consulta: URLSearchParams) {
         completosDisponibles: true,
         cores: { partidasConDato: 0, opciones: [] },
         opciones: [4, 5, 6].map((posicion) => ({ posicion, partidasConDato: 0, items: [] })),
+        caminos: [],
       },
     }
   }
@@ -110,6 +111,13 @@ export function estadisticas(consulta: URLSearchParams) {
         },
         { posicion: 5, partidasConDato: 310, items: [{ item: 3157, partidas: 96, victorias: 52, winrate: 54.2 }] },
         { posicion: 6, partidasConDato: 21, items: [{ item: 3089, partidas: 9, victorias: 6, winrate: 66.7 }] },
+      ],
+      caminos: [
+        // El más largo que se ve en la práctica: ocupa más de un renglón.
+        { item: 6655, partidas: 388, partidasConDato: 1012, componentes: [1052, 1052, 3145, 3802, 1052, 3191, 1052, 3802] },
+        { item: 3020, partidas: 702, partidasConDato: 1090, componentes: [1001] },
+        { item: 4645, partidas: 96, partidasConDato: 411, componentes: [3145, 1052] },
+        { item: 3157, partidas: 12, partidasConDato: 38, componentes: [] },
       ],
     },
   }
