@@ -539,6 +539,22 @@ class ImportacionIT {
     }
 
     @Test
+    void laImportacionGuardaLosBaneosSinRepetirYUnDatoRaroNoHacePerderLaPartida() {
+        String[] equipos = {"[{\"teamId\":100,\"bans\":[{\"championId\":17,\"pickTurn\":1},{\"championId\":-1}]},"
+                + "{\"teamId\":200,\"bans\":[{\"championId\":17},{\"championId\":11}]}]",
+                PartidasDePrueba.EQUIPOS, "[{\"teamId\":100,\"bans\":\"x\"},{\"teamId\":200,\"bans\":[]}]"};
+        for (int i = 0; i < equipos.length; i++) {
+            String id = "LA2_4900" + i;
+            assertThat(guardar(MapeoPartida.mapear(id, Plataforma.LA2, PartidasDePrueba.leer(
+                    PartidasDePrueba.jsonCompleto(id, "puuid-baneos", null, equipos[i]))).orElseThrow())).isPresent();
+        }
+
+        assertThat(jdbc.queryForList("SELECT COALESCE(baneos::text, 'sin dato') FROM partida "
+                + "WHERE riot_id LIKE 'LA2_4900_' ORDER BY riot_id", String.class))
+                .containsExactly("{11,17}", "{}", "sin dato");
+    }
+
+    @Test
     void unaPartidaSinLosDatosNuevosSeGuardaConNulosYSinFilasHijas() {
         cuenta("Vieja", "LAS", "puuid-vieja");
         List<String> ids = partidas("puuid-vieja", "47", 1);       // JSON sin ítems, runas ni teams
@@ -549,6 +565,8 @@ class ImportacionIT {
                 SELECT count(*) FROM participante x JOIN partida p ON p.id = x.partida_id
                  WHERE p.riot_id = ? AND x.hechizo1 IS NULL AND x.hechizo2 IS NULL AND x.runa_principal IS NULL
                    AND x.estilo_secundario IS NULL AND x.nivel_campeon IS NULL""", ids.getFirst())).isEqualTo(10);
+        assertThat(filas("SELECT count(*) FROM partida WHERE riot_id = ? AND baneos IS NULL", ids.getFirst()))
+                .isEqualTo(1);
         assertThat(filas("""
                 SELECT (SELECT count(*) FROM participante_item i JOIN participante x ON x.id = i.participante_id
                           WHERE x.partida_id = p.id)

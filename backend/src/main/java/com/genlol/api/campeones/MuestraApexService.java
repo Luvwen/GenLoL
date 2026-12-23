@@ -150,8 +150,8 @@ class MuestraApexService implements ReceptorDePartidas {
             filas.add(new MuestraRepositorio.Fila(p, tiers.get(p.puuid()), builds.get(p.puuid())));
         }
         var guardado = repositorio.guardar(candidata.id(), candidata.region().codigo(),
-                LocalDate.ofInstant(partida.inicio(), ZoneOffset.UTC), parche(partida.version()), filas,
-                props.maximoPartidas());
+                LocalDate.ofInstant(partida.inicio(), ZoneOffset.UTC), parche(partida.version()), partida.baneos(),
+                filas, props.maximoPartidas());
         if (guardado == MuestraRepositorio.Guardado.GUARDADA) {
             resumen.guardadas++;
             if (builds.isEmpty()) {

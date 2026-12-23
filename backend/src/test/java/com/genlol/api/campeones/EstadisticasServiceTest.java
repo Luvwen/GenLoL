@@ -30,7 +30,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import com.genlol.api.benchmark.Tier;
 import com.genlol.api.modelo.Rol;
+import com.genlol.api.riot.Plataforma;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +69,32 @@ class EstadisticasServiceTest {
     @BeforeEach
     void ejecutarLasConsultasDentroDeLaFoto() {
         when(repositorio.enLaMismaFoto(any())).thenAnswer(i -> i.<Supplier<?>>getArgument(0).get());
+        when(repositorio.universo(any(), any())).thenReturn(Universo.sinTier(8, Map.of(1, Map.of(Rol.TOP, 2)), 4,
+                Map.of(99, 1)));
+    }
+
+    @Test
+    void elUniversoSeCalculaUnaVezPorTierYRegionSinImportarElCampeonNiQueNoTengaPartidas() {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(Map.of());
+        when(repositorio.porRol(1, null, null)).thenReturn(CON_PARTIDAS);
+        var servicio = servicio(1);
+
+        assertThat(servicio.estadisticas(campeon(1)).presencia().pickRate()).isEqualByComparingTo("25");
+        for (int inventado = 90; inventado < 100; inventado++) {
+            assertThat(servicio.estadisticas(campeon(inventado)).presencia().pickRate()).isZero();
+        }
+        assertThat(servicio.estadisticas(campeon(99)).presencia().banRate()).isEqualByComparingTo("25");
+        servicio.estadisticas(new Filtros(1, Rol.JUNGLE, null, null));
+        verify(repositorio, times(1)).universo(null, null);
+
+        servicio.estadisticas(new Filtros(1, null, Tier.GOLD, null));
+        servicio.estadisticas(new Filtros(1, null, null, Plataforma.LA2));
+        servicio.estadisticas(campeon(1));
+        verify(repositorio, times(3)).universo(any(), any());
+
+        reloj.ahora = reloj.ahora.plus(Duration.ofMinutes(10));
+        servicio.estadisticas(campeon(1));
+        verify(repositorio, times(2)).universo(null, null);
     }
 
     private EstadisticasService servicio(int maximo) {
@@ -177,13 +205,14 @@ class EstadisticasServiceTest {
         when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
         var servicio = servicio(10);
 
-        var primero = servicio.estadisticas(Filtros.de("5", "top", "gold", "LA2"));
-        assertThat(servicio.estadisticas(Filtros.de("5", "TOP", "GOLD", "la2"))).isSameAs(primero);
-        assertThat(servicio.estadisticas(Filtros.de("5", "", null, "")))
-                .isSameAs(servicio.estadisticas(Filtros.de("5", null, "", null)));
+        // La lista de la entrada guardada: la respuesta se arma en cada pedido, con la Presencia.
+        var primero = servicio.estadisticas(Filtros.de("5", "top", "gold", "LA2")).posiciones();
+        assertThat(servicio.estadisticas(Filtros.de("5", "TOP", "GOLD", "la2")).posiciones()).isSameAs(primero);
+        assertThat(servicio.estadisticas(Filtros.de("5", "", null, "")).posiciones())
+                .isSameAs(servicio.estadisticas(Filtros.de("5", null, "", null)).posiciones());
         for (Filtros distinto : List.of(Filtros.de("6", "top", "gold", "la2"), Filtros.de("5", "jungle", "gold", "la2"),
                 Filtros.de("5", "top", "iron", "la2"), Filtros.de("5", "top", "gold", "la1"))) {
-            assertThat(servicio.estadisticas(distinto)).isNotSameAs(primero);
+            assertThat(servicio.estadisticas(distinto).posiciones()).isNotSameAs(primero);
         }
         verify(repositorio, times(6)).porRol(anyInt(), any(), any());
     }
@@ -261,8 +290,9 @@ class EstadisticasServiceTest {
 
         assertThat(respuestas).hasSize(5);
         Estadisticas primera = respuestas.peek();
-        assertThat(respuestas).allSatisfy(r -> assertThat(r).isSameAs(primera));
+        assertThat(respuestas).allSatisfy(r -> assertThat(r.posiciones()).isSameAs(primera.posiciones()));
         verificarConsultas(1, 1);
+        verify(repositorio, times(1)).universo(any(), any());
     }
 
     @Test

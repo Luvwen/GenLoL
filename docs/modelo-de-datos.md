@@ -32,7 +32,7 @@ erDiagram
 | `cola` | Colas de Riot; `evaluable` dice si llevan Nota, `jugadores` la cantidad fija | `id` (queueId) |
 | `metrica` | Métricas que usa la Fórmula y el Desglose | `codigo` |
 | `perfil` | Un Perfil (cuenta de Riot), su última Actualización, desde cuándo puede actualizarse (`actualizable_desde`) e ícono y nivel de Summoner-v4 (`icono_id`, `nivel_invocador`) con la fecha de su última consulta (`invocador_consultado_en`, KAN-56) | `puuid` |
-| `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) y desde cuándo no hay que pedir su build (`build_revisada_en`, KAN-69) | `riot_id` |
+| `partida` | Una Partida: cola, inicio, duración, versión, Remake y cuándo la revisó el backfill de ítems (`items_revisados_en`, KAN-60) y desde cuándo no hay que pedir su build (`build_revisada_en`, KAN-69) y los campeones baneados (`baneos`, KAN-114; nulo = no se sabe) | `riot_id` |
 | `participante` | Lo que hizo un Perfil en una Partida: Rol, campeón, stats, Abandono y los valores de los 7 rasgos de estilo (`rasgo_*`, nulos si faltan datos o en Partidas anteriores a V8); hechizos, runa principal, estilo secundario y nivel de campeón (KAN-45, nulos en Partidas anteriores a V12); daño recibido, centinelas colocadas, destruidas y de control, y nivel de invocador en esa Partida (KAN-79, nulos en Partidas anteriores a V19) | `(partida_id, perfil_id)` |
 | `participante_item` | Ítems de un Participante, uno por slot ocupado (0-5 ítems, 6 baratija; KAN-45) | `(participante_id, slot)` |
 | `participante_build` | Build de un Participante: runas completas, compras y ventas con su segundo, y habilidades por nivel (KAN-69) | `participante_id` |
@@ -52,7 +52,7 @@ erDiagram
 | `apex_jugador` | Riot ID (`nombre_juego`, `etiqueta`) e ícono de un jugador Apex por PUUID, con la fecha de la última consulta y el backoff por fallas (KAN-90). Vive aparte de `apex_entrada`: publicar un snapshot borra las entradas viejas y esto se reutiliza | `puuid` |
 | `apex_resumen` | Resumen Apex de un jugador por PUUID (FK a `apex_jugador`, `ON DELETE CASCADE`): roles y campeones más jugados de sus últimas 10 partidas ranked, partidas analizadas, fecha del cálculo y backoff propio por fallas (KAN-101) | `puuid` |
 | `apex_resumen_estado` | Una sola fila: lease global del ciclo del Resumen Apex y turno de la región que empieza el próximo ciclo (KAN-101) | `id` (siempre 1) |
-| `muestra_partida` | Muestra Apex: una Partida de Solo/Duo descargada por el ciclo del Resumen Apex: id de Riot, región, día y parche. Sin hora (KAN-111) | `riot_id` |
+| `muestra_partida` | Muestra Apex: una Partida de Solo/Duo descargada por el ciclo del Resumen Apex: id de Riot, región, día, parche y campeones baneados (`baneos`, KAN-114; nulo = no se sabe). Sin hora (KAN-111) | `riot_id` |
 | `muestra_participante` | Muestra Apex: campeón, Rol, resultado, tier, hechizos, runas, habilidades y compras de cada uno de los 10. Sin PUUID, Riot ID ni nombre (FK a `muestra_partida`, `ON DELETE CASCADE`) | `(muestra_partida_id, campeon_id)` |
 | `benchmark_tier_rol` | Suma y cantidad de cada Métrica de la Nota por tier y Rol (promedio = suma / cantidad); se acumula al guardar cada Partida, en la misma transacción (KAN-81) | `(tier_codigo, rol_codigo, metrica_codigo)` |
 | `benchmark_rol` | Lo mismo por Rol, sin importar el tier (todos los Participantes elegibles): respaldo cuando el tier tiene pocas muestras (KAN-81) | `(rol_codigo, metrica_codigo)` |
@@ -368,6 +368,14 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Privacidad**: seudónima. Sin PUUID, Riot ID, nombre, número de participante ni horas; el `riot_id` permite identificar en Riot.
 - **Topes**: 20.000 Partidas y 350 MB de base (`genlol.campeones.muestra`). Al llegar se deja de guardar; no se borra nada.
 - **Rollback**: `backend/src/main/resources/db/rollback/revert_V25__muestra_apex.sql`. Borra datos: requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`).
+
+## Baneos (V26, KAN-114)
+
+- **Qué es**: la columna `baneos integer[]` en `partida` y en `muestra_partida`, con los ids de los campeones baneados, sin repetir, de menor a mayor. Alimenta el ban rate de las estadísticas de campeón.
+- **Nulo no es vacío**: nulo = no se sabe (Partidas anteriores a V26, o Riot no mandó los baneos o no cerraban); lista vacía = nadie baneó. Un dato inválido nunca hace perder la Partida.
+- **Origen**: `info.teams[].bans[].championId` del detalle que ya se descarga, sin pedidos nuevos. Una sola validación (`ingesta/Baneos`) para la importación y la Muestra Apex; los `CHECK` tienen sus mismos topes. No se guarda quién baneó ni en qué turno.
+- **Sin backfill**: solo Partidas nuevas. Volver a importar una guardada no los completa.
+- **Rollback**: `backend/src/main/resources/db/rollback/revert_V26__baneos_partida.sql` elimina las dos columnas. Borra datos: requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`).
 
 ## Estadísticas de campeón (V24, KAN-106)
 

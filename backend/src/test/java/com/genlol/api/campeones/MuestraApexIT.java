@@ -276,6 +276,29 @@ class MuestraApexIT {
                 String.class)).isEqualTo("la2 2025-12-17 16.24");
     }
 
+    private List<String> baneos() {
+        return jdbc.queryForList("SELECT riot_id || ' ' || COALESCE(baneos::text, 'sin dato') FROM muestra_partida "
+                + "ORDER BY riot_id", String.class);
+    }
+
+    @Test
+    void guardaLosBaneosDelDetalleQueYaTieneSinPedirNadaMas() {
+        String conBaneos = detalle("LA2_32", 700210).replaceFirst("\\]\\}\\}$", "],\"teams\":["
+                + "{\"teamId\":100,\"bans\":[{\"championId\":17,\"pickTurn\":1},{\"championId\":-1,\"pickTurn\":2}]},"
+                + "{\"teamId\":200,\"bans\":[{\"championId\":11,\"pickTurn\":6},{\"championId\":17,\"pickTurn\":7}]}]}}");
+        String sinBaneos = detalle("LA2_33", 700210).replaceFirst("\\]\\}\\}$",
+                "],\"teams\":[{\"bans\":[]},{\"bans\":[]}]}}");
+        String malos = detalle("LA2_34", 700210).replaceFirst("\\]\\}\\}$",
+                "],\"teams\":[{\"bans\":[{\"championId\":\"x\"}]},{\"bans\":[]}]}}");
+
+        servicio(100).recibir(Plataforma.LA2, List.of(descargada("LA2_32", conBaneos), descargada("LA2_33", sinBaneos),
+                descargada("LA2_34", malos), descargada("LA2_35", 700210)), false);
+
+        assertThat(baneos()).containsExactly("LA2_32 {11,17}", "LA2_33 {}", "LA2_34 sin dato", "LA2_35 sin dato");
+        assertThat(contar("muestra_participante")).isEqualTo(40);
+        assertThat(riot.getAllServeEvents()).isEmpty();
+    }
+
     private static List<MuestraRepositorio.Fila> filas(int base) {
         List<MuestraRepositorio.Fila> filas = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
@@ -304,7 +327,7 @@ class MuestraApexIT {
     @Test
     void losGuardadosSimultaneosDeLaMismaPartidaDejanUnaSola() throws Exception {
         var resultados = aLaVez(8, i -> () -> repositorio.guardar("LA2_41", "la2", LocalDate.of(2026, 12, 1), "16.24",
-                filas(700300), 100));
+                null, filas(700300), 100));
 
         assertThat(resultados).containsOnlyOnce(MuestraRepositorio.Guardado.GUARDADA)
                 .containsOnly(MuestraRepositorio.Guardado.GUARDADA, MuestraRepositorio.Guardado.REPETIDA);
@@ -314,7 +337,7 @@ class MuestraApexIT {
     @Test
     void elTopeDePartidasSeRespetaConGuardadosSimultaneos() throws Exception {
         var resultados = aLaVez(8, i -> () -> repositorio.guardar("LA2_5" + i, "la2", LocalDate.of(2026, 12, 1), null,
-                filas(700400), 3));
+                null, filas(700400), 3));
 
         assertThat(resultados).filteredOn(r -> r == MuestraRepositorio.Guardado.GUARDADA).hasSize(3);
         assertThat(contar("muestra_partida")).isEqualTo(3);
@@ -348,7 +371,8 @@ class MuestraApexIT {
         List<MuestraRepositorio.Fila> malas = filas(700500);
         malas.set(9, malas.get(0));      // campeón repetido: falla el último insert
 
-        assertThatThrownBy(() -> repositorio.guardar("LA2_61", "la2", LocalDate.of(2026, 12, 1), null, malas, 100))
+        assertThatThrownBy(() -> repositorio.guardar("LA2_61", "la2", LocalDate.of(2026, 12, 1), null, null, malas,
+                100))
                 .isInstanceOf(DataAccessException.class);
         assertThat(contar("muestra_partida")).isZero();
         assertThat(contar("muestra_participante")).isZero();
@@ -399,7 +423,7 @@ class MuestraApexIT {
     }
 
     private void muestreada(String riotId, String region, int campeon, String rol, boolean gano, String tier) {
-        repositorio.guardar(riotId, region, LocalDate.of(2026, 12, 1), "16.24", List.of(new MuestraRepositorio.Fila(
+        repositorio.guardar(riotId, region, LocalDate.of(2026, 12, 1), "16.24", null, List.of(new MuestraRepositorio.Fila(
                 new PartidaParaMuestra.Participante("x", campeon, rol, gano, null, null, null, null, null, null, null),
                 tier, null)), 1_000);
     }
@@ -428,7 +452,7 @@ class MuestraApexIT {
     }
 
     private void muestreadaConBuild(String riotId, int campeon, boolean gano, int hechizo1, int hechizo2) {
-        repositorio.guardar(riotId, "la2", LocalDate.of(2026, 12, 1), "16.24", List.of(new MuestraRepositorio.Fila(
+        repositorio.guardar(riotId, "la2", LocalDate.of(2026, 12, 1), "16.24", null, List.of(new MuestraRepositorio.Fila(
                 conBuild(campeon, gano, hechizo1, hechizo2), null,
                 new PartidaParaMuestra.Build(Q_W, List.of()))), 1_000);
     }
@@ -469,7 +493,7 @@ class MuestraApexIT {
             assertThat(campeones.porRol(campeon, null, null).get(Rol.MIDDLE).partidas()).isEqualTo(1200);
             // Otra conexión guarda una Partida entre las dos lecturas.
             CompletableFuture.runAsync(() -> repositorio.guardar("LA2_86", "la2", LocalDate.of(2026, 12, 1), null,
-                    List.of(new MuestraRepositorio.Fila(conBuild(campeon, true, 4, 14), null, null)), 10_000)).join();
+                    null, List.of(new MuestraRepositorio.Fila(conBuild(campeon, true, 4, 14), null, null)), 10_000)).join();
             campeones.filas(campeon, Rol.MIDDLE, null, null, fila -> {
                 if (filas.getAndIncrement() == 0) {
                     // Por parámetro: con el texto en la consulta, se contaría a sí misma.

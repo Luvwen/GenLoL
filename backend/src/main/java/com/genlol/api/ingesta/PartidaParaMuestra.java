@@ -30,7 +30,8 @@ public final class PartidaParaMuestra {
             List<Integer> runasSecundarias, List<Integer> fragmentos) {
     }
 
-    public record Partida(Instant inicio, String version, List<Participante> participantes) {
+    /** @param baneos campeones baneados sin repetir (KAN-114); nula si no se sabe, vacía si nadie baneó */
+    public record Partida(Instant inicio, String version, List<Integer> baneos, List<Participante> participantes) {
     }
 
     /** @param segundo desde el inicio de la Partida */
@@ -56,7 +57,7 @@ public final class PartidaParaMuestra {
         }
         return MapeoPartida.mapear(id, plataforma, riot)
                 .filter(p -> p.colaId() == COLA_SOLO_DUO && !p.esRemake() && p.jugadores().size() == PARTICIPANTES)
-                .map(p -> new Partida(p.inicio(), p.versionJuego(), p.jugadores().stream()
+                .map(p -> new Partida(p.inicio(), p.versionJuego(), p.baneos(), p.jugadores().stream()
                         .map(PartidaParaMuestra::participante).toList()));
     }
 

@@ -70,9 +70,13 @@ class MuestraRepositorio {
         return tiers;
     }
 
-    /** La Partida y sus 10 participantes en una transacción: entra completa o no entra. */
-    Guardado guardar(String riotId, String region, LocalDate dia, String parche, List<Fila> filas,
-            int maximoPartidas) {
+    /**
+     * La Partida y sus 10 participantes en una transacción: entra completa o no entra.
+     *
+     * @param baneos nula si no se sabe, vacía si nadie baneó
+     */
+    Guardado guardar(String riotId, String region, LocalDate dia, String parche, List<Integer> baneos,
+            List<Fila> filas, int maximoPartidas) {
         return tx.execute(estado -> {
             // Sin esto, un guardado trabado esperaría el lock sin límite y con él el hilo del ciclo.
             jdbc.sql("SET LOCAL lock_timeout = '5s'").update();
@@ -83,12 +87,13 @@ class MuestraRepositorio {
                 return Guardado.LLENA;
             }
             var id = jdbc.sql("""
-                    INSERT INTO muestra_partida (riot_id, region_codigo, dia, parche)
-                    VALUES (:riotId, :region, :dia, :parche)
+                    INSERT INTO muestra_partida (riot_id, region_codigo, dia, parche, baneos)
+                    VALUES (:riotId, :region, :dia, :parche, CAST(:baneos AS integer[]))
                     ON CONFLICT (riot_id) DO NOTHING
                     RETURNING id""")
                     .param("riotId", riotId).param("region", region).param("dia", dia)
                     .param("parche", parche, Types.VARCHAR)
+                    .param("baneos", arreglo(baneos, v -> v), Types.VARCHAR)
                     .query(Long.class).optional();
             if (id.isEmpty()) {
                 return Guardado.REPETIDA;

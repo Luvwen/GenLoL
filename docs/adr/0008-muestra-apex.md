@@ -45,6 +45,15 @@ Se guarda el id y no un hash: los ids de Match-V5 son correlativos por plataform
 
 La muestra es de Maestro o más (los jugadores del ranking y quienes les tocan en sus partidas) en LAS, LAN, NA y BR, y sigue el orden del ciclo (los mejor posicionados primero). Se suma a las Partidas de usuarios sin ponderar; la respuesta dice cuántas vienen de la muestra (`partidasMuestra`).
 
+## Pick rate, ban rate y baneos (KAN-114)
+
+El pick rate y el ban rate necesitan el total de Partidas y no solo las del campeón, así que se calculan sobre las dos fuentes juntas, con las mismas exclusiones. Heredan el sesgo de arriba: dicen cuánto se elige y se banea en nuestra muestra, no en todo el juego.
+
+- **Un agregado común**: las veces que se jugó cada campeón en cada Rol, el total y los baneos salen de una sola foto por (tier, región), que no depende del campeón pedido. Se guarda 10 minutos en una caché propia donde entran todas las combinaciones, con un solo cálculo en vuelo: pedir ids inventados no lo repite. No hacen falta tablas acumuladas (medido en `MuestraRendimientoIT` con la muestra llena y 3.000 guardadas: unos 170 ms sin filtros y 150 ms por tier).
+- **Con filtro de tier** el pick rate es por participaciones: pocas Partidas tienen a los diez con tier conocido, y "Partidas de Oro" no está definido. Se divide por la décima parte de las participaciones para conservar la escala y se limita a 100. El ban rate no se informa: los baneos son de la Partida.
+- **Captura**: desde V26 las Partidas nuevas, importadas o de la muestra, guardan los campeones baneados. Sin backfill: exigiría volver a pedir cada detalle. Por eso el ban rate tiene su propia base, las Partidas con dato, y sin ninguna es nulo, nunca 0.
+- **Formato de Riot**: un turno sin baneo se lee tanto con -1 como con 0. El -1 está visto en otros formatos de Riot, pero no se confirmó con un detalle de Match-V5; ninguno de los dos es un campeón.
+
 ## Baja de un jugador
 
 No hay PUUID guardado, así que se busca por sus Partidas: con su Riot ID se obtiene el PUUID (account-v1), se listan sus ids (`/lol/match/v5/matches/by-puuid/{puuid}/ids`, paginando) y se borran de `muestra_partida` los que estén (los participantes caen en cascada). Alcanza las Partidas que Riot todavía devuelve. Una Partida borrada puede volver a guardarse si el propio jugador u otro participante del ranking la tienen entre sus últimas partidas; en ese caso se puede volver a pedir la eliminación. Como toda operación que borra, **requiere el OK explícito del usuario y la copia previa** (`scripts/backup-db.sh`).

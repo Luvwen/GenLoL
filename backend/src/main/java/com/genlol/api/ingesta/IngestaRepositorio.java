@@ -171,13 +171,16 @@ class IngestaRepositorio {
                 .param("id", p.colaId()).param("nombre", "Cola " + p.colaId()).update();
 
         Optional<Long> partidaId = jdbc.sql("""
-                        INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, version_juego, es_remake)
-                        VALUES (:riotId, :region, :cola, :inicio, :duracion, :version, :remake)
+                        INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, version_juego, es_remake,
+                            baneos)
+                        VALUES (:riotId, :region, :cola, :inicio, :duracion, :version, :remake,
+                            CAST(:baneos AS integer[]))
                         ON CONFLICT (riot_id) DO NOTHING
                         RETURNING id""")
                 .param("riotId", p.riotId()).param("region", p.regionCodigo()).param("cola", p.colaId())
                 .param("inicio", Timestamp.from(p.inicio())).param("duracion", p.duracionSegundos())
                 .param("version", p.versionJuego()).param("remake", p.esRemake())
+                .param("baneos", arreglo(p.baneos()), Types.VARCHAR)
                 .query(Long.class).optional();
         if (partidaId.isEmpty()) {
             return Optional.empty();
