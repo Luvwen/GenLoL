@@ -28,7 +28,7 @@ class CampeonesController {
      * del campeón en Ranked Solo/Duo, más sus runas, hechizos, prioridad de habilidades e ítems más jugados, sobre
      * las Partidas guardadas y la Muestra Apex. Todos los filtros son opcionales; sin {@code rol} se aplica la
      * posición más jugada. Los números salen de la base y no esperan a la API de Riot; para reconocer los ítems
-     * completos, sin una copia del catálogo en memoria la respuesta puede esperar a Data Dragon hasta 5 segundos.
+     * completos, sin una copia del catálogo en memoria la respuesta puede esperar a Data Dragon unos 5 segundos.
      * Con filtros válidos, el pedido puede disparar en segundo plano el ciclo que alimenta la muestra.
      */
     @ApiResponses({

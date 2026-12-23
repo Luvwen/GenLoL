@@ -15,11 +15,12 @@ import tools.jackson.databind.JsonNode;
  * Qué ítems son completos según el {@code item.json} de Data Dragon (KAN-108). Puro.
  * <p>
  * Un ítem es completo si está en el mapa 11 (Grieta del Invocador), tiene componentes ({@code from}), no es
- * consumible, baratija ni mejora del ítem inicial de apoyo (tags {@code Consumable}, {@code Trinket} y
- * {@code GoldPer}) y además no se convierte en nada que se pueda comprar ({@code into} vacío o solo de ítems no
- * comprables, que son transformaciones) o es una bota mejorada (tag {@code Boots}). Nunca es completo si alguno de
- * los ítems de los que viene, directa o indirectamente, ya lo es: las botas de nivel 3 son la mejora de una bota ya
- * contada. Los no comprables hoy pueden ser completos: hay Partidas de parches viejos.
+ * consumible ni baratija (tags {@code Consumable} y {@code Trinket}), no es una mejora del ítem inicial de apoyo (tag
+ * {@code GoldPer} en él y en alguno de sus componentes; solo en él no alcanza: Descarga Tormentosa lo lleva) y además
+ * no se convierte en nada que se pueda comprar ({@code into} vacío o solo de ítems no comprables, que son
+ * transformaciones) o es una bota mejorada (tag {@code Boots}). Nunca es completo si alguno de los ítems de los que
+ * viene, directa o indirectamente, ya lo es: las botas de nivel 3 son la mejora de una bota ya contada. Los no
+ * comprables hoy pueden ser completos: hay Partidas de parches viejos.
  */
 record CatalogoItems(Set<Integer> completos) {
 
@@ -30,7 +31,8 @@ record CatalogoItems(Set<Integer> completos) {
     static final int MAXIMO_RELACIONADOS = 200;
 
     private static final Pattern ID = Pattern.compile("\\d{1,6}");
-    private static final Set<String> EXCLUIDOS = Set.of("Consumable", "Trinket", "GoldPer");
+    private static final Set<String> EXCLUIDOS = Set.of("Consumable", "Trinket");
+    private static final String APOYO = "GoldPer";
     private static final String BOTAS = "Boots";
 
     /** Lo que se lee de cada ítem. {@code from}, {@code into} y {@code tags} nulos = con otro tipo del esperado. */
@@ -84,8 +86,15 @@ record CatalogoItems(Set<Integer> completos) {
                 || item.tags() == null || item.tags().stream().anyMatch(EXCLUIDOS::contains)) {
             return false;
         }
+        if (deApoyo(item) && item.from().stream().map(items::get).anyMatch(CatalogoItems::deApoyo)) {
+            return false;
+        }
         return item.tags().contains(BOTAS)
                 || item.into().stream().map(items::get).noneMatch(mejora -> mejora != null && mejora.comprable());
+    }
+
+    private static boolean deApoyo(Item item) {
+        return item != null && item.tags() != null && item.tags().contains(APOYO);
     }
 
     private static Item item(JsonNode nodo) {

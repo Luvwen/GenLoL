@@ -39,14 +39,15 @@ class CatalogoItemsTest {
                 3002,                       // hoy no se compra, pero hay Partidas viejas
                 3003, 3004, 3031,
                 3006, 3009, 3020, 3047,     // botas mejoradas, aunque tengan la de nivel 3
-                3010);
+                3010,
+                4646);                      // lleva GoldPer, como los de apoyo, pero no mejora a ninguno
     }
 
     @Test
     void noSonCompletosComponentesConsumiblesBaratijasApoyoNiBotasDeNivel3() {
         CatalogoItems catalogo = recorte();
 
-        for (int id : new int[] {1001, 1036, 1055, 1101, 2003, 2530, 3040, 3070, 3133, 3340, 3364, 3865, 3867, 3869,
+        for (int id : new int[] {1001, 1036, 1055, 1101, 2003, 2530, 3040, 3070, 3113, 3133, 3145, 3340, 3364, 3865, 3867, 3869,
                 3013, 3170, 3172, 3175, 3176}) {
             assertThat(catalogo.completo(id)).as("ítem %s", id).isFalse();
         }

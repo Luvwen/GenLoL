@@ -31,6 +31,9 @@
     "3364": {"name": "Lente del Oráculo", "tags": ["Active", "Trinket", "Vision"], "gold": {"base": 0, "purchasable": true, "total": 0, "sell": 0}, "maps": {"11": true}},
     "3865": {"name": "Mapamundi", "tags": ["Health", "ManaRegen", "Vision", "GoldPer", "Lane"], "gold": {"base": 400, "purchasable": true, "total": 400, "sell": 160}, "maps": {"11": true}},
     "3867": {"name": "Recompensa Mundial", "into": ["3869", "3870", "3871", "3876", "3877"], "tags": ["SpellDamage", "ManaRegen", "Vision", "GoldPer", "Lane"], "gold": {"base": 400, "purchasable": false, "total": 400, "sell": 160}, "maps": {"11": true}},
-    "3869": {"name": "Oposición Celestial", "from": ["3867"], "tags": ["Health", "HealthRegen", "ManaRegen", "Vision", "GoldPer", "Lane"], "gold": {"base": 0, "purchasable": true, "total": 400, "sell": 160}, "maps": {"11": true}}
+    "3869": {"name": "Oposición Celestial", "from": ["3867"], "tags": ["Health", "HealthRegen", "ManaRegen", "Vision", "GoldPer", "Lane"], "gold": {"base": 0, "purchasable": true, "total": 400, "sell": 160}, "maps": {"11": true}},
+    "3113": {"name": "Brisa de Éter", "from": ["1052"], "into": ["123430", "3100", "2065", "322065", "3087", "323504", "3504", "4629", "4646"], "tags": ["NonbootsMovement", "SpellDamage"], "gold": {"base": 500, "purchasable": true, "total": 900, "sell": 630}, "maps": {"11": true}},
+    "3145": {"name": "Alternador Hextech", "from": ["1052", "1052"], "into": ["4645", "4636", "3146", "6655", "3152", "4646"], "tags": ["SpellDamage"], "gold": {"base": 300, "purchasable": true, "total": 1100, "sell": 770}, "maps": {"11": true}},
+    "4646": {"name": "Descarga Tormentosa", "from": ["3145", "3113"], "tags": ["SpellDamage", "GoldPer", "NonbootsMovement", "MagicPenetration"], "gold": {"base": 800, "purchasable": true, "total": 2800, "sell": 1960}, "maps": {"11": true}}
   }
 }
