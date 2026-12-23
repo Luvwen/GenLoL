@@ -150,8 +150,7 @@ describe('página del campeón (KAN-110): filtros', () => {
     await userEvent.selectOptions(rango(), 'IRON')
     expect(screen.queryByRole('region', { name: 'Runas' })).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Cargando…')
-    expect(screen.queryByText(/guardadas en GenLoL/)).not.toBeInTheDocument()
-    expect(cifras()).toBeEmptyDOMElement()
+    expect(cifras()).toHaveTextContent('Winrate–Partidas–Guardadas en GenLoL–Muestra Apex–')
     expect(screen.getByRole('heading', { level: 1, name: 'Ahri' })).toBeInTheDocument()
     expect(posicion('Mid')).toBeChecked()
   })
@@ -189,8 +188,8 @@ describe('página del campeón (KAN-110): filtros', () => {
     expect(pendientes).toHaveLength(2)
     await act(async () => pendientes[1](json(estadisticas({ partidas: 222, victorias: 111, winrate: 50 }))))
     await act(async () => pendientes[0](json(estadisticas({ partidas: 999, victorias: 999, winrate: 100 }))))
-    expect(cifras()).toHaveTextContent('222 partidas')
-    expect(screen.queryByText('999 partidas')).not.toBeInTheDocument()
+    expect(cifras()).toHaveTextContent('Partidas222')
+    expect(cifras()).not.toHaveTextContent('999')
     expect(screen.getByRole('region', { name: 'Runas' })).toBeInTheDocument()
   })
 })
@@ -199,12 +198,10 @@ describe('página del campeón (KAN-110): datos', () => {
   it('muestra el encabezado, la aclaración y winrate y cantidad en cada bloque', async () => {
     montar()
     const runas = await panel('Runas')
-    expect(cifras()).toHaveTextContent('55,0%de victorias40 partidas')
+    expect(cifras()).toHaveTextContent('Winrate55,0%Partidas40Guardadas en GenLoL15Muestra Apex25')
     expect(cifras().querySelector('span')).toHaveClass('nivel-5')
     expect(
-      screen.getByText(
-        'Partidas de Ranked Solo/Duo, de todos los parches: 15 guardadas en GenLoL y 25 de una muestra de jugadores Apex.',
-      ),
+      screen.getByText('Partidas de Ranked Solo/Duo de todos los parches: las guardadas en GenLoL y una muestra de jugadores Apex.'),
     ).toBeInTheDocument()
     expect(runas).toHaveTextContent('61,1%de victorias18 de 37 partidas')
     expect(screen.getByRole('region', { name: 'Hechizos' })).toHaveTextContent('56,7%de victorias30 de 36 partidas')
@@ -221,7 +218,7 @@ describe('página del campeón (KAN-110): datos', () => {
     expect(await within(runas).findByRole('img', { name: 'Runa 8112' })).toBeInTheDocument()
     expect(within(runas).getByText('Fragmentos')).toBeInTheDocument()
     const hechizos = screen.getByRole('region', { name: 'Hechizos' })
-    expect(within(hechizos).getByText('Destello')).toBeInTheDocument()
+    expect(await within(hechizos).findByRole('img', { name: 'Destello' })).toBeInTheDocument()
     expect(hechizos).not.toHaveTextContent(/\b[DF]\b/)
     const habilidades = screen.getByRole('region', { name: 'Habilidades' })
     const pasos = within(habilidades).getAllByRole('listitem')
@@ -270,7 +267,7 @@ describe('página del campeón (KAN-110): datos', () => {
     await panel('Runas')
     // Runas, hechizos, habilidades, iniciales, core y las tres posiciones.
     expect(screen.getAllByText('Sin partidas con estos filtros.')).toHaveLength(8)
-    expect(cifras()).toHaveTextContent(/^0 partidas$/)
+    expect(cifras()).toHaveTextContent('Winrate–Partidas0Guardadas en GenLoL0Muestra Apex0')
     const bloques = document.querySelector('.ficha-campeon__bloques')!
     expect(bloques).not.toHaveTextContent('%')
     expect(bloques.querySelector('img, [role="img"], table')).toBeNull()
@@ -336,10 +333,10 @@ describe('página del campeón (KAN-110): datos', () => {
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(await panel('Runes')).toHaveTextContent('61.1%win rate18 of 37 games')
     expect(screen.getByRole('region', { name: 'Abilities' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Rank' })).toHaveDisplayValue('All')
+    expect(screen.getByRole('combobox', { name: 'Rank' })).toHaveDisplayValue('All ranks')
     expect(screen.getByRole('combobox', { name: 'Server' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Jungle' })).toBeInTheDocument()
-    expect(screen.getByText(/15 stored in GenLoL and 25 from a sample of Apex players/)).toBeInTheDocument()
+    expect(cifras()).toHaveTextContent('Win rate55.0%Games40Stored in GenLoL15Apex sample25')
   })
 })
 
@@ -398,6 +395,26 @@ describe('página del campeón (KAN-110): errores y navegación', () => {
     montar()
     expect(await screen.findByRole('heading', { level: 1, name: 'Campeón 103' })).toBeInTheDocument()
     expect(await panel('Runas')).toHaveTextContent('18 de 37 partidas')
+  })
+
+  it('el arte de fondo prueba la imagen alternativa y, si también falla, se quita', async () => {
+    montar()
+    await panel('Runas')
+    const arte = () => document.querySelector('img.ficha-campeon__arte')
+    expect(arte()).toHaveAttribute('src', 'https://ddragon.leagueoflegends.com/cdn/img/champion/centered/Ahri_0.jpg')
+    expect(arte()).toHaveAttribute('alt', '')
+    fireEvent.error(arte()!)
+    expect(arte()).toHaveAttribute('src', 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Ahri_0.jpg')
+    fireEvent.error(arte()!)
+    expect(arte()).toBeNull()
+  })
+
+  it('la cabecera dice la posición y los filtros aplicados, y muestra las habilidades', async () => {
+    montar('/campeones/103?rol=TOP&tier=GOLD&region=la2')
+    await panel('Runas')
+    expect(document.querySelector('.ficha-campeon__contexto')).toHaveTextContent(/^Top, Oro, .*LAS/)
+    const lista = await screen.findByRole('list', { name: 'Habilidades' })
+    expect(within(lista).getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['Orbe', 'Fuego', 'Encanto', 'Impulso'])
   })
 
   it('un retrato roto deja un marcador', async () => {

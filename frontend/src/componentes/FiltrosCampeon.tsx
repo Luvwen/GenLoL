@@ -24,7 +24,7 @@ export function FiltrosCampeon({ rol, tier, region, onCambio }: Props) {
   return (
     <div className="filtros-campeon" role="group" aria-label={t('campeon.filtros')}>
       <fieldset className="filtros-campeon__posicion">
-        <legend className="campo__etiqueta">{t('campeon.posicion')}</legend>
+        <legend className="solo-lector">{t('campeon.posicion')}</legend>
         <div className="filtros-campeon__roles">
           {[...ROLES].map((r) => (
             <label key={r} className="filtros-campeon__rol" title={t(`rol.${r}` as Clave)}>
@@ -43,7 +43,7 @@ export function FiltrosCampeon({ rol, tier, region, onCambio }: Props) {
       </fieldset>
 
       <div className="campo">
-        <label className="campo__etiqueta" htmlFor={`${id}-tier`}>
+        <label className="solo-lector" htmlFor={`${id}-tier`}>
           {t('campeon.rango')}
         </label>
         <select
@@ -52,7 +52,7 @@ export function FiltrosCampeon({ rol, tier, region, onCambio }: Props) {
           value={tier ?? ''}
           onChange={(e) => onCambio('tier', esTier(e.target.value) ? e.target.value : undefined)}
         >
-          <option value="">{t('filtros.todos')}</option>
+          <option value="">{t('campeon.todosRangos')}</option>
           {TIERS_RIOT.map((valor) => (
             <option key={valor} value={valor}>
               {partesRango(t, valor)?.nombre}
@@ -62,7 +62,7 @@ export function FiltrosCampeon({ rol, tier, region, onCambio }: Props) {
       </div>
 
       <div className="campo">
-        <label className="campo__etiqueta" htmlFor={`${id}-region`}>
+        <label className="solo-lector" htmlFor={`${id}-region`}>
           {t('campeon.servidor')}
         </label>
         <select
@@ -71,7 +71,7 @@ export function FiltrosCampeon({ rol, tier, region, onCambio }: Props) {
           value={region ?? ''}
           onChange={(e) => onCambio('region', esRegion(e.target.value) ? e.target.value : undefined)}
         >
-          <option value="">{t('filtros.todos')}</option>
+          <option value="">{t('campeon.todosServidores')}</option>
           {REGIONES.map(({ codigo }) => (
             <option key={codigo} value={codigo}>
               {t(`region.${codigo}`)}

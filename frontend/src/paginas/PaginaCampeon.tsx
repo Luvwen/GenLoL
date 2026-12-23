@@ -1,15 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { obtenerEstadisticasCampeon, type EstadisticasCampeon, type Tier } from '../api/campeones'
 import { ApiError } from '../api/cliente'
+import { urlsArte } from '../api/dataDragon'
+import { HABILIDADES } from '../build'
 import { BloquesCampeon } from '../componentes/BloquesCampeon'
 import { useCatalogoCampeones, useEstadoCatalogo } from '../componentes/Campeon'
-import { MuestraChica, useTextoPartidas, Winrate } from '../componentes/CifrasCampeon'
+import { MuestraChica, Winrate } from '../componentes/CifrasCampeon'
 import { Cargando, ErrorEstado } from '../componentes/Estados'
 import { FiltrosCampeon } from '../componentes/FiltrosCampeon'
-import { TIERS_RIOT } from '../componentes/InsigniaRango'
+import { partesRango, TIERS_RIOT } from '../componentes/InsigniaRango'
 import { ProveedorRecursos } from '../componentes/Recursos'
+import { EncabezadoHabilidad, useHabilidadesCampeon } from '../componentes/TablaHabilidades'
 import { formatoNumero } from '../formato'
+import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { esRegion } from '../regiones'
 import { ROLES } from '../roles'
@@ -19,6 +23,8 @@ const ID_CAMPEON = /^[1-9]\d{0,5}$/
 /** Tope de la espera tras un 429 y la que se usa si no viene Retry-After. */
 const ESPERA_MAXIMA_S = 3600
 const ESPERA_POR_DEFECTO_S = 60
+/** Cifra que todavía no llegó o que no existe (winrate sin partidas). */
+const SIN_VALOR = '–'
 
 type Resultado = { clave: string; datos: EstadisticasCampeon | null; error?: unknown }
 
@@ -49,7 +55,6 @@ function Ficha({ id }: { id: number }) {
   const { t, idioma } = useIdioma()
   const catalogo = useCatalogoCampeones()
   const { estado } = useEstadoCatalogo()
-  const textoPartidas = useTextoPartidas()
 
   // Los filtros viven en la URL. Un valor fuera de su lista cerrada se ignora: ni se envía ni se muestra.
   const [parametros, setParametros] = useSearchParams()
@@ -105,6 +110,11 @@ function Ficha({ id }: { id: number }) {
   const campeon = catalogo?.get(id)
   const nombre = campeon?.nombre ?? t('partida.campeon').replace('{id}', String(id))
 
+  // Lo que se está mirando: la posición y, si se filtró, el rango y el servidor.
+  const contexto = [marcado && t(`rol.${marcado}` as Clave), tier && partesRango(t, tier)?.nombre, region && t(`region.${region}`)]
+    .filter(Boolean)
+    .join(', ')
+
   return (
     <div className="ficha-campeon">
       <Link to="/campeones" className="ficha-campeon__volver">
@@ -112,40 +122,74 @@ function Ficha({ id }: { id: number }) {
         {t('campeon.volver')}
       </Link>
       <header className="ficha-campeon__cabecera">
+        <Arte imagen={campeon?.imagen} />
         <Retrato imagen={campeon?.imagen} />
         <div className="ficha-campeon__identidad">
-          <h1 className="ficha-campeon__nombre">{nombre}</h1>
-          <p className="ficha-campeon__cifras">
-            {datos && datos.winrate !== null && (
-              <>
-                <Winrate valor={datos.winrate} className="ficha-campeon__winrate" />
-                <span className="ficha-campeon__etiqueta">{t('campeon.deVictorias')}</span>
-              </>
-            )}
-            {datos && <span className="ficha-campeon__partidas">{textoPartidas(datos.partidas)}</span>}
-            {datos && <MuestraChica partidas={datos.partidas} />}
-          </p>
+          <div className="ficha-campeon__titulo">
+            <h1 className="ficha-campeon__nombre">{nombre}</h1>
+            <p className="ficha-campeon__contexto">{contexto}</p>
+          </div>
+          <HabilidadesCabecera id={id} />
         </div>
+        <dl className="ficha-campeon__cifras">
+          <Cifra etiqueta={t('campeon.winrate')}>
+            {datos && datos.winrate !== null ? <Winrate valor={datos.winrate} /> : SIN_VALOR}
+          </Cifra>
+          <Cifra etiqueta={t('campeon.partidas')}>
+            {datos ? formatoNumero(datos.partidas, idioma) : SIN_VALOR}
+            {datos && <MuestraChica partidas={datos.partidas} />}
+          </Cifra>
+          <Cifra etiqueta={t('campeon.guardadas')}>{datos ? formatoNumero(datos.partidas - datos.partidasMuestra, idioma) : SIN_VALOR}</Cifra>
+          <Cifra etiqueta={t('campeon.muestraApex')}>{datos ? formatoNumero(datos.partidasMuestra, idioma) : SIN_VALOR}</Cifra>
+        </dl>
       </header>
 
       <FiltrosCampeon rol={marcado} tier={tier} region={region} onCambio={cambiarFiltro} />
 
-      {datos && (
-        <p className="ficha-campeon__aclaracion">
-          {t('campeon.aclaracion')
-            .replace('{guardadas}', formatoNumero(datos.partidas - datos.partidasMuestra, idioma))
-            .replace('{muestra}', formatoNumero(datos.partidasMuestra, idioma))}
-        </p>
-      )}
-
       {datos ? (
-        <BloquesCampeon datos={datos} campeonId={id} />
+        <>
+          <BloquesCampeon datos={datos} campeonId={id} />
+          <p className="ficha-campeon__aclaracion">{t('campeon.aclaracion')}</p>
+        </>
       ) : (
         <div className="ficha-campeon__espera">
           {vigente ? <ErrorCampeon key={clave} error={vigente.error} onReintentar={() => setIntento((n) => n + 1)} /> : <Cargando />}
         </div>
       )}
     </div>
+  )
+}
+
+function Cifra({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
+  return (
+    <div className="ficha-campeon__cifra">
+      <dt>{etiqueta}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
+
+/** Arte del campeón detrás de la cabecera; decorativo: sin él queda el fondo liso. */
+function Arte({ imagen }: { imagen?: string }) {
+  const [rotas, setRotas] = useState<readonly string[]>([])
+  const url = imagen ? urlsArte(imagen).find((u) => !rotas.includes(u)) : undefined
+  if (!url) return null
+  return <img className="ficha-campeon__arte" src={url} alt="" referrerPolicy="no-referrer" onError={() => setRotas((r) => [...r, url])} />
+}
+
+/** Q, W, E y R del campeón. Sin íconos (cargando o falla) no se muestra: las letras solas no dicen nada. */
+function HabilidadesCabecera({ id }: { id: number }) {
+  const { t } = useIdioma()
+  const iconos = useHabilidadesCampeon(id)
+  if (!iconos) return null
+  return (
+    <ul className="ficha-campeon__habilidades" aria-label={t('campeon.habilidades')}>
+      {HABILIDADES.map((letra, i) => (
+        <li key={letra}>
+          <EncabezadoHabilidad letra={letra} habilidad={iconos[i] ?? null} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
