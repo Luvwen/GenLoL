@@ -45,7 +45,7 @@ export function estadisticas(consulta: URLSearchParams) {
       items: {
         iniciales: vacio,
         completosDisponibles: true,
-        core: vacio,
+        cores: { partidasConDato: 0, opciones: [] },
         opciones: [4, 5, 6].map((posicion) => ({ posicion, partidasConDato: 0, items: [] })),
       },
     }
@@ -79,7 +79,14 @@ export function estadisticas(consulta: URLSearchParams) {
     items: {
       iniciales: { partidas: 731, victorias: 387, winrate: 52.9, partidasConDato: 1088, items: [1056, 2003, 2003] },
       completosDisponibles: true,
-      core: { partidas: 214, victorias: 125, winrate: 58.4, partidasConDato: 903, items: [6655, 3020, 4645] },
+      cores: {
+        partidasConDato: 903,
+        opciones: [
+          { items: [6655, 3020, 4645], partidas: 214, victorias: 125, winrate: 58.4 },
+          { items: [6655, 4645, 3020], partidas: 131, victorias: 68, winrate: 51.9 },
+          { items: [3020, 6655, 3157], partidas: 17, victorias: 8, winrate: 47.1 },
+        ],
+      },
       opciones: [
         {
           posicion: 4,

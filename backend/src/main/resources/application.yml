@@ -118,7 +118,7 @@ genlol:
       maximo: 500
       ttl: 10m
     # Catálogo de ítems (KAN-108): Data Dragon, para saber cuáles son completos. Se descarga con el primer pedido de
-    # estadísticas y queda en memoria; sin él, la respuesta sale sin core ni opciones. No usa la clave de Riot.
+    # estadísticas y queda en memoria; sin él, la respuesta sale sin cores ni opciones. No usa la clave de Riot.
     items:
       url-base: https://ddragon.leagueoflegends.com
       vigencia: 24h

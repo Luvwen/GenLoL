@@ -36,6 +36,8 @@ export type Hechizos = { hechizo1: number; hechizo2: number }
 /** `prioridad` y `niveles` usan 1=Q, 2=W, 3=E y 4=R. */
 export type Habilidades = { prioridad: number[]; niveles: (number | null)[] }
 export type ItemsElegidos = { items: number[] }
+/** Los cores más jugados, de 0 a 3, cada uno sobre el total de partidas con core. */
+export type Cores = { partidasConDato: number; opciones: Bloque<ItemsElegidos>[] }
 export type OpcionItem = { item: number; partidas: number; victorias: number; winrate: number }
 export type Posicion = 4 | 5 | 6
 /** Las opciones para el 4.º, 5.º o 6.º objeto; `datos` null es no disponible. */
@@ -51,7 +53,7 @@ export type EstadisticasCampeon = {
   hechizos: Bloque<Hechizos> | null
   habilidades: Bloque<Habilidades> | null
   iniciales: Bloque<ItemsElegidos> | null
-  core: Bloque<ItemsElegidos> | null
+  cores: Cores | null
   /** null: no disponible. */
   opciones: OpcionesPosicion[] | null
 }
@@ -60,6 +62,7 @@ const POSICIONES: readonly Posicion[] = [4, 5, 6]
 const NIVELES = 18
 const MAX_INICIALES = 12
 const MAX_OPCIONES = 3
+const MAX_CORES = 3
 
 type Objeto = Record<string, unknown>
 
@@ -122,6 +125,15 @@ const core = (v: Objeto): ItemsElegidos | null => {
   return items ? { items } : null
 }
 
+function cores(v: unknown): Cores | null {
+  if (!esObjeto(v) || !Array.isArray(v.opciones) || v.opciones.length > MAX_CORES) return null
+  const { partidasConDato } = v
+  // Hay cores si y solo si hay partidas con core.
+  if (!esCantidad(partidasConDato) || (partidasConDato === 0) !== (v.opciones.length === 0)) return null
+  const opciones = v.opciones.map((o) => (esObjeto(o) ? bloque({ ...o, partidasConDato }, core) : null))
+  return opciones.every((o): o is Bloque<ItemsElegidos> => o !== null && o.contenido !== null) ? { partidasConDato, opciones } : null
+}
+
 function opcionItem(v: unknown): OpcionItem | null {
   if (!esObjeto(v) || !esId(v.item)) return null
   const cuenta = recuento(v)
@@ -159,7 +171,7 @@ export function leerEstadisticas(cuerpo: unknown, campeonId: number): Estadistic
     hechizos: bloque(cuerpo.hechizos, hechizos),
     habilidades: bloque(cuerpo.habilidades, habilidades),
     iniciales: bloque(items.iniciales, iniciales),
-    core: completos ? bloque(items.core, core) : null,
+    cores: completos ? cores(items.cores) : null,
     opciones: completos ? opciones(items.opciones) : null,
   }
 }

@@ -140,16 +140,21 @@ class ItemsIT {
     }
 
     private void muestreada(int campeon, String region, String tier, boolean gano, String eventos) {
+        muestreada("ITEMS_M" + PARTIDAS.incrementAndGet(), campeon, region, tier, gano, eventos);
+    }
+
+    private void muestreada(String riotId, int campeon, String region, String tier, boolean gano, String eventos) {
         long partida = jdbc.queryForObject("INSERT INTO muestra_partida (riot_id, region_codigo, dia, parche) "
                 + "VALUES (?, ?, DATE '2026-12-01', '16.24') RETURNING id", Long.class,
-                "ITEMS_M" + PARTIDAS.incrementAndGet(), region);
+                riotId, region);
         String[] a = eventos == null ? new String[3] : arreglos(eventos);
         jdbc.update("INSERT INTO muestra_participante (muestra_partida_id, campeon_id, rol, gano, tier_codigo, "
                 + "evento_segundos, evento_items, evento_ventas) VALUES (?, ?, 'MIDDLE', ?, ?, CAST(? AS integer[]), "
                 + "CAST(? AS integer[]), CAST(? AS boolean[]))", partida, campeon, gano, tier, a[0], a[1], a[2]);
     }
 
-    private void guardada(int campeon, boolean gano, String eventos) {
+    /** Devuelve el id de Riot de la Partida. */
+    private String guardada(int campeon, boolean gano, boolean remake, String eventos) {
         int numero = PARTIDAS.incrementAndGet();
         String prefijo = "camp-items-" + numero + "-";
         jdbc.update("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) "
@@ -157,8 +162,9 @@ class ItemsIT {
         // En una transacción: el trigger diferido exige los 10 Participantes al confirmar.
         tx.executeWithoutResult(estado -> {
             long partida = jdbc.queryForObject("INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, "
-                    + "duracion_segundos, version_juego) VALUES (?, 'la2', 420, ?, 1800, '16.24') RETURNING id",
-                    Long.class, "ITEMS_G" + numero, Timestamp.from(Instant.parse("2026-12-01T12:00:00Z")));
+                    + "duracion_segundos, version_juego, es_remake) VALUES (?, 'la2', 420, ?, 1800, '16.24', ?) "
+                    + "RETURNING id", Long.class, "ITEMS_G" + numero,
+                    Timestamp.from(Instant.parse("2026-12-01T12:00:00Z")), remake);
             jdbc.update("""
                     INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, asesinatos,
                         muertes, asistencias, cs, oro, dano_campeones, puntaje_vision, dano_objetivos, torres, dragones,
@@ -172,6 +178,7 @@ class ItemsIT {
                     + "evento_ventas) SELECT id, CAST(? AS integer[]), CAST(? AS integer[]), CAST(? AS boolean[]) "
                     + "FROM participante WHERE partida_id = ? AND campeon_id = ?", a[0], a[1], a[2], partida, campeon);
         });
+        return "ITEMS_G" + numero;
     }
 
     private JsonNode leer(int campeon, String consulta) throws Exception {
@@ -194,14 +201,16 @@ class ItemsIT {
     void elContratoCompletoSumaGuardadasYMuestra() throws Exception {
         ddragonBien(0);
         int campeon = 810001;
-        guardada(campeon, true, LARGA);
+        guardada(campeon, true, false, LARGA);
         muestreada(campeon, "la2", "MASTER", false, LARGA);
         muestreada(campeon, "la2", "MASTER", true, "3:1036 500:3031 600:3006 700:3003");
 
         assertThat(leer(campeon, "")).isEqualTo(esperado("""
                 {"iniciales":{"partidas":2,"victorias":1,"winrate":50.0,"partidasConDato":3,"items":[1055,2003]},
                  "completosDisponibles":true,
-                 "core":{"partidas":2,"victorias":1,"winrate":50.0,"partidasConDato":3,"items":[3006,3031,3003]},
+                 "cores":{"partidasConDato":3,"opciones":[
+                   {"items":[3006,3031,3003],"partidas":2,"victorias":1,"winrate":50.0},
+                   {"items":[3031,3006,3003],"partidas":1,"victorias":1,"winrate":100.0}]},
                  "opciones":[
                    {"posicion":4,"partidasConDato":2,"items":[{"item":3020,"partidas":2,"victorias":1,"winrate":50.0}]},
                    {"posicion":5,"partidasConDato":2,"items":[{"item":3002,"partidas":2,"victorias":1,"winrate":50.0}]},
@@ -210,23 +219,38 @@ class ItemsIT {
     }
 
     @Test
+    void losCoresCuentanUnaVezLaPartidaRepetidaComoGuardadaYNoLosRemakes() throws Exception {
+        ddragonBien(0);
+        int campeon = 810006;
+        String repetida = guardada(campeon, true, false, "500:3031 600:3006 700:3003");
+        muestreada(repetida, campeon, "la2", "MASTER", false, "500:3006 600:3031 700:3003");
+        guardada(campeon, false, true, "500:3003 600:3006 700:3031");
+
+        assertThat(leer(campeon, "").get("cores")).isEqualTo(esperado("""
+                {"partidasConDato":1,"opciones":[
+                  {"items":[3031,3006,3003],"partidas":1,"victorias":1,"winrate":100.0}]}"""));
+    }
+
+    @Test
     void losFiltrosLasPartidasSinBuildYLaCombinacionVacia() throws Exception {
         ddragonBien(0);
         int campeon = 810002;
         muestreada(campeon, "la2", "MASTER", true, "3:1055 500:3031 600:3006 700:3003");
         muestreada(campeon, "la2", "MASTER", true, null);                    // sin eventos
-        muestreada(campeon, "la1", "MASTER", false, "3:1036 500:3020");
-        muestreada(campeon, "la2", "CHALLENGER", false, "3:1036 500:3020");
+        muestreada(campeon, "la1", "MASTER", false, "3:1036 500:3020 600:3031 700:3003");
+        muestreada(campeon, "la2", "CHALLENGER", false, "3:1036 500:3003 600:3020 700:3031");
 
         JsonNode filtrada = leer(campeon, "?rol=MIDDLE&tier=MASTER&region=la2");
         assertThat(filtrada.get("iniciales").get("partidasConDato").asInt()).isEqualTo(1);
         assertThat(filtrada.get("iniciales").get("items").toString()).isEqualTo("[1055]");
-        assertThat(filtrada.get("core").get("items").toString()).isEqualTo("[3031,3006,3003]");
+        assertThat(filtrada.get("cores")).isEqualTo(esperado("""
+                {"partidasConDato":1,"opciones":[
+                  {"items":[3031,3006,3003],"partidas":1,"victorias":1,"winrate":100.0}]}"""));
 
         assertThat(leer(campeon, "?rol=JUNGLE")).isEqualTo(esperado("""
                 {"iniciales":{"partidas":0,"victorias":0,"winrate":null,"partidasConDato":0,"items":null},
                  "completosDisponibles":true,
-                 "core":{"partidas":0,"victorias":0,"winrate":null,"partidasConDato":0,"items":null},
+                 "cores":{"partidasConDato":0,"opciones":[]},
                  "opciones":[{"posicion":4,"partidasConDato":0,"items":[]},
                              {"posicion":5,"partidasConDato":0,"items":[]},
                              {"posicion":6,"partidasConDato":0,"items":[]}]}"""));
@@ -259,7 +283,7 @@ class ItemsIT {
 
         JsonNode caido = leer(campeon, "");
         assertThat(caido.get("completosDisponibles").asBoolean()).isFalse();
-        assertThat(caido.get("core").isNull()).isTrue();
+        assertThat(caido.get("cores").isNull()).isTrue();
         assertThat(caido.get("opciones").isNull()).isTrue();
         assertThat(caido.get("iniciales").get("items").toString()).isEqualTo("[1055]");
         assertThat(salida.getAll()).contains("catálogo de ítems: host=localhost estado=500 tipo=EstadoHttp")
@@ -271,7 +295,7 @@ class ItemsIT {
 
         reloj.avanzar(Duration.ofSeconds(61));
         // La respuesta degradada no quedó en la caché.
-        assertThat(leer(campeon, "").get("core").get("partidas").asInt()).isEqualTo(1);
+        assertThat(leer(campeon, "").get("cores").get("partidasConDato").asInt()).isEqualTo(1);
         assertThat(descargas()).isEqualTo(2);
     }
 
@@ -285,7 +309,7 @@ class ItemsIT {
         ddragon.stubFor(get(urlEqualTo(VERSIONES)).willReturn(serverError().withFixedDelay(1_500)));
         reloj.avanzar(Duration.ofHours(25));
         Instant antes = Instant.now();
-        assertThat(leer(810005, "").get("core").get("partidas").asInt()).isEqualTo(1);
+        assertThat(leer(810005, "").get("cores").get("partidasConDato").asInt()).isEqualTo(1);
         // Con copia vencida no se espera el refresco.
         assertThat(Duration.between(antes, Instant.now())).isLessThan(Duration.ofMillis(1_400));
         Instant limite = Instant.now().plusSeconds(10);

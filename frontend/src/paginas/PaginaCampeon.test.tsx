@@ -232,7 +232,7 @@ describe('página del campeón (KAN-110): datos', () => {
     // Los repetidos se agrupan.
     expect(within(objetos).getAllByRole('img', { name: 'Item 2003' })).toHaveLength(1)
     expect(within(objetos).getByText('×2')).toBeInTheDocument()
-    expect(objetos.querySelectorAll('.ficha-objetos__flecha')).toHaveLength(2)
+    expect(objetos.querySelectorAll('.ficha-objetos__flecha')).toHaveLength(6)
     expect(within(objetos).getByRole('heading', { name: '4.º objeto' })).toBeInTheDocument()
     for (const img of document.querySelectorAll('img')) expect(img).toHaveAttribute('referrerpolicy', 'no-referrer')
     expect(document.querySelector('[style]')).toBeNull()
@@ -265,7 +265,7 @@ describe('página del campeón (KAN-110): datos', () => {
     responder = () => json(sinDatos())
     montar()
     await panel('Runas')
-    // Runas, hechizos, habilidades, iniciales, core y las tres posiciones.
+    // Runas, hechizos, habilidades, iniciales, cores y las tres posiciones.
     expect(screen.getAllByText('Sin partidas con estos filtros.')).toHaveLength(8)
     expect(cifras()).toHaveTextContent('Winrate–Partidas0Guardadas en GenLoL0Muestra Apex0')
     const bloques = document.querySelector('.ficha-campeon__bloques')!
@@ -291,8 +291,46 @@ describe('página del campeón (KAN-110): datos', () => {
     expect(objetos).toHaveTextContent('6.º objetoSin partidas con estos filtros.')
   })
 
-  it('sin objetos completos en el servidor, core y opciones dicen no disponible', async () => {
-    responder = () => json(estadisticas({ items: { ...estadisticas().items, completosDisponibles: false, core: null, opciones: null } }))
+  it('muestra los tres cores en orden, cada uno con sus objetos y sus cifras (KAN-117)', async () => {
+    montar()
+    const objetos = await panel('Objetos')
+    await within(objetos).findAllByRole('img', { name: 'Item 6655' })
+    const cores = [...objetos.querySelectorAll<HTMLElement>('.ficha-cores__core')]
+    expect(cores.map((c) => within(c).getAllByRole('img').map((i) => i.getAttribute('alt')))).toEqual([
+      ['Item 6655', 'Item 3020', 'Item 4645'],
+      ['Item 6655', 'Item 4645', 'Item 3020'],
+      ['Item 3020', 'Item 6655', 'Item 3089'],
+    ])
+    expect(cores[0]).toHaveTextContent('66,7%de victorias12 de 31 partidasMuestra chica')
+    expect(cores[1]).toHaveTextContent('42,9%de victorias7 de 31 partidasMuestra chica')
+    expect(cores[2]).toHaveTextContent('0,0%de victorias1 de 31 partidasMuestra chica')
+  })
+
+  it('desde 20 partidas un core no lleva muestra chica', async () => {
+    const base = estadisticas().items
+    const core = { ...base.cores.opciones[0], victorias: 10, winrate: 50 }
+    const opciones = [
+      { ...core, partidas: 20 },
+      { ...core, items: [6655, 4645, 3020], partidas: 19 },
+    ]
+    responder = () => json(estadisticas({ items: { ...base, cores: { partidasConDato: 39, opciones } } }))
+    montar()
+    const cores = (await panel('Objetos')).querySelectorAll('.ficha-cores__core')
+    expect(cores[0]).not.toHaveTextContent('Muestra chica')
+    expect(cores[1]).toHaveTextContent('Muestra chica')
+  })
+
+  it('con menos de tres cores muestra los que hay, sin huecos', async () => {
+    const base = estadisticas().items
+    responder = () => json(estadisticas({ items: { ...base, cores: { ...base.cores, opciones: base.cores.opciones.slice(0, 2) } } }))
+    montar()
+    const objetos = await panel('Objetos')
+    expect(objetos.querySelectorAll('.ficha-cores__core')).toHaveLength(2)
+    expect(within(objetos).queryByText('Este dato no está disponible por ahora.')).not.toBeInTheDocument()
+  })
+
+  it('sin objetos completos en el servidor, cores y opciones dicen no disponible', async () => {
+    responder = () => json(estadisticas({ items: { ...estadisticas().items, completosDisponibles: false, cores: null, opciones: null } }))
     montar()
     const objetos = await panel('Objetos')
     expect(within(objetos).getAllByText('Este dato no está disponible por ahora.')).toHaveLength(2)
@@ -332,6 +370,9 @@ describe('página del campeón (KAN-110): datos', () => {
     await panel('Runas')
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(await panel('Runes')).toHaveTextContent('61.1%win rate18 of 37 games')
+    const items = screen.getByRole('region', { name: 'Items' })
+    expect(within(items).getByRole('heading', { name: 'First three completed items' })).toBeInTheDocument()
+    expect(items.querySelector('.ficha-cores__core')).toHaveTextContent('66.7%win rate12 of 31 gamesSmall sample')
     expect(screen.getByRole('region', { name: 'Abilities' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Rank' })).toHaveDisplayValue('All ranks')
     expect(screen.getByRole('combobox', { name: 'Server' })).toBeInTheDocument()

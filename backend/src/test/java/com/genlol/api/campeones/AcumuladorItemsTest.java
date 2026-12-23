@@ -48,6 +48,10 @@ class AcumuladorItemsTest {
         return posicion.items().stream().map(Estadisticas.OpcionItem::item).toList();
     }
 
+    private static List<List<Integer>> cores(Estadisticas.Items items) {
+        return items.cores().opciones().stream().map(Estadisticas.OpcionCore::items).toList();
+    }
+
     @Test
     void losInicialesConservanRepetidosVanPorIdYNoLlevanBaratijas() {
         var iniciales = items(CATALOGO, fila(true, List.of(compra(3, 2003), compra(3, 1055), compra(4, 2003),
@@ -84,9 +88,35 @@ class AcumuladorItemsTest {
                 comprando(false, 103, 101, 102), comprando(true, 101, 102, 103), comprando(true, 103, 101));
 
         // 103-101-102 y 101-102-103 son cores distintos.
-        assertThat(resultado.core()).isEqualTo(new Estadisticas.ConjuntoItems(2, 1, new BigDecimal("50.0"), 3,
-                List.of(103, 101, 102)));
+        assertThat(resultado.cores()).isEqualTo(new Estadisticas.Cores(3, List.of(
+                new Estadisticas.OpcionCore(List.of(103, 101, 102), 2, 1, new BigDecimal("50.0")),
+                new Estadisticas.OpcionCore(List.of(101, 102, 103), 1, 1, new BigDecimal("100.0")))));
         assertThat(resultado.completosDisponibles()).isTrue();
+    }
+
+    @Test
+    void sonLosTresCoresMasJugadosConDesempateTambienEnElCorte() {
+        var resultado = items(CATALOGO,
+                comprando(true, 104, 105, 106),                                       // 1 partida: 5.º
+                comprando(false, 103, 102, 101), comprando(true, 103, 102, 101),      // 2 y 1 victoria: ids mayores
+                comprando(true, 101, 103, 102), comprando(false, 101, 103, 102),      // 2 y 1 victoria: ids menores
+                comprando(true, 107, 108, 109), comprando(true, 107, 108, 109),       // 2 y 2 victorias
+                comprando(false, 102, 101, 103), comprando(false, 102, 101, 103), comprando(false, 102, 101, 103));
+
+        assertThat(cores(resultado)).containsExactly(List.of(102, 101, 103), List.of(107, 108, 109),
+                List.of(101, 103, 102));
+        // El total cuenta también los cores que no se muestran.
+        assertThat(resultado.cores().partidasConDato()).isEqualTo(10);
+        assertThat(resultado.cores().opciones().getFirst().winrate()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void unaPartidaSinCronologiaOConMenosDeTresCompletosNoCuentaEnLosCores() {
+        var resultado = items(CATALOGO, fila(true, null), comprando(true, 101, 102), comprando(true, 101, 102, 999999),
+                comprando(false, 101, 102, 103));
+
+        assertThat(resultado.cores()).isEqualTo(new Estadisticas.Cores(1,
+                List.of(new Estadisticas.OpcionCore(List.of(101, 102, 103), 1, 0, new BigDecimal("0.0")))));
     }
 
     @Test
@@ -100,7 +130,8 @@ class AcumuladorItemsTest {
         filas.add(comprando(true, 101, 102, 103, 108));       // empata en cantidad con 107: gana por victorias
         filas.add(comprando(false, 101, 102, 103, 107));
         filas.add(comprando(false, 101, 102, 103, 106));      // empata con 107: va el id menor
-        // Otro core: su cuarto ítem es del core mostrado, así que cuenta como llegada pero no se ofrece.
+        // Otro core: su cuarto ítem es del core más jugado, así que cuenta como llegada pero no se ofrece. Los suyos
+        // sí se ofrecen (106 y 104), aunque ese core también se muestre.
         filas.add(comprando(true, 104, 105, 106, 101, 107, 108));
 
         var opciones = items(CATALOGO, filas.toArray(FilaCampeon[]::new)).opciones();
@@ -119,7 +150,7 @@ class AcumuladorItemsTest {
         var resultado = items(CATALOGO, fila(true, List.of(compra(300, 101), venta(400, 101), compra(500, 102),
                 compra(600, 101), compra(700, 103), compra(800, 102), compra(900, 104))));
 
-        assertThat(resultado.core().items()).containsExactly(101, 102, 103);
+        assertThat(cores(resultado)).containsExactly(List.of(101, 102, 103));
         assertThat(ids(resultado.opciones().get(0))).containsExactly(104);
         assertThat(resultado.opciones().get(1).partidasConDato()).isZero();
     }
@@ -128,7 +159,7 @@ class AcumuladorItemsTest {
     void unItemFueraDelCatalogoSeSalteaYCorreLasPosiciones() {
         var resultado = items(CATALOGO, comprando(true, 101, 999999, 102, 103, 104));
 
-        assertThat(resultado.core().items()).containsExactly(101, 102, 103);
+        assertThat(cores(resultado)).containsExactly(List.of(101, 102, 103));
         assertThat(ids(resultado.opciones().get(0))).containsExactly(104);
     }
 
@@ -136,7 +167,7 @@ class AcumuladorItemsTest {
     void sinCatalogoSoloSalenLosInicialesYSinPartidasElCoreYLasPosicionesVanVacios() {
         var sinCatalogo = items(null, fila(true, List.of(compra(3, 1055))), comprando(true, 101, 102, 103));
         assertThat(sinCatalogo.completosDisponibles()).isFalse();
-        assertThat(sinCatalogo.core()).isNull();
+        assertThat(sinCatalogo.cores()).isNull();
         assertThat(sinCatalogo.opciones()).isNull();
         assertThat(sinCatalogo.iniciales().items()).containsExactly(1055);
 
@@ -144,7 +175,7 @@ class AcumuladorItemsTest {
         var vacio = new Estadisticas.ConjuntoItems(0, 0, null, 0, null);
         assertThat(sinPartidas.completosDisponibles()).isTrue();
         assertThat(sinPartidas.iniciales()).isEqualTo(vacio);
-        assertThat(sinPartidas.core()).isEqualTo(vacio);
+        assertThat(sinPartidas.cores()).isEqualTo(new Estadisticas.Cores(0, List.of()));
         assertThat(sinPartidas.opciones()).containsExactly(
                 new Estadisticas.OpcionesDePosicion(4, 0, List.of()),
                 new Estadisticas.OpcionesDePosicion(5, 0, List.of()),

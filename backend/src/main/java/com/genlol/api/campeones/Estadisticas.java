@@ -19,7 +19,7 @@ import com.genlol.api.modelo.Rol;
  * @param runas       página de runas más jugada en el Rol aplicado (KAN-107)
  * @param hechizos    par de hechizos más jugado en el Rol aplicado
  * @param habilidades prioridad de habilidades más jugada en el Rol aplicado
- * @param items       ítems iniciales, core y opciones más jugados en el Rol aplicado (KAN-108)
+ * @param items       ítems iniciales, cores y opciones más jugados en el Rol aplicado (KAN-108)
  */
 record Estadisticas(int campeonId, Rol rol, Tier tier, String region, int partidas, int victorias,
         BigDecimal winrate, int partidasMuestra, List<Posicion> posiciones, Runas runas, Hechizos hechizos,
@@ -29,7 +29,7 @@ record Estadisticas(int campeonId, Rol rol, Tier tier, String region, int partid
     }
 
     /*
-     * En los tres primeros bloques y en los iniciales y el core, partidas, victorias y winrate son los de la opción
+     * En los tres primeros bloques y en los iniciales, partidas, victorias y winrate son los de la opción
      * mostrada y partidasConDato, las Partidas con el dato completo de ese bloque. Sin ninguna: ceros, y winrate y
      * contenido nulos.
      */
@@ -53,15 +53,26 @@ record Estadisticas(int campeonId, Rol rol, Tier tier, String region, int partid
     }
 
     /**
-     * @param completosDisponibles false sin el catálogo de ítems: {@code core} y {@code opciones} van nulos
+     * @param completosDisponibles false sin el catálogo de ítems: {@code cores} y {@code opciones} van nulos
      * @param opciones             las posiciones 4, 5 y 6, en ese orden
      */
-    record Items(ConjuntoItems iniciales, boolean completosDisponibles, ConjuntoItems core,
+    record Items(ConjuntoItems iniciales, boolean completosDisponibles, Cores cores,
             List<OpcionesDePosicion> opciones) {
     }
 
-    /** @param items los iniciales, de menor a mayor id; el core, en orden de compra */
+    /** @param items de menor a mayor id */
     record ConjuntoItems(int partidas, int victorias, BigDecimal winrate, int partidasConDato, List<Integer> items) {
+    }
+
+    /**
+     * @param partidasConDato Partidas que llegaron a 3 ítems completos
+     * @param opciones        de 0 a 3, del más jugado al menos (KAN-117)
+     */
+    record Cores(int partidasConDato, List<OpcionCore> opciones) {
+    }
+
+    /** @param items los 3, en orden de compra */
+    record OpcionCore(List<Integer> items, int partidas, int victorias, BigDecimal winrate) {
     }
 
     /**

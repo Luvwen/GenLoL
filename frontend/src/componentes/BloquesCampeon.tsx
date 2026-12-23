@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import type { Bloque, EstadisticasCampeon, Habilidades, Hechizos, ItemsElegidos, OpcionesPosicion, Posicion, Runas } from '../api/campeones'
+import type { Bloque, Cores, EstadisticasCampeon, Habilidades, Hechizos, ItemsElegidos, OpcionesPosicion, Posicion, Runas } from '../api/campeones'
 import { HABILIDADES } from '../build'
 import { formatoNumero } from '../formato'
 import type { Clave } from '../i18n/es'
@@ -11,7 +11,7 @@ import { EncabezadoHabilidad, TablaHabilidades, useHabilidadesCampeon } from './
 
 /*
  * Bloques de la página del campeón (KAN-110). Cada uno muestra la opción más usada con su winrate y
- * cantidad; sin partidas y no disponible son estados distintos, sin porcentajes ni íconos de relleno.
+ * cantidad (los cores, hasta tres: KAN-117); sin partidas y no disponible son estados distintos, sin porcentajes ni íconos de relleno.
  */
 
 const TITULO_POSICION: Record<Posicion, Clave> = { 4: 'campeon.objeto4', 5: 'campeon.objeto5', 6: 'campeon.objeto6' }
@@ -33,8 +33,7 @@ export function BloquesCampeon({ datos, campeonId }: { datos: EstadisticasCampeo
             <Resumen bloque={datos.iniciales} />
           </Seccion>
           <Seccion titulo={t('campeon.core')}>
-            <Contenido bloque={datos.core}>{(core) => <Core {...core} />}</Contenido>
-            <Resumen bloque={datos.core} />
+            <ListaCores cores={datos.cores} />
           </Seccion>
           <Opciones opciones={datos.opciones} />
         </div>
@@ -172,6 +171,22 @@ function Iniciales({ items }: ItemsElegidos) {
         </li>
       ))}
     </ul>
+  )
+}
+
+/** Un renglón por core, del más jugado al menos, con sus cifras al lado. */
+function ListaCores({ cores }: { cores: Cores | null }) {
+  if (!cores) return <NoDisponible />
+  if (cores.opciones.length === 0) return <SinPartidas />
+  return (
+    <ol className="ficha-cores">
+      {cores.opciones.map((opcion) => (
+        <li key={opcion.contenido?.items.join('-')} className="ficha-cores__core">
+          {opcion.contenido && <Core {...opcion.contenido} />}
+          <Resumen bloque={opcion} />
+        </li>
+      ))}
+    </ol>
   )
 }
 

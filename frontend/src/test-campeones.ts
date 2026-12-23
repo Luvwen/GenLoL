@@ -33,7 +33,14 @@ export function estadisticas(cambios: Record<string, unknown> = {}) {
     items: {
       iniciales: { partidas: 22, victorias: 12, winrate: 54.5, partidasConDato: 34, items: [1056, 2003, 2003] },
       completosDisponibles: true,
-      core: { partidas: 12, victorias: 8, winrate: 66.7, partidasConDato: 31, items: [6655, 3020, 4645] },
+      cores: {
+        partidasConDato: 31,
+        opciones: [
+          { items: [6655, 3020, 4645], partidas: 12, victorias: 8, winrate: 66.7 },
+          { items: [6655, 4645, 3020], partidas: 7, victorias: 3, winrate: 42.9 },
+          { items: [3020, 6655, 3089], partidas: 1, victorias: 0, winrate: 0 },
+        ],
+      },
       opciones: [
         { posicion: 4, partidasConDato: 28, items: [{ item: 3089, partidas: 20, victorias: 12, winrate: 60 }] },
         { posicion: 5, partidasConDato: 14, items: [{ item: 3157, partidas: 6, victorias: 3, winrate: 50 }] },
@@ -60,7 +67,7 @@ export const sinDatos = () =>
     items: {
       iniciales: { ...vacio, items: null },
       completosDisponibles: true,
-      core: { ...vacio, items: null },
+      cores: { partidasConDato: 0, opciones: [] },
       opciones: [4, 5, 6].map((posicion) => ({ posicion, partidasConDato: 0, items: [] })),
     },
   })

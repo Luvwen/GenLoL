@@ -4427,8 +4427,9 @@
         grid-column: span 2;
       }
 
-      & > .ficha-seccion:nth-child(-n + 2) {
-        grid-column: span 3;
+      /* Los cores llevan sus cifras al lado: necesitan más ancho que los iniciales. */
+      & > .ficha-seccion:nth-child(2) {
+        grid-column: span 4;
       }
 
       & > .ficha-seccion--ancha {
@@ -4442,6 +4443,32 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--espacio-2);
+  }
+
+  .ficha-cores {
+    display: grid;
+    gap: var(--espacio-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ficha-cores__core {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--espacio-1) var(--espacio-4);
+
+    & .ficha-objetos__lista {
+      flex: none;
+      flex-wrap: nowrap;
+    }
+
+    /* Si las cifras no entran al lado en un renglón, van debajo de los objetos. */
+    & .ficha-resumen {
+      flex: 1 1 14.5rem;
+      min-width: 0;
+    }
   }
 
   .ficha-objetos__item {
