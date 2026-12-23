@@ -28,7 +28,7 @@ Con varias instancias, cada una tendría su caché: los números podrían diferi
 
 ## Runas, hechizos y habilidades (KAN-107)
 
-Los tres bloques salen de una sola segunda consulta, con las filas del campeón en el Rol aplicado y los mismos filtros, exclusiones y deduplicación que el conteo. Se recorren en tandas de 500 (cursor) y se acumulan una a una, sin guardarlas: la memoria depende de cuántas opciones distintas hay, no de cuántas Partidas. Las dos consultas van en una misma transacción de solo lectura `REPEATABLE READ`, así ven las mismas Partidas. El tope de 2 segundos de la consulta no cubre los viajes siguientes del cursor, por eso la lectura de filas tiene además un tope total de 2 segundos.
+Los tres bloques salen de una sola segunda consulta, con las filas del campeón en el Rol aplicado y los mismos filtros, exclusiones y deduplicación que el conteo. Se recorren en tandas de 500 (cursor) y se acumulan una a una, sin guardarlas: la memoria depende de cuántas opciones distintas hay, no de cuántas Partidas. Las dos consultas van en una misma transacción de solo lectura `REPEATABLE READ`, así ven las mismas Partidas. El timeout de la consulta no cubre los viajes siguientes del cursor, por eso la transacción fija además un `statement_timeout` de 2 segundos, que la base aplica a cada viaje, y la lectura de filas se corta al pasar los 2 segundos en total. Ese total se mira al llegar cada fila: si el último viaje se traba, la lectura puede tardar hasta unos 4 segundos.
 
 Agregar en la base se descartó: la prioridad de habilidades exige recorrer cada lista en orden y los empates, comparar listas; en SQL serían tres agregaciones más, difíciles de leer y de probar sin base.
 

@@ -94,9 +94,15 @@ class CampeonesRepositorio {
         foto.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
-    /** Ejecuta {@code consultas} en una transacción de solo lectura REPEATABLE READ: todas ven lo mismo. */
+    /**
+     * Ejecuta {@code consultas} en una transacción de solo lectura REPEATABLE READ: todas ven lo mismo. La base corta
+     * además cada viaje, también los siguientes de un cursor, que el timeout de la consulta no cubre.
+     */
     <T> T enLaMismaFoto(Supplier<T> consultas) {
-        return foto.execute(estado -> consultas.get());
+        return foto.execute(estado -> {
+            lectura.sql("SET LOCAL statement_timeout = '" + TIMEOUT_LECTURA_SEGUNDOS + "s'").update();
+            return consultas.get();
+        });
     }
 
     /** Partidas y victorias por Rol; los Roles sin Partidas no vienen. {@code tier} y {@code region} nulos = todos. */
@@ -116,8 +122,8 @@ class CampeonesRepositorio {
 
     /**
      * Entrega una a una las Partidas del campeón en {@code rol}, con los filtros y exclusiones de {@link #porRol}.
-     * Para que lleguen de a tandas se llama dentro de {@link #enLaMismaFoto}. El timeout de la consulta no cubre
-     * los viajes siguientes, así que la lectura entera tiene además su propio tope.
+     * Para que lleguen de a tandas se llama dentro de {@link #enLaMismaFoto}. Cada viaje tiene
+     * su timeout y la lectura entera, un tope que se mira en cada fila: en el peor caso suma un viaje más.
      *
      * @throws QueryTimeoutException si la lectura pasa de {@value #TIMEOUT_LECTURA_SEGUNDOS} segundos
      */

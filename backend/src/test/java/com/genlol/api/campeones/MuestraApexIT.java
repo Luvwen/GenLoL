@@ -463,7 +463,9 @@ class MuestraApexIT {
                     List.of(new MuestraRepositorio.Fila(conBuild(campeon, true, 4, 14), null, null)), 10_000)).join();
             campeones.filas(campeon, Rol.MIDDLE, null, null, fila -> {
                 if (filas.getAndIncrement() == 0) {
-                    cursores.add(jdbc.queryForObject("SELECT count(*) FROM pg_cursors", Integer.class));
+                    // Por parámetro: con el texto en la consulta, se contaría a sí misma.
+                    cursores.add(jdbc.queryForObject("SELECT count(*) FROM pg_cursors WHERE statement LIKE ?",
+                            Integer.class, "%participante_build%"));
                 }
             });
             return null;
@@ -471,8 +473,30 @@ class MuestraApexIT {
 
         assertThat(filas).hasValue(1200);
         // Hay un cursor abierto en la misma conexión: no se trajo todo de una vez.
-        assertThat(cursores).singleElement().satisfies(n -> assertThat(n).isPositive());
+        assertThat(cursores).containsExactly(1);
         assertThat(campeones.porRol(campeon, null, null).get(Rol.MIDDLE).partidas()).isEqualTo(1201);
+    }
+
+    @Test
+    void unViajeLentoDelCursorTambienSeCorta() {
+        JdbcTemplate porTandas = new JdbcTemplate(datos);
+        porTandas.setFetchSize(500);
+        AtomicInteger filas = new AtomicInteger();
+        long inicio = System.nanoTime();
+
+        // La primera tanda llega bien y la base se traba en la segunda.
+        assertThatThrownBy(() -> campeones.enLaMismaFoto(() -> {
+            porTandas.query("SELECT CASE WHEN n = 700 THEN pg_sleep(8)::text END FROM generate_series(1, 1200) n",
+                    rs -> {
+                        filas.incrementAndGet();
+                    });
+            return null;
+        })).isInstanceOf(DataAccessException.class);
+
+        assertThat(filas).hasValue(500);
+        assertThat(Duration.ofNanos(System.nanoTime() - inicio)).isLessThan(Duration.ofSeconds(6));
+        // El tope es de esa transacción: no queda puesto en la conexión del pool.
+        assertThat(jdbc.queryForObject("SHOW statement_timeout", String.class)).isEqualTo("0");
     }
 
     @Test
