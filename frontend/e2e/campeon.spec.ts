@@ -122,6 +122,35 @@ for (const ancho of [360, 390, 768, 900, 1280]) {
 
 for (const idioma of ['es', 'en']) {
   for (const ancho of [360, 1440]) {
+    test(`campeón en ${idioma} a ${ancho}px: categoría, pick rate y ban rate enteros`, async ({ page }) => {
+      const es = idioma === 'es'
+      await page.addInitScript((i) => localStorage.setItem('genlol.idioma', i), idioma)
+      await page.setViewportSize({ width: ancho, height: 900 })
+      await simularCampeon(page)
+      await page.goto('/campeones/103')
+      const medidas = page.locator('.ficha-medidas__medida')
+      await expect(medidas).toHaveCount(3)
+      await expect(medidas).toContainText([es ? 'S84,6 puntos' : 'S84.6 points', es ? '11,8%' : '11.8%', es ? '23,4%' : '23.4%'])
+      await expect(page.getByText(es ? /no representan a todo el juego/ : /do not represent the whole game/)).toBeVisible()
+
+      // La explicación se abre con el teclado.
+      await page.getByText(es ? 'Cómo se calcula la categoría' : 'How the grade is calculated').focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByText(es ? /^S: 80 puntos/ : /^S: 80 points/)).toBeVisible()
+
+      const [caja] = await cajas(page, '.ficha-medidas')
+      for (const c of await cajas(page, '.ficha-medidas dt, .ficha-medidas dd, .ficha-medidas p, .ficha-medidas summary')) {
+        expect(c.left).toBeGreaterThanOrEqual(caja.left)
+        expect(c.right).toBeLessThanOrEqual(caja.right)
+      }
+      const cortados = await page
+        .locator('.ficha-medidas *')
+        .evaluateAll((es) => es.filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).map((e) => e.className))
+      expect(cortados).toEqual([])
+      expect(await desborde(page)).toBeLessThanOrEqual(0)
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+    })
+
     test(`campeón en ${idioma} a ${ancho}px: los tres cores enteros y sin pisarse`, async ({ page }) => {
       await page.addInitScript((i) => localStorage.setItem('genlol.idioma', i), idioma)
       await page.setViewportSize({ width: ancho, height: 900 })

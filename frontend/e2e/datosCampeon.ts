@@ -27,6 +27,7 @@ const RECURSOS: [string, unknown][] = [
   ],
 ]
 
+const sinBanRate = { banRate: null, partidasConBaneo: null, partidasConDatoDeBaneos: null, motivoSinBanRate: 'FILTRO_DE_RANGO' }
 const vacio = { partidas: 0, victorias: 0, winrate: null, partidasConDato: 0 }
 
 export function estadisticas(consulta: URLSearchParams) {
@@ -39,6 +40,10 @@ export function estadisticas(consulta: URLSearchParams) {
       victorias: 0,
       winrate: null,
       partidasMuestra: 0,
+      ...sinBanRate,
+      pickRate: null,
+      basePickRate: 0,
+      categoria: { letra: null, puntaje: null, campeonesComparados: 0, usaBanRate: false, motivo: 'MUESTRA_INSUFICIENTE' },
       runas: vacio,
       hechizos: vacio,
       habilidades: vacio,
@@ -56,6 +61,13 @@ export function estadisticas(consulta: URLSearchParams) {
     victorias: 652,
     winrate: 52.6,
     partidasMuestra: 830,
+    pickRate: 11.8,
+    basePickRate: 10482,
+    // Con filtro de rango la API no informa el ban rate y la categoría va sin él.
+    ...(consulta.get('tier')
+      ? sinBanRate
+      : { banRate: 23.4, partidasConBaneo: 1804, partidasConDatoDeBaneos: 7710, motivoSinBanRate: null }),
+    categoria: { letra: 'S', puntaje: 84.6, campeonesComparados: 47, usaBanRate: !consulta.get('tier'), motivo: null },
     runas: {
       partidas: 618,
       victorias: 336,

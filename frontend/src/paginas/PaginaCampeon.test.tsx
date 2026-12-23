@@ -472,3 +472,96 @@ describe('página del campeón (KAN-110): errores y navegación', () => {
     expect(await panel('Runas')).toBeInTheDocument()
   })
 })
+
+describe('página del campeón (KAN-116): categoría, pick rate y ban rate', () => {
+  const medidas = () => document.querySelector('.ficha-medidas__lista')!
+  const sinCategoria = (motivo: unknown) => ({ letra: null, puntaje: null, campeonesComparados: 3, usaBanRate: false, motivo })
+
+  it('muestra las tres cifras con su respaldo, la aclaración y la explicación', async () => {
+    montar()
+    await panel('Runas')
+    expect(medidas()).toHaveTextContent(
+      'CategoríaA71,4 puntosEntre 24 campeones de la posiciónPick rate8,0%Sobre 1500 partidasBan rate12,5%25 de 200 partidas, en todas las posiciones',
+    )
+    expect(screen.getByText('Estas cifras salen de nuestra muestra y no representan a todo el juego.')).toBeVisible()
+    const ayuda = screen.getByText('Cómo se calcula la categoría')
+    expect(screen.getByText(/^S: 80 puntos o más/)).not.toBeVisible()
+    await userEvent.click(ayuda)
+    expect(screen.getByText(/^S: 80 puntos o más/)).toBeVisible()
+    // Las tres salen del pedido de siempre.
+    expect(pedidos).toHaveLength(1)
+  })
+
+  it.each([
+    ['MUESTRA_INSUFICIENTE', 'Hacen falta al menos 20 partidas en la posición'],
+    ['POCOS_COMPARABLES', 'Hay menos de 10 campeones para comparar en la posición'],
+    ['NO_DISPONIBLE', 'Este dato no está disponible por ahora.'],
+    ['OTRO', 'Este dato no está disponible por ahora.'],
+  ])('sin categoría por %s dice el motivo', async (motivo, texto) => {
+    responder = () => json(estadisticas({ categoria: sinCategoria(motivo) }))
+    montar()
+    await panel('Runas')
+    expect(medidas()).toHaveTextContent(`CategoríaSin categoría${texto}Pick rate`)
+    expect(document.querySelector('.ficha-medidas__letra')).toBeNull()
+  })
+
+  it('distingue ban rate 0 %, sin datos, filtro de rango y no disponible', async () => {
+    const nulos = { banRate: null, partidasConBaneo: null, partidasConDatoDeBaneos: null }
+    const casos: [Record<string, unknown>, string][] = [
+      [{ banRate: 0, partidasConBaneo: 0, partidasConDatoDeBaneos: 200 }, '0,0%0 de 200 partidas, en todas las posiciones'],
+      [{ banRate: 100, partidasConBaneo: 1, partidasConDatoDeBaneos: 1 }, '100,0%1 de 1 partida, en todas las posiciones'],
+      [{ ...nulos, motivoSinBanRate: 'SIN_DATOS' }, '–Todavía no hay partidas con datos de baneos'],
+      [{ ...nulos, motivoSinBanRate: 'FILTRO_DE_RANGO' }, '–No se calcula al filtrar por rango'],
+      [{ ...nulos, motivoSinBanRate: 'NO_DISPONIBLE' }, '–Este dato no está disponible por ahora.'],
+    ]
+    const router = montar()
+    for (const [i, [cambios, texto]] of casos.entries()) {
+      responder = () => json(estadisticas(cambios))
+      await act(() => router.navigate(`/campeones/103?rol=${['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'][i]}`))
+      await panel('Runas')
+      expect(medidas().lastElementChild).toHaveTextContent(new RegExp(`^Ban rate${texto.replace(/[.]/g, '\\$&')}$`))
+    }
+  })
+
+  it.each([
+    ['ausentes', { pickRate: undefined, basePickRate: undefined, banRate: undefined, categoria: undefined }],
+    ['mal formados', { pickRate: '8', banRate: 120, categoria: { letra: '<b>', puntaje: 90, campeonesComparados: 24, usaBanRate: true } }],
+    ['incompletos', { pickRate: null, banRate: null, categoria: { letra: 'A', puntaje: 70, campeonesComparados: 24 } }],
+    ['que no cuadran', { pickRate: 101, partidasConBaneo: 201, categoria: { letra: 'A', puntaje: null, campeonesComparados: 24 } }],
+  ])('con los campos %s quedan no disponibles y el resto funciona', async (_, cambios) => {
+    responder = () => json(estadisticas(cambios))
+    montar()
+    expect(await panel('Runas')).toHaveTextContent('18 de 37 partidas')
+    const no = 'Este dato no está disponible por ahora.'
+    expect(medidas()).toHaveTextContent(`CategoríaSin categoría${no}Pick rate–${no}Ban rate–${no}`)
+    expect(cifras()).toHaveTextContent('Partidas40')
+  })
+
+  it('en inglés y con filtro de rango: textos, decimales y nada del filtro anterior mientras carga', async () => {
+    localStorage.setItem('genlol.idioma', 'en')
+    montar()
+    await panel('Runes')
+    expect(medidas()).toHaveTextContent('GradeA71.4 pointsAmong 24 champions in this positionPick rate8.0%Out of 1,500 games')
+    let resolver: (r: Response) => void = () => {}
+    responder = () => new Promise<Response>((r) => (resolver = r))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rank' }), 'GOLD')
+    expect(medidas()).toHaveTextContent('Grade–Pick rate–Ban rate–')
+    await act(async () =>
+      resolver(
+        json(
+          estadisticas({
+            tier: 'GOLD',
+            banRate: null,
+            partidasConBaneo: null,
+            partidasConDatoDeBaneos: null,
+            motivoSinBanRate: 'FILTRO_DE_RANGO',
+            categoria: { letra: 'D', puntaje: 12, campeonesComparados: 11, usaBanRate: false, motivo: null },
+          }),
+        ),
+      ),
+    )
+    expect(medidas()).toHaveTextContent(
+      'GradeD12.0 pointsAmong 11 champions in this position, not counting ban ratePick rate8.0%Per game. Base: 1,500 appearances of this rank, 10 per gameBan rate–Not calculated when filtering by rank',
+    )
+  })
+})
