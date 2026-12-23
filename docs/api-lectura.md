@@ -12,7 +12,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | `GET /perfiles/{region}/{Nombre-TAG}/personajes/{campeonId}/rasgos` | Fortalezas y Puntos débiles del jugador con un personaje (KAN-32). No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/resumen?cola=420` | Campeones más jugados y "jugaste con" de la temporada en curso (KAN-40). Sin `cola`, todas. No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/lp?cola=420&dias=30` | Serie de LP de Solo/Duo (420, por defecto) o Flex (440) en los últimos `dias` (solo 1, 7 o 30; por defecto 30), de la más vieja a la más nueva (KAN-40). No importa. |
-| `GET /campeones/{id}/estadisticas?rol=&tier=&region=` | Partidas, victorias, winrate y posiciones jugadas de un campeón, sobre las Partidas guardadas (KAN-106). No consulta a Riot. |
+| `GET /campeones/{id}/estadisticas?rol=&tier=&region=` | Partidas, victorias, winrate y posiciones jugadas de un campeón, sobre las Partidas guardadas (KAN-106) y la Muestra Apex (KAN-111). La respuesta sale de la base, sin esperar a Riot. |
 | `POST /perfiles/{region}/{Nombre-TAG}/actualizar` | La Actualización a demanda (KAN-14). |
 
 ## Reglas
@@ -87,10 +87,12 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 - **Estadísticas de campeón** (KAN-106, [ADR 0007](adr/0007-estadisticas-de-campeones.md)):
   - `{id}` es el id numérico del campeón (`[1-9][0-9]{0,5}`). `rol` (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM` o `UTILITY`), `tier` (`IRON` a `CHALLENGER`) y `region` (código de plataforma: `la2`, `euw1`...) son opcionales, combinables y sin distinguir mayúsculas; ausentes o vacíos significan todos. Un valor inválido da 400 `PARAMETRO_INVALIDO` con un mensaje fijo.
   - Solo cuentan las Partidas de Ranked Solo/Duo (420) sin Remakes y con Rol, de todos los parches. Los Abandonos cuentan. El tier es el del Participante en esa Partida, con la regla de los benchmarks (KAN-81).
-  - Respuesta: `campeonId`, `rol` (el aplicado: el pedido o el más jugado con esos `tier` y `region`; en empate, el primero en el orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY; null sin Partidas), `tier` (null = todos), `region` (en minúscula; null = todas), `partidas`, `victorias` y `winrate` (0 a 100, un decimal; null con 0 Partidas) del Rol aplicado, y `posiciones`: siempre los 5 Roles en ese orden, cada uno con `rol` y `partidas`.
+  - Suma dos fuentes: las Partidas guardadas y la Muestra Apex ([ADR 0008](adr/0008-muestra-apex.md)), cuyo tier es el del snapshot Solo/Duo al capturarla. Una Partida que está en las dos cuenta una vez, con los datos de la guardada.
+  - Respuesta: `campeonId`, `rol` (el aplicado: el pedido o el más jugado con esos `tier` y `region`; en empate, el primero en el orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY; null sin Partidas), `tier` (null = todos), `region` (en minúscula; null = todas), `partidas`, `victorias` y `winrate` (0 a 100, un decimal; null con 0 Partidas) del Rol aplicado, `partidasMuestra` (cuántas de esas `partidas` vienen de la Muestra Apex) y `posiciones`: siempre los 5 Roles en ese orden, cada uno con `rol` y `partidas`.
   - Un campeón o una combinación sin Partidas responde 200 con ceros. No se exponen PUUID, Riot ID ni ids de Perfil o Partida.
   - Se calcula al leer y se guarda en memoria 10 minutos: una Partida recién importada puede tardar ese rato en verse.
-  - **Límite por IP propio**: 30 por minuto (`genlol.limites.campeones`), además del general.
+  - Un pedido con filtros válidos puede disparar en segundo plano el ciclo del Resumen Apex, que alimenta la muestra: como mucho un intento cada 10 segundos por instancia y un ciclo por minuto en total. No cambia la respuesta ni su tiempo.
+  - **Límite por IP propio**: 30 por minuto (`genlol.limites.campeones`; cuentan GET y HEAD), además del general.
   - Respuesta `Cache-Control: no-store`.
 - **Límite por IP**: `/resumen`, `/lp` y `/partidas` cuentan como los rasgos por personaje (límite general y control de enumeración de Perfiles).
 - **Datos expuestos**: no se exponen PUUID ni ids internos. Las Partidas se identifican por su id de Riot.

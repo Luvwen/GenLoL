@@ -22,7 +22,8 @@ final class CalculoEstadisticas {
                 .toList();
         return new Estadisticas(filtros.campeonId(), rol, filtros.tier(),
                 filtros.region() == null ? null : filtros.region().codigo(),
-                conteo.partidas(), conteo.victorias(), winrate(conteo), posiciones);
+                conteo.partidas(), conteo.victorias(), winrate(conteo), conteo.muestra(),
+                posiciones);
     }
 
     /** El Rol con más Partidas; en empate, el primero en el orden del enum. Nulo sin Partidas. */

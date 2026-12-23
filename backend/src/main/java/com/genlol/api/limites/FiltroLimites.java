@@ -21,10 +21,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Límites por IP (KAN-25): toda la API pública, más estrictos en la búsqueda (puede importar desde
- * Riot), en los rangos de una Partida (KAN-79, llama a Riot), en la Actualización, en el leaderboard Apex (KAN-91,
- * contra el scraping) y en las estadísticas de campeón (KAN-106), y bloqueo temporal ante enumeración. Al pasarse responde 429
- * {@code LIMITE_EXCEDIDO} con Retry-After, sin llegar a los controladores.
+ * Límites por IP (KAN-25) sobre toda la API pública, con bloqueo temporal ante enumeración y topes más
+ * estrictos en:
+ * <ul>
+ *   <li>la búsqueda (puede importar desde Riot),</li>
+ *   <li>los rangos de una Partida (KAN-79, llama a Riot),</li>
+ *   <li>la Actualización,</li>
+ *   <li>el leaderboard Apex (KAN-91, contra el scraping),</li>
+ *   <li>las estadísticas de campeón (KAN-106; cuenta GET y HEAD).</li>
+ * </ul>
+ * Al pasarse responde 429 {@code LIMITE_EXCEDIDO} con Retry-After, sin llegar a los controladores.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
@@ -37,7 +43,10 @@ class FiltroLimites extends OncePerRequestFilter {
     private static final Pattern RANGOS_DE_PARTIDA = Pattern.compile("^/partidas/[^/]+/rangos$");
     /** Leaderboard Apex (KAN-91): no llama a Riot en la lectura, pero un tope propio frena el scraping de listas. */
     private static final Pattern LEADERBOARD = Pattern.compile("^/leaderboard$");
-    /** Estadísticas de campeón (KAN-106): sin Riot, pero cada combinación nueva de filtros agrega en la base. */
+    /**
+     * Estadísticas de campeón (KAN-106): cada combinación nueva de filtros agrega en la base, y desde KAN-111
+     * un pedido puede disparar el ciclo que consulta a Riot (con su propio lease).
+     */
     private static final Pattern ESTADISTICAS_DE_CAMPEON = Pattern.compile("^/campeones/[^/]+/estadisticas$");
     private static final Pattern ACTUALIZAR = Pattern.compile("^/perfiles/[^/]+/[^/]+/actualizar$");
     private static final String CUERPO = """
@@ -106,7 +115,8 @@ class FiltroLimites extends OncePerRequestFilter {
             nivel = "leaderboard";
             espera = limitador.intentar("l|" + ip, props.leaderboard());
         }
-        if (espera == 0 && "GET".equals(pedido.getMethod()) && ESTADISTICAS_DE_CAMPEON.matcher(ruta).matches()) {
+        if (espera == 0 && ("GET".equals(pedido.getMethod()) || "HEAD".equals(pedido.getMethod()))
+                && ESTADISTICAS_DE_CAMPEON.matcher(ruta).matches()) {
             nivel = "campeones";
             espera = limitador.intentar("c|" + ip, props.campeones());
         }

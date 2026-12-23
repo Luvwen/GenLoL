@@ -201,6 +201,24 @@ public class RiotClient {
     }
 
     /**
+     * Match-v5 con baja prioridad (KAN-111): cronología de una Partida de terceros, para la Muestra Apex.
+     * Mismas reglas que {@link #partidaSiHayCupo}.
+     *
+     * @return la cronología, o vacío si no hubo cupo
+     */
+    public Optional<CronologiaRiot> cronologiaSiHayCupo(String idPartida, Plataforma plataforma) {
+        validar(ID_PARTIDA, idPartida, "id de Partida");
+        try {
+            CronologiaRiot cronologia = ejecutar(plataforma.clusterPartidas().host(), "cronologia_terceros",
+                    CRONOLOGIA, Map.of("id", idPartida), ParameterizedTypeReference.forType(CronologiaRiot.class),
+                    true);
+            return Optional.of(sinCuerpoInvalido(cronologia));
+        } catch (SinCupo e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
      * League-v4: rango actual del PUUID en cada cola clasificatoria. Va al host de la plataforma
      * (la2, euw1...), no al del cluster, con su propio límite de tasa. Sin colas: lista vacía.
      */

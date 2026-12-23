@@ -45,8 +45,12 @@ _Avoid_: sync, refresh, sincronización
 ### Campeones
 
 **Estadísticas de campeón**:
-Cuántas Partidas y victorias tiene un campeón, por Rol, en las Partidas de Ranked Solo/Duo guardadas en GenLoL (sin Remakes), con filtros de tier y región. Describen nuestra muestra, no todo el juego.
+Cuántas Partidas y victorias tiene un campeón, por Rol, en las Partidas de Ranked Solo/Duo (sin Remakes) guardadas en GenLoL más las de la Muestra Apex, con filtros de tier y región. Describen nuestra muestra, no todo el juego.
 _Avoid_: tier list, meta, winrate global
+
+**Muestra Apex**:
+Las Partidas de Ranked Solo/Duo que el ciclo del Resumen Apex ya descarga, guardadas con sus 10 participantes (campeón, Rol, resultado, tier, runas, hechizos, habilidades y compras), sin PUUID ni Riot ID, para las estadísticas de campeón. Es seudónima: el id de la Partida permite saber en Riot quién la jugó. No son Partidas de GenLoL: no aparecen en ningún historial ni llevan Nota (ADR 0008).
+_Avoid_: muestra anónima, partidas Apex
 
 ### Ranked
 
@@ -71,7 +75,7 @@ La vista de la web que muestra el Snapshot Apex de una región, a la que se lleg
 _Avoid_: ranking, tabla
 
 **Resumen Apex**:
-Los roles (hasta 2) y los 3 campeones más jugados de un jugador del Snapshot Apex, calculados de sus últimas 10 partidas ranked de Solo/Duo y Flex (mínimo 5). Solo se guarda el agregado: nunca las partidas ni los demás participantes. Se completa de a poco, a baja prioridad y por turnos entre regiones, y se recalcula a los 3 días (ADR 0006).
+Los roles (hasta 2) y los 3 campeones más jugados de un jugador del Snapshot Apex, calculados de sus últimas 10 partidas ranked de Solo/Duo y Flex (mínimo 5). El Resumen solo guarda el agregado; las partidas de Solo/Duo alimentan aparte la Muestra Apex. Se completa de a poco, a baja prioridad y por turnos entre regiones, y se recalcula a los 3 días (ADR 0006).
 _Avoid_: stats del jugador, mains
 
 ### Evaluación

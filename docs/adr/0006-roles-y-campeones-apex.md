@@ -2,6 +2,8 @@
 
 El Leaderboard tiene las columnas Roles y Campeones, pero vacías: el Snapshot Apex (League-v4) y el enriquecimiento (account-v1 y summoner-v4, KAN-90) no traen con qué jugó cada uno. Para eso hay que mirar sus partidas en Match-V5. Este ADR fija la fuente, el costo y los límites (KAN-100). La implementación está en KAN-101, los filtros del endpoint en KAN-102 y la interfaz en KAN-103.
 
+Enmendado en parte por el [ADR 0008](0008-muestra-apex.md) (KAN-111): de las partidas de Solo/Duo del ciclo ahora se guarda una muestra con sus 10 participantes, sin PUUID ni Riot ID.
+
 ## Fuente: Match-V5 por PUUID, solo ranked
 
 Por jugador se piden los ids de sus últimas partidas ranked (`/lol/match/v5/matches/by-puuid/{puuid}/ids?type=ranked&count=10`) y el detalle de cada una (`/lol/match/v5/matches/{id}`). Del detalle se lee solo su fila de `participants`: `teamPosition` y `championId`. Igual se descarta toda partida cuyo `queueId` no sea 420 (Solo/Duo) o 440 (Flex). Solo/Duo y Flex se cuentan juntas: el rol y los campeones son del jugador, no de la cola. Hoy `RiotClient` no admite `type` ni tiene variantes de baja prioridad para esos dos pedidos: las agrega KAN-101.

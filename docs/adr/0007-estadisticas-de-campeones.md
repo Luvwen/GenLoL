@@ -2,6 +2,8 @@
 
 La sección de campeones muestra, por campeón, cuánto se jugó cada Rol y su winrate, con filtros de Rol, tier y región. Riot no publica estadísticas por campeón, así que salen de lo que GenLoL ya tiene. Este ADR fija el origen, la forma de calcularlas y sus límites (KAN-106). El endpoint es `GET /campeones/{id}/estadisticas`; KAN-107 y KAN-108 le suman runas, hechizos, habilidades e ítems con las mismas reglas.
 
+Enmendado en parte por el [ADR 0008](0008-muestra-apex.md) (KAN-111): las estadísticas suman además la Muestra Apex y un pedido puede disparar en segundo plano el ciclo que la alimenta.
+
 ## Origen: solo Partidas guardadas
 
 Se usan las Partidas importadas por las búsquedas y Actualizaciones de los usuarios. No se llama a Riot para esto.

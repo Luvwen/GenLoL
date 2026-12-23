@@ -60,10 +60,11 @@ class LimitesIT {
     private HttpResponse<String> pedir(String metodo, String ruta, String xff) throws Exception {
         var pedido = HttpRequest.newBuilder(URI.create("http://localhost:" + port + ruta))
                 .header("X-Forwarded-For", xff)
-                .header("Origin", "http://localhost:5173")
-                .method(metodo, HttpRequest.BodyPublishers.noBody())
-                .build();
-        return http.send(pedido, HttpResponse.BodyHandlers.ofString());
+                .method(metodo, HttpRequest.BodyPublishers.noBody());
+        if (!"HEAD".equals(metodo)) {       // CORS no admite HEAD: con Origin respondería 403
+            pedido.header("Origin", "http://localhost:5173");
+        }
+        return http.send(pedido.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static String perfil(String nombre) {
@@ -150,6 +151,12 @@ class LimitesIT {
             assertThat(rechazo.body()).contains("\"codigo\":\"LIMITE_EXCEDIDO\"");
             assertThat(rechazo.headers().firstValue("Retry-After")).isPresent();
         }
+        // HEAD ejecuta la misma lectura: cuenta en el mismo tope.
+        assertThat(pedir("HEAD", variantes[0], "203.0.113.80").statusCode()).isEqualTo(429);
+        for (int i = 0; i < 3; i++) {
+            assertThat(pedir("HEAD", variantes[0], "203.0.113.82").statusCode()).isEqualTo(200);
+        }
+        assertThat(pedir("HEAD", variantes[0], "203.0.113.82").statusCode()).isEqualTo(429);
         // Otra IP no se ve afectada, y la misma IP sigue leyendo el resto de la API (otro nivel).
         assertThat(pedir("GET", variantes[0], "203.0.113.81").statusCode()).isEqualTo(200);
         assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.80").statusCode()).isEqualTo(404);

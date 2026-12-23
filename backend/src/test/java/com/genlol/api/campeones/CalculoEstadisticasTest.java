@@ -47,4 +47,18 @@ class CalculoEstadisticasTest {
         assertThat(vacio.winrate()).isNull();
         assertThat(vacio.posiciones()).hasSize(5);
     }
+
+    @Test
+    void sumaLasPartidasDeLasDosFuentesYDiceCuantasDelRolAplicadoVienenDeLaMuestra() {
+        var porRol = Map.of(Rol.MIDDLE, new Conteo(5, 3, 2), Rol.TOP, new Conteo(4, 1, 4));
+
+        var resultado = CalculoEstadisticas.calcular(new Filtros(7, null, null, null), porRol);
+        assertThat(resultado.rol()).isEqualTo(Rol.MIDDLE);
+        assertThat(resultado.partidas()).isEqualTo(5);
+        assertThat(resultado.partidasMuestra()).isEqualTo(2);
+        assertThat(CalculoEstadisticas.calcular(new Filtros(7, Rol.TOP, null, null), porRol).partidasMuestra())
+                .isEqualTo(4);
+        assertThat(CalculoEstadisticas.calcular(new Filtros(7, Rol.JUNGLE, null, null), porRol).partidasMuestra())
+                .isZero();
+    }
 }

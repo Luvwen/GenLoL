@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.never;
@@ -207,5 +208,70 @@ class ApexResumenServiceTest {
         verify(repositorio, times(4)).siguienteParaResumen(anyString(), any(), any());
         verify(repositorio, never()).guardarTurnoResumen(anyInt());
         verifyNoInteractions(riot);
+    }
+
+    private ApexResumenService conReceptor(ReceptorDePartidas receptor) {
+        return new ApexResumenService(riot, repositorio, reloj, true, TTL, LEASE, 10, 5, manual, receptor);
+    }
+
+    @Test
+    void entregaLosDetallesDespuesDeGuardarElResumen() {
+        when(repositorio.tomarCicloResumen(any(), any())).thenReturn(Optional.of(0));
+        when(repositorio.siguienteParaResumen("la2", AHORA, TTL)).thenReturn(Optional.of("p1"));
+        ids("p1", LA2, "LA2_1", "LA2_2");
+        partidas(LA2, "p1", 2, "TOP", 7);
+        ReceptorDePartidas receptor = mock(ReceptorDePartidas.class);
+
+        conReceptor(receptor).calcularSiCorresponde();
+        correrPendientes();
+
+        var orden = inOrder(riot, repositorio, receptor);
+        orden.verify(riot).idsDePartidasRankedSiHayCupo("p1", LA2, 10);
+        orden.verify(riot).partidaSiHayCupo("LA2_1", LA2);
+        orden.verify(riot).partidaSiHayCupo("LA2_2", LA2);
+        orden.verify(repositorio).guardarResumen(eq("p1"), any(), eq(AHORA));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ReceptorDePartidas.Descargada>> entregadas = ArgumentCaptor.forClass(List.class);
+        orden.verify(receptor).recibir(eq(LA2), entregadas.capture(), eq(true));
+        assertThat(entregadas.getValue()).extracting(ReceptorDePartidas.Descargada::id).containsExactly("LA2_1", "LA2_2");
+    }
+
+    @Test
+    void conElCicloCortadoAMitadEntregaLoDescargadoYElResumenSigueSinGuardarse() {
+        when(repositorio.tomarCicloResumen(any(), any())).thenReturn(Optional.of(0));
+        when(repositorio.siguienteParaResumen("la2", AHORA, TTL)).thenReturn(Optional.of("p1"));
+        ids("p1", LA2, idsDe(10));
+        partidas(LA2, "p1", 3, "TOP", 7);
+        ReceptorDePartidas receptor = mock(ReceptorDePartidas.class);
+        when(riot.partidaSiHayCupo("LA2_4", LA2)).thenReturn(Optional.empty());
+
+        conReceptor(receptor).calcularSiCorresponde();
+        correrPendientes();
+        when(riot.partidaSiHayCupo("LA2_4", LA2)).thenThrow(new RiotException.NoDisponible("HTTP 429", null, true));
+        conReceptor(receptor).calcularSiCorresponde();
+        correrPendientes();
+
+        verify(receptor, times(2)).recibir(eq(LA2), org.mockito.ArgumentMatchers.argThat(l -> l.size() == 3), eq(false));
+        verify(repositorio, never()).guardarResumen(anyString(), any(), any());
+        verify(repositorio, never()).registrarFallaResumen(anyString(), any());
+        verify(repositorio, never()).guardarTurnoResumen(anyInt());
+    }
+
+    @Test
+    void unaExcepcionDelReceptorNoCambiaElResultadoNiSumaFalla() {
+        when(repositorio.tomarCicloResumen(any(), any())).thenReturn(Optional.of(0));
+        when(repositorio.siguienteParaResumen("la2", AHORA, TTL)).thenReturn(Optional.of("p1"));
+        ids("p1", LA2, "LA2_1");
+        partidas(LA2, "p1", 1, "TOP", 7);
+        ApexResumenService servicio = conReceptor((region, descargadas, completo) -> {
+            throw new IllegalStateException("base");
+        });
+
+        servicio.calcularSiCorresponde();
+        correrPendientes();
+
+        verify(repositorio).guardarResumen(eq("p1"), any(), eq(AHORA));
+        verify(repositorio).guardarTurnoResumen(1);
+        verify(repositorio, never()).registrarFallaResumen(anyString(), any());
     }
 }

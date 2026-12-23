@@ -171,6 +171,33 @@ class RiotClientIT {
     }
 
     @Test
+    void laCronologiaDeBajaPrioridadNoEsperaNiReintentaYSinCupoNoLlama() {
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_69/timeline")).willReturn(okJson("""
+                {"metadata":{"matchId":"LA2_69"},"info":{"participants":[],"frames":[]}}""")));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_71/timeline")).willReturn(aResponse().withStatus(503)));
+        riot.stubFor(get(urlEqualTo("/lol/match/v5/matches/LA2_72/timeline"))
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "2")));
+        RiotClient cliente = cliente();
+
+        assertThat(cliente.cronologiaSiHayCupo("LA2_69", Plataforma.LA2).orElseThrow().metadata().matchId())
+                .isEqualTo("LA2_69");
+        assertThatThrownBy(() -> cliente.cronologiaSiHayCupo("LA2_70", Plataforma.LA2))
+                .isInstanceOf(RiotException.NoEncontrado.class);
+        assertThatThrownBy(() -> cliente.cronologiaSiHayCupo("../otra", Plataforma.LA2))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> cliente.cronologiaSiHayCupo("LA2_71", Plataforma.LA2))
+                .isInstanceOfSatisfying(RiotException.NoDisponible.class, e -> assertThat(e.frenado()).isFalse());
+        assertThatThrownBy(() -> cliente.cronologiaSiHayCupo("LA2_72", Plataforma.LA2))
+                .isInstanceOfSatisfying(RiotException.NoDisponible.class, e -> assertThat(e.frenado()).isTrue());
+        riot.verify(1, getRequestedFor(urlEqualTo("/lol/match/v5/matches/LA2_71/timeline")));
+        riot.verify(1, getRequestedFor(urlEqualTo("/lol/match/v5/matches/LA2_72/timeline")));
+        // El 429 frenó al cluster: ya no hay cupo y no se llama.
+        assertThat(cliente.cronologiaSiHayCupo("LA2_69", Plataforma.LA2)).isEmpty();
+        riot.verify(1, getRequestedFor(urlEqualTo("/lol/match/v5/matches/LA2_69/timeline")));
+        assertThat(reloj.esperas).isEmpty();
+    }
+
+    @Test
     void unaRespuestaQuePasaElTopeOQueNoSeEntiendeEsInvalidaSinReintentar() {
         String enorme = "{\"metadata\":{\"matchId\":\"LA2_71\"},\"relleno\":\"" + "x".repeat((int) RiotClient.MAXIMO_BYTES) + "\"}";
         String grande = "{\"metadata\":{\"matchId\":\"LA2_72\"},\"relleno\":\"" + "x".repeat((int) RiotClient.MAXIMO_BYTES - 100) + "\"}";
