@@ -45,8 +45,12 @@ _Avoid_: sync, refresh, sincronización
 ### Campeones
 
 **Estadísticas de campeón**:
-Cuántas Partidas y victorias tiene un campeón, por Rol, en las Partidas de Ranked Solo/Duo (sin Remakes) guardadas en GenLoL más las de la Muestra Apex, con filtros de tier y región. Describen nuestra muestra, no todo el juego.
+Cuántas Partidas y victorias tiene un campeón, por Rol, y sus runas, hechizos y Prioridad de habilidades más jugados, en las Partidas de Ranked Solo/Duo (sin Remakes) guardadas en GenLoL más las de la Muestra Apex, con filtros de tier y región. Describen nuestra muestra, no todo el juego.
 _Avoid_: tier list, meta, winrate global
+
+**Prioridad de habilidades**:
+El orden en que un campeón lleva Q, W y E al máximo (5 puntos) en una Partida. Se conoce si al menos dos llegaron; la tercera se deduce.
+_Avoid_: orden de habilidades (es la subida nivel por nivel), skill order, maxeo
 
 **Muestra Apex**:
 Las Partidas de Ranked Solo/Duo que el ciclo del Resumen Apex ya descarga, guardadas con sus 10 participantes (campeón, Rol, resultado, tier, runas, hechizos, habilidades y compras), sin PUUID ni Riot ID, para las estadísticas de campeón. Es seudónima: el id de la Partida permite saber en Riot quién la jugó. No son Partidas de GenLoL: no aparecen en ningún historial ni llevan Nota (ADR 0008).

@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,9 +24,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.genlol.api.modelo.Rol;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** La caché de las estadísticas, con el repositorio falso y un reloj que avanza a mano. */
@@ -52,6 +59,11 @@ class EstadisticasServiceTest {
     private final Reloj reloj = new Reloj();
     private final CampeonesRepositorio repositorio = mock(CampeonesRepositorio.class);
 
+    @BeforeEach
+    void ejecutarLasConsultasDentroDeLaFoto() {
+        when(repositorio.enLaMismaFoto(any())).thenAnswer(i -> i.<Supplier<?>>getArgument(0).get());
+    }
+
     private EstadisticasService servicio(int maximo) {
         return new EstadisticasService(repositorio, new CacheCampeonesProperties(maximo, Duration.ofMinutes(10)), reloj);
     }
@@ -62,6 +74,34 @@ class EstadisticasServiceTest {
 
     private void verificarConsultas(int campeonId, int veces) {
         verify(repositorio, times(veces)).porRol(campeonId, null, null);
+    }
+
+    @Test
+    void lasFilasSeLeenUnaVezDelRolAplicadoYSoloSiTienePartidas() {
+        when(repositorio.porRol(anyInt(), any(), any()))
+                .thenReturn(Map.of(Rol.TOP, new Conteo(1, 0), Rol.MIDDLE, new Conteo(2, 1)));
+        when(repositorio.porRol(99, null, null)).thenReturn(Map.of());
+        doAnswer(i -> {
+            i.<Consumer<FilaCampeon>>getArgument(4)
+                    .accept(new FilaCampeon(true, 14, 4, null, null, null, null, null, null));
+            return null;
+        }).when(repositorio).filas(anyInt(), any(), any(), any(), any());
+        var servicio = servicio(10);
+
+        var sinPartidas = servicio.estadisticas(campeon(99));
+        var rolSinPartidas = servicio.estadisticas(new Filtros(1, Rol.JUNGLE, null, null));
+        verify(repositorio, never()).filas(anyInt(), any(), any(), any(), any());
+        for (var vacia : List.of(sinPartidas, rolSinPartidas)) {
+            assertThat(vacia.hechizos().partidasConDato()).isZero();
+            assertThat(vacia.runas().principales()).isNull();
+            assertThat(vacia.habilidades().prioridad()).isNull();
+        }
+
+        var masJugado = servicio.estadisticas(campeon(1));
+        servicio.estadisticas(campeon(1));      // en caché: no vuelve a leer
+        verify(repositorio, times(1)).filas(eq(1), eq(Rol.MIDDLE), isNull(), isNull(), any());
+        assertThat(masJugado.hechizos().hechizo1()).isEqualTo(4);
+        assertThat(masJugado.hechizos().partidasConDato()).isEqualTo(1);
     }
 
     @Test

@@ -3,12 +3,14 @@ package com.genlol.api.campeones;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.genlol.api.apex.ApexResumenService;
+import com.genlol.api.modelo.Rol;
 
 import jakarta.annotation.PreDestroy;
 
@@ -66,10 +68,19 @@ class EstadisticasService {
     /** Sin Partidas en ningún Rol no se guarda: así ids inventados no desplazan entradas útiles. */
     Estadisticas estadisticas(Filtros filtros) {
         disparar();
-        return cache.obtener(filtros,
-                () -> CalculoEstadisticas.calcular(filtros,
-                        repositorio.porRol(filtros.campeonId(), filtros.tier(), filtros.region())),
+        return cache.obtener(filtros, () -> repositorio.enLaMismaFoto(() -> calcular(filtros)),
                 e -> e.posiciones().stream().anyMatch(p -> p.partidas() > 0));
+    }
+
+    /** Las filas del Rol aplicado se leen solo si hay Partidas en él. */
+    private Estadisticas calcular(Filtros filtros) {
+        Map<Rol, Conteo> porRol = repositorio.porRol(filtros.campeonId(), filtros.tier(), filtros.region());
+        Rol rol = CalculoEstadisticas.rolAplicado(filtros, porRol);
+        AcumuladorBloques bloques = new AcumuladorBloques();
+        if (rol != null && porRol.getOrDefault(rol, Conteo.CERO).partidas() > 0) {
+            repositorio.filas(filtros.campeonId(), rol, filtros.tier(), filtros.region(), bloques);
+        }
+        return CalculoEstadisticas.calcular(filtros, porRol, bloques);
     }
 
     /** En otro hilo y sin que ninguna falla llegue a la respuesta. */

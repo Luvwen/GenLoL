@@ -16,10 +16,37 @@ import com.genlol.api.modelo.Rol;
  * @param winrate   porcentaje de victorias (0 a 100, un decimal); nulo sin Partidas
  * @param partidasMuestra cuántas de las {@code partidas} del Rol aplicado vienen de la Muestra Apex (KAN-111)
  * @param posiciones siempre los 5 Roles, en orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY
+ * @param runas       página de runas más jugada en el Rol aplicado (KAN-107)
+ * @param hechizos    par de hechizos más jugado en el Rol aplicado
+ * @param habilidades prioridad de habilidades más jugada en el Rol aplicado
  */
 record Estadisticas(int campeonId, Rol rol, Tier tier, String region, int partidas, int victorias,
-        BigDecimal winrate, int partidasMuestra, List<Posicion> posiciones) {
+        BigDecimal winrate, int partidasMuestra, List<Posicion> posiciones, Runas runas, Hechizos hechizos,
+        Habilidades habilidades) {
 
     record Posicion(Rol rol, int partidas) {
+    }
+
+    /*
+     * En los tres bloques, partidas, victorias y winrate son los de la opción mostrada y partidasConDato, las
+     * Partidas con el dato completo de ese bloque. Sin ninguna: ceros, y winrate y contenido nulos.
+     */
+
+    /** @param secundarias de menor a mayor; las demás listas van en su orden */
+    record Runas(int partidas, int victorias, BigDecimal winrate, int partidasConDato, Integer estiloPrincipal,
+            List<Integer> principales, Integer estiloSecundario, List<Integer> secundarias, List<Integer> fragmentos) {
+    }
+
+    /** @param hechizo1 el de id menor de los dos */
+    record Hechizos(int partidas, int victorias, BigDecimal winrate, int partidasConDato, Integer hechizo1,
+            Integer hechizo2) {
+    }
+
+    /**
+     * @param prioridad Q, W y E (1, 2, 3) de la primera a la última en llegar al máximo
+     * @param niveles   18 posiciones, una por nivel (1 = Q ... 4 = R); nula donde ninguna Partida llegó
+     */
+    record Habilidades(int partidas, int victorias, BigDecimal winrate, int partidasConDato, List<Integer> prioridad,
+            List<Integer> niveles) {
     }
 }

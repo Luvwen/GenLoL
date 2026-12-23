@@ -32,6 +32,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
@@ -59,6 +60,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -407,6 +409,87 @@ class MuestraApexIT {
         assertThat(campeones.porRol(700701, null, null)).isEqualTo(Map.of(Rol.MIDDLE, new Conteo(1, 1, 0)));
         // La de la muestra no vuelve a entrar porque la guardada quede fuera del filtro.
         assertThat(campeones.porRol(700701, Tier.MASTER, null)).isEmpty();
+    }
+
+    private static final List<Integer> Q_W = List.of(1, 2, 3, 1, 1, 4, 1, 2, 1, 2, 4, 2, 2, 3, 3, 4, 3, 3);
+
+    private static PartidaParaMuestra.Participante conBuild(int campeon, boolean gano, int hechizo1, int hechizo2) {
+        return new PartidaParaMuestra.Participante("x", campeon, "MIDDLE", gano, hechizo1, hechizo2, 8000, 8400,
+                List.of(8005, 9111, 9104, 8014), List.of(8473, 8242), List.of(5008, 5010, 5001));
+    }
+
+    private void muestreadaConBuild(String riotId, int campeon, boolean gano, int hechizo1, int hechizo2) {
+        repositorio.guardar(riotId, "la2", LocalDate.of(2026, 12, 1), "16.24", List.of(new MuestraRepositorio.Fila(
+                conBuild(campeon, gano, hechizo1, hechizo2), null,
+                new PartidaParaMuestra.Build(Q_W, List.of()))), 1_000);
+    }
+
+    @Test
+    void losBloquesSumanLasDosFuentesYUnaPartidaRepetidaCuentaUnaVez() throws Exception {
+        int campeon = 700710;
+        guardada("LA2_83", "la2", campeon, true, null);      // guardada sin build: aporta solo hechizos
+        jdbc.update("UPDATE participante SET hechizo1 = 4, hechizo2 = 14 WHERE campeon_id = ?", campeon);
+        muestreadaConBuild("LA2_83", campeon, false, 4, 7);  // la misma Partida: no cuenta
+        muestreadaConBuild("LA2_84", campeon, false, 14, 4);
+        muestreadaConBuild("LA2_85", campeon, true, 4, 14);
+
+        var respuesta = json.readTree(pedir("/campeones/" + campeon + "/estadisticas").body());
+
+        assertThat(respuesta.get("partidas").asInt()).isEqualTo(3);
+        assertThat(respuesta.get("hechizos").get("partidasConDato").asInt()).isEqualTo(3);
+        assertThat(respuesta.get("hechizos").get("partidas").asInt()).isEqualTo(3);
+        assertThat(respuesta.get("hechizos").get("victorias").asInt()).isEqualTo(2);
+        for (String bloque : List.of("runas", "habilidades")) {
+            assertThat(respuesta.get(bloque).get("partidasConDato").asInt()).as(bloque).isEqualTo(2);
+            assertThat(respuesta.get(bloque).get("partidas").asInt()).as(bloque).isEqualTo(2);
+            assertThat(respuesta.get(bloque).get("victorias").asInt()).as(bloque).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void lasFilasLleganPorTandasYVenLaMismaFotoQueElConteo() {
+        int campeon = 700720;
+        jdbc.update("INSERT INTO muestra_partida (riot_id, region_codigo, dia) "
+                + "SELECT 'LA2_T' || n, 'la2', DATE '2026-12-01' FROM generate_series(1, 1200) n");
+        jdbc.update("INSERT INTO muestra_participante (muestra_partida_id, campeon_id, rol, gano) "
+                + "SELECT id, ?, 'MIDDLE', true FROM muestra_partida", campeon);
+        List<Integer> cursores = new ArrayList<>();
+        AtomicInteger filas = new AtomicInteger();
+
+        campeones.enLaMismaFoto(() -> {
+            assertThat(campeones.porRol(campeon, null, null).get(Rol.MIDDLE).partidas()).isEqualTo(1200);
+            // Otra conexión guarda una Partida entre las dos lecturas.
+            CompletableFuture.runAsync(() -> repositorio.guardar("LA2_86", "la2", LocalDate.of(2026, 12, 1), null,
+                    List.of(new MuestraRepositorio.Fila(conBuild(campeon, true, 4, 14), null, null)), 10_000)).join();
+            campeones.filas(campeon, Rol.MIDDLE, null, null, fila -> {
+                if (filas.getAndIncrement() == 0) {
+                    cursores.add(jdbc.queryForObject("SELECT count(*) FROM pg_cursors", Integer.class));
+                }
+            });
+            return null;
+        });
+
+        assertThat(filas).hasValue(1200);
+        // Hay un cursor abierto en la misma conexión: no se trajo todo de una vez.
+        assertThat(cursores).singleElement().satisfies(n -> assertThat(n).isPositive());
+        assertThat(campeones.porRol(campeon, null, null).get(Rol.MIDDLE).partidas()).isEqualTo(1201);
+    }
+
+    @Test
+    void laLecturaDeFilasTieneUnTopeTotalDeDosSegundos() {
+        muestreada("LA2_87", "la2", 700730, "MIDDLE", true, null);
+        muestreada("LA2_88", "la2", 700730, "MIDDLE", true, null);
+
+        assertThatThrownBy(() -> campeones.enLaMismaFoto(() -> {
+            campeones.filas(700730, Rol.MIDDLE, null, null, fila -> {
+                try {
+                    Thread.sleep(2_100);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            return null;
+        })).isInstanceOf(QueryTimeoutException.class);
     }
 
     @Test

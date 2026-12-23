@@ -2,6 +2,7 @@ package com.genlol.api.campeones;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 
@@ -13,20 +14,24 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * La muestra en su tope (20.000 Partidas): la lectura filtrada entra en los 2 s y se mide el tamaño por Partida
- * (ADR 0008). Cada Participante lleva 18 habilidades y 35 eventos de compra, como una Partida larga.
+ * La muestra en su tope (20.000 Partidas) más 3.000 guardadas con build y rango: el cálculo completo (conteo y
+ * lectura de filas) entra en los 2 s y se mide el tamaño por Partida (ADR 0008). Cada Participante de la muestra
+ * lleva 18 habilidades y 35 eventos de compra, como una Partida larga.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class MuestraRendimientoIT {
 
     private static final Logger log = LoggerFactory.getLogger(MuestraRendimientoIT.class);
     private static final int PARTIDAS = 20_000;
+    private static final int GUARDADAS = 3_000;
 
     @Test
     void conLaMuestraLlenaLaLecturaQuedaBajoDosSegundos() {
@@ -47,27 +52,37 @@ class MuestraRendimientoIT {
                     INSERT INTO muestra_participante
                     SELECT m.id, CASE WHEN i = 0 AND (m.id / 4) % 2 = 0 THEN 1 ELSE 2 + (m.id + i * 17) % 170 END,
                            (ARRAY['TOP','JUNGLE','MIDDLE','BOTTOM','UTILITY'])[i % 5 + 1], i < 5,
-                           CASE WHEN i < 6 THEN 'MASTER' END, 4, 14, 8000, 8400,
-                           '{8005,9111,9104,8014}', '{8473,8242}', '{5008,5010,5001}',
-                           (SELECT array_agg((g % 4 + 1)::smallint) FROM generate_series(1, 18) g),
+                           CASE WHEN i < 6 THEN 'MASTER' END, 4, 7 + (m.id % 3)::int * 7, 8000, 8400,
+                           ARRAY[8001 + (m.id % 40)::int, 9111, 9104, 8014], ARRAY[8473, 8242 + (m.id % 7)::int],
+                           '{5008,5010,5001}',
+                           CASE WHEN m.id % 3 = 0 THEN '{3,1,2,3,3,4,3,1,3,1,4,1,1,2,2,4,2,2}'::smallint[]
+                                ELSE '{1,2,3,1,1,4,1,2,1,2,4,2,2,3,3,4,3,3}'::smallint[] END,
                            (SELECT array_agg(g * 50) FROM generate_series(1, 35) g),
                            (SELECT array_agg(1000 + g * 13) FROM generate_series(1, 35) g),
                            (SELECT array_agg(g % 9 = 0) FROM generate_series(1, 35) g)
                       FROM muestra_partida m CROSS JOIN generate_series(0, 9) i""");
             jdbc.execute("VACUUM ANALYZE");
-
             long bytes = jdbc.queryForObject("SELECT pg_total_relation_size('muestra_partida') "
                     + "+ pg_total_relation_size('muestra_participante')", Long.class);
             long base = jdbc.queryForObject("SELECT pg_database_size(current_database())", Long.class);
-            var repositorio = new CampeonesRepositorio(jdbc);
+            var tm = new DataSourceTransactionManager(datos);
+            sembrarGuardadas(jdbc, new TransactionTemplate(tm));
+            jdbc.execute("VACUUM ANALYZE");
+            var servicio = new EstadisticasService(new CampeonesRepositorio(jdbc, tm),
+                    new CacheCampeonesProperties(10, Duration.ofMinutes(10)), Clock.systemUTC());
             Duration peor = Duration.ZERO;
             for (var filtro : new Object[][] {{null, null}, {null, Plataforma.LA2}, {Tier.MASTER, null},
                     {Tier.MASTER, Plataforma.LA2}}) {
                 long inicio = System.nanoTime();
-                var porRol = repositorio.porRol(1, (Tier) filtro[0], (Plataforma) filtro[1]);
+                var resultado = servicio.estadisticas(
+                        new Filtros(1, null, (Tier) filtro[0], (Plataforma) filtro[1]));
                 Duration duracion = Duration.ofNanos(System.nanoTime() - inicio);
-                assertThat(porRol).isNotEmpty();
-                log.info("Muestra llena: tier={} región={} lectura={} ms", filtro[0], filtro[1], duracion.toMillis());
+                assertThat(resultado.runas().partidasConDato()).isPositive();
+                assertThat(resultado.hechizos().partidasConDato()).isEqualTo(resultado.partidas());
+                assertThat(resultado.habilidades().partidasConDato()).isEqualTo(resultado.partidas());
+                assertThat(resultado.partidas()).isGreaterThan(resultado.partidasMuestra());
+                log.info("Muestra llena: tier={} región={} filas={} cálculo={} ms", filtro[0], filtro[1],
+                        resultado.partidas(), duracion.toMillis());
                 peor = duracion.compareTo(peor) > 0 ? duracion : peor;
             }
             log.info("Muestra llena: {} bytes por partida, muestra {} MB, base vacía {} MB, base llena {} MB",
@@ -75,5 +90,34 @@ class MuestraRendimientoIT {
             assertThat(peor).isLessThan(Duration.ofSeconds(2));
             assertThat(base).isLessThan(350L * 1_048_576);
         }
+    }
+
+    /** Partidas guardadas con el campeón 1 en TOP (su Rol en la muestra), con build; los 5.000 Perfiles tienen rango MASTER. */
+    private static void sembrarGuardadas(JdbcTemplate jdbc, TransactionTemplate tx) {
+        jdbc.update("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) "
+                + "SELECT 'rend-' || n, 'la2', 'n' || n, 't' FROM generate_series(1, 5000) n");
+        jdbc.update("INSERT INTO rango_registro (perfil_id, cola_id, tier_codigo, division, lp, victorias, derrotas, "
+                + "registrado_en) SELECT p.id, 420, 'MASTER', 'I', 0, 0, 0, now() - make_interval(days => d) "
+                + "FROM perfil p CROSS JOIN generate_series(1, 3) d");
+        // En una transacción: el trigger diferido exige los 10 Participantes al confirmar.
+        tx.executeWithoutResult(estado -> {
+            jdbc.update("INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, duracion_segundos, "
+                    + "version_juego) SELECT 'REND_' || n, (ARRAY['la1','la2','na1','br1'])[n % 4 + 1], 420, "
+                    + "TIMESTAMPTZ '2026-12-01 12:00Z', 1800, '16.24' FROM generate_series(1, ?) n", GUARDADAS);
+            jdbc.update("""
+                    INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, asesinatos,
+                        muertes, asistencias, cs, oro, dano_campeones, puntaje_vision, dano_objetivos, torres, dragones,
+                        barones, hechizo1, hechizo2, estilo_secundario)
+                    SELECT pa.id, (SELECT min(id) FROM perfil) + (pa.id * 10 + i) % 5000, 100 + 100 * (i / 5),
+                           (ARRAY['TOP','JUNGLE','MIDDLE','BOTTOM','UTILITY'])[i % 5 + 1],
+                           CASE WHEN i = 0 THEN 1 ELSE 2 + i END, i < 5, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 4, 14, 8400
+                      FROM partida pa CROSS JOIN generate_series(0, 9) i""");
+        });
+        jdbc.update("""
+                INSERT INTO participante_build (participante_id, estilo_principal, runas_principales, runas_secundarias,
+                    fragmentos, habilidades)
+                SELECT id, 8000, ARRAY[8001 + (partida_id % 40)::int, 9111, 9104, 8014], '{8473,8242}',
+                       '{5008,5010,5001}', '{1,2,3,1,1,4,1,2,1,2,4,2,2,3,3,4,3,3}'
+                  FROM participante""");
     }
 }
