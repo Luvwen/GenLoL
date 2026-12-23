@@ -302,8 +302,22 @@ describe('página del campeón (KAN-110): datos', () => {
       ['Item 3020', 'Item 6655', 'Item 3089'],
     ])
     expect(cores[0]).toHaveTextContent('66,7%de victorias12 de 31 partidasMuestra chica')
-    expect(cores[1]).toHaveTextContent('42,9%de victorias7 de 31 partidas')
-    expect(cores[2]).toHaveTextContent('0,0%de victorias1 de 31 partidas')
+    expect(cores[1]).toHaveTextContent('42,9%de victorias7 de 31 partidasMuestra chica')
+    expect(cores[2]).toHaveTextContent('0,0%de victorias1 de 31 partidasMuestra chica')
+  })
+
+  it('desde 20 partidas un core no lleva muestra chica', async () => {
+    const base = estadisticas().items
+    const core = { ...base.cores.opciones[0], victorias: 10, winrate: 50 }
+    const opciones = [
+      { ...core, partidas: 20 },
+      { ...core, items: [6655, 4645, 3020], partidas: 19 },
+    ]
+    responder = () => json(estadisticas({ items: { ...base, cores: { partidasConDato: 39, opciones } } }))
+    montar()
+    const cores = (await panel('Objetos')).querySelectorAll('.ficha-cores__core')
+    expect(cores[0]).not.toHaveTextContent('Muestra chica')
+    expect(cores[1]).toHaveTextContent('Muestra chica')
   })
 
   it('con menos de tres cores muestra los que hay, sin huecos', async () => {
@@ -356,6 +370,9 @@ describe('página del campeón (KAN-110): datos', () => {
     await panel('Runas')
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(await panel('Runes')).toHaveTextContent('61.1%win rate18 of 37 games')
+    const items = screen.getByRole('region', { name: 'Items' })
+    expect(within(items).getByRole('heading', { name: 'First three completed items' })).toBeInTheDocument()
+    expect(items.querySelector('.ficha-cores__core')).toHaveTextContent('66.7%win rate12 of 31 gamesSmall sample')
     expect(screen.getByRole('region', { name: 'Abilities' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Rank' })).toHaveDisplayValue('All ranks')
     expect(screen.getByRole('combobox', { name: 'Server' })).toBeInTheDocument()

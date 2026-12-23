@@ -140,16 +140,21 @@ class ItemsIT {
     }
 
     private void muestreada(int campeon, String region, String tier, boolean gano, String eventos) {
+        muestreada("ITEMS_M" + PARTIDAS.incrementAndGet(), campeon, region, tier, gano, eventos);
+    }
+
+    private void muestreada(String riotId, int campeon, String region, String tier, boolean gano, String eventos) {
         long partida = jdbc.queryForObject("INSERT INTO muestra_partida (riot_id, region_codigo, dia, parche) "
                 + "VALUES (?, ?, DATE '2026-12-01', '16.24') RETURNING id", Long.class,
-                "ITEMS_M" + PARTIDAS.incrementAndGet(), region);
+                riotId, region);
         String[] a = eventos == null ? new String[3] : arreglos(eventos);
         jdbc.update("INSERT INTO muestra_participante (muestra_partida_id, campeon_id, rol, gano, tier_codigo, "
                 + "evento_segundos, evento_items, evento_ventas) VALUES (?, ?, 'MIDDLE', ?, ?, CAST(? AS integer[]), "
                 + "CAST(? AS integer[]), CAST(? AS boolean[]))", partida, campeon, gano, tier, a[0], a[1], a[2]);
     }
 
-    private void guardada(int campeon, boolean gano, String eventos) {
+    /** Devuelve el id de Riot de la Partida. */
+    private String guardada(int campeon, boolean gano, boolean remake, String eventos) {
         int numero = PARTIDAS.incrementAndGet();
         String prefijo = "camp-items-" + numero + "-";
         jdbc.update("INSERT INTO perfil (puuid, region_codigo, nombre_juego, etiqueta) "
@@ -157,8 +162,9 @@ class ItemsIT {
         // En una transacción: el trigger diferido exige los 10 Participantes al confirmar.
         tx.executeWithoutResult(estado -> {
             long partida = jdbc.queryForObject("INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, "
-                    + "duracion_segundos, version_juego) VALUES (?, 'la2', 420, ?, 1800, '16.24') RETURNING id",
-                    Long.class, "ITEMS_G" + numero, Timestamp.from(Instant.parse("2026-12-01T12:00:00Z")));
+                    + "duracion_segundos, version_juego, es_remake) VALUES (?, 'la2', 420, ?, 1800, '16.24', ?) "
+                    + "RETURNING id", Long.class, "ITEMS_G" + numero,
+                    Timestamp.from(Instant.parse("2026-12-01T12:00:00Z")), remake);
             jdbc.update("""
                     INSERT INTO participante (partida_id, perfil_id, equipo, rol, campeon_id, gano, asesinatos,
                         muertes, asistencias, cs, oro, dano_campeones, puntaje_vision, dano_objetivos, torres, dragones,
@@ -172,6 +178,7 @@ class ItemsIT {
                     + "evento_ventas) SELECT id, CAST(? AS integer[]), CAST(? AS integer[]), CAST(? AS boolean[]) "
                     + "FROM participante WHERE partida_id = ? AND campeon_id = ?", a[0], a[1], a[2], partida, campeon);
         });
+        return "ITEMS_G" + numero;
     }
 
     private JsonNode leer(int campeon, String consulta) throws Exception {
@@ -194,7 +201,7 @@ class ItemsIT {
     void elContratoCompletoSumaGuardadasYMuestra() throws Exception {
         ddragonBien(0);
         int campeon = 810001;
-        guardada(campeon, true, LARGA);
+        guardada(campeon, true, false, LARGA);
         muestreada(campeon, "la2", "MASTER", false, LARGA);
         muestreada(campeon, "la2", "MASTER", true, "3:1036 500:3031 600:3006 700:3003");
 
@@ -212,13 +219,26 @@ class ItemsIT {
     }
 
     @Test
+    void losCoresCuentanUnaVezLaPartidaRepetidaComoGuardadaYNoLosRemakes() throws Exception {
+        ddragonBien(0);
+        int campeon = 810006;
+        String repetida = guardada(campeon, true, false, "500:3031 600:3006 700:3003");
+        muestreada(repetida, campeon, "la2", "MASTER", false, "500:3006 600:3031 700:3003");
+        guardada(campeon, false, true, "500:3003 600:3006 700:3031");
+
+        assertThat(leer(campeon, "").get("cores")).isEqualTo(esperado("""
+                {"partidasConDato":1,"opciones":[
+                  {"items":[3031,3006,3003],"partidas":1,"victorias":1,"winrate":100.0}]}"""));
+    }
+
+    @Test
     void losFiltrosLasPartidasSinBuildYLaCombinacionVacia() throws Exception {
         ddragonBien(0);
         int campeon = 810002;
         muestreada(campeon, "la2", "MASTER", true, "3:1055 500:3031 600:3006 700:3003");
         muestreada(campeon, "la2", "MASTER", true, null);                    // sin eventos
-        muestreada(campeon, "la1", "MASTER", false, "3:1036 500:3020");
-        muestreada(campeon, "la2", "CHALLENGER", false, "3:1036 500:3020");
+        muestreada(campeon, "la1", "MASTER", false, "3:1036 500:3020 600:3031 700:3003");
+        muestreada(campeon, "la2", "CHALLENGER", false, "3:1036 500:3003 600:3020 700:3031");
 
         JsonNode filtrada = leer(campeon, "?rol=MIDDLE&tier=MASTER&region=la2");
         assertThat(filtrada.get("iniciales").get("partidasConDato").asInt()).isEqualTo(1);

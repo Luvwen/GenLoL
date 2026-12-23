@@ -129,7 +129,7 @@ for (const idioma of ['es', 'en']) {
       await page.goto('/campeones/103')
       const objetos = panel(page, idioma === 'es' ? 'Objetos' : 'Items')
       await expect(objetos.locator('.ficha-cores .icono')).toHaveCount(9)
-      await expect(objetos.locator('.ficha-cores__core')).toContainText(['58', '51', '47'])
+      await expect(objetos.locator('.ficha-cores__core')).toContainText(idioma === 'es' ? ['214 de 903 partidas', '131 de 903 partidas', '17 de 903 partidas'] : ['214 of 903 games', '131 of 903 games', '17 of 903 games'])
       const [{ left, right }] = await cajas(page, '.ficha-panel--objetos')
       // Íconos, flechas y cifras de cada core, y los renglones entre sí.
       const partes = await cajas(page, '.ficha-cores .icono, .ficha-cores .ficha-objetos__flecha, .ficha-cores .ficha-resumen')
