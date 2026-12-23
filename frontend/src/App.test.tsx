@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { reiniciarCatalogo } from './api/dataDragon'
 import App from './App'
 
 const NO_RETRIES: readonly number[] = []
@@ -11,6 +12,7 @@ function mockFetch(impl: () => Promise<Response>) {
 describe('App', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    reiniciarCatalogo()
     localStorage.clear()
     window.history.pushState({}, '', '/')
   })
@@ -32,6 +34,29 @@ describe('App', () => {
     render(<App retryDelaysMs={NO_RETRIES} />)
 
     expect(await screen.findByText('Sin conexión')).toBeInTheDocument()
+  })
+
+  it('la ruta /campeones es diferida y muestra la grilla dentro del layout (KAN-109)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('versions.json')) return new Response(JSON.stringify(['26.23.1']))
+        if (url.endsWith('champion.json'))
+          return new Response(JSON.stringify({ data: { Ahri: { key: '103', id: 'Ahri', name: 'Ahri' } } }))
+        return new Response(JSON.stringify({ status: 'UP' }))
+      }),
+    )
+    window.history.pushState({}, '', '/campeones')
+
+    render(<App retryDelaysMs={NO_RETRIES} />)
+
+    // Antes de que llegue el código de la página: el layout y la carga, sin su título.
+    expect(screen.getByRole('link', { name: 'GenLoL' })).toBeInTheDocument()
+    expect(screen.getByText('Cargando…')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Campeones' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Campeones' })).toBeInTheDocument()
+    expect(await screen.findByText('Ahri')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Campeones' })).toHaveAttribute('aria-current', 'page')
   })
 
   it.each([

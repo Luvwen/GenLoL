@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -61,6 +61,16 @@ for (const ancho of [360, 1440]) {
   })
 }
 
+async function simularDataDragon(page: Page) {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPwiq3CihiGlgQAL2xIQbUbghwAAAAASUVORK5CYII=', 'base64')
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => {
+    const url = r.request().url()
+    if (url.endsWith('versions.json')) return r.fulfill({ json: ['26.23.1'] })
+    if (url.endsWith('champion.json')) return r.fulfill({ json: { data: { Ahri: { key: '103', id: 'Ahri', name: 'Ahri' } } } })
+    return r.fulfill({ status: 200, contentType: 'image/png', body: png })
+  })
+}
+
 // La CSP real vive en render.yaml (cabecera de Render); vite preview no la manda, así que se la agrega acá.
 const CSP = (readFileSync(resolve('../render.yaml'), 'utf8').match(/Content-Security-Policy\s+value: "([^"]+)"/) ?? [])[1]
 
@@ -82,9 +92,15 @@ for (const ancho of [360, 1440]) {
     })
     await page.setViewportSize({ width: ancho, height: 800 })
 
-    for (const ruta of ['/', '/privacidad']) {
+    for (const ruta of ['/', '/privacidad', '/campeones']) {
+      // Con Data Dragon simulado (no abortado) se cargan imágenes de ese host: img-src se prueba de verdad.
+      if (ruta === '/campeones') await simularDataDragon(page)
       await page.goto(ruta)
       await expect(page.locator('h1').first()).toBeVisible()
+      if (ruta === '/campeones') {
+        const icono = page.getByRole('tabpanel').locator('img').first()
+        await expect.poll(() => icono.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+      }
       const violaciones = await page.evaluate(() => (window as unknown as { violacionesCsp: string[] }).violacionesCsp)
       // connect-src se ignora: en local la API está en localhost, no en el host de dev que permite la CSP.
       expect(violaciones.filter((v) => !v.startsWith('connect-src'))).toEqual([])
