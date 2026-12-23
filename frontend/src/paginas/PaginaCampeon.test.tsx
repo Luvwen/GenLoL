@@ -558,10 +558,20 @@ describe('página del campeón (KAN-116): categoría, pick rate y ban rate', () 
   })
 
   it.each([
+    [null, 'Sobre 1 partida'],
+    ['GOLD', 'Por partida. Base: 1 participación del rango, 10 por partida'],
+  ])('con una sola partida en la base del pick rate va en singular (rango %s)', async (tier, texto) => {
+    responder = () => json(estadisticas({ tier, basePickRate: 1 }))
+    montar(tier ? `/campeones/103?tier=${tier}` : undefined)
+    await panel('Runas')
+    expect(medidas().children[1]).toHaveTextContent(new RegExp(`${texto}$`))
+  })
+
+  it.each([
     ['ausentes', { pickRate: undefined, basePickRate: undefined, banRate: undefined, categoria: undefined }],
     ['mal formados', { pickRate: '8', banRate: 120, categoria: { letra: '<b>', puntaje: 90, campeonesComparados: 24, usaBanRate: true } }],
     ['incompletos', { pickRate: null, banRate: null, categoria: { letra: 'A', puntaje: 70, campeonesComparados: 24 } }],
-    ['que no cuadran', { pickRate: 101, partidasConBaneo: 201, categoria: { letra: 'A', puntaje: null, campeonesComparados: 24 } }],
+    ['que no cuadran', { pickRate: 101, partidasConBaneo: 201, categoria: { letra: 'A', puntaje: null, campeonesComparados: 24, usaBanRate: true } }],
   ])('con los campos %s quedan no disponibles y el resto funciona', async (_, cambios) => {
     responder = () => json(estadisticas(cambios))
     montar()

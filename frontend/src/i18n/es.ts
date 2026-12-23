@@ -336,7 +336,7 @@ export const es = {
   'campeon.categoriaComparables': 'Hay menos de 10 campeones para comparar en la posición',
   'campeon.categoriaAyuda': 'Cómo se calcula la categoría',
   'campeon.categoriaFormula':
-    'Compara el winrate (50%), el pick rate (30%) y el ban rate (20%) con los de los campeones que tienen 20 partidas o más en la misma posición y con los mismos filtros: el puntaje dice a qué parte de ellos supera. Con pocas partidas, el winrate se acerca al 50% para que una racha no pese de más. Cuando no hay datos suficientes de baneos o se filtra por rango, pesan solo el winrate (62,5%) y el pick rate (37,5%).',
+    'Compara el winrate (50%), el pick rate (30%) y el ban rate (20%) con los de los campeones que tienen 20 partidas o más en la misma posición y con los mismos filtros: en cada cifra se mide a qué parte de ellos supera, y el puntaje es el promedio con esos pesos. Con pocas partidas, el winrate se acerca al 50% para que una racha no pese de más. Cuando no hay datos suficientes de baneos o se filtra por rango, pesan solo el winrate (62,5%) y el pick rate (37,5%).',
   'campeon.categoriaCortes': 'S: 80 puntos o más. A: desde 65. B: desde 45. C: desde 30. D: menos de 30.',
   'campeon.pickRate': 'Pick rate',
   'campeon.pickBase': 'Sobre {n} partidas',

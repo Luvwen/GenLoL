@@ -337,7 +337,7 @@ export const en: Diccionario = {
   'campeon.categoriaComparables': 'There are fewer than 10 champions to compare in this position',
   'campeon.categoriaAyuda': 'How the grade is calculated',
   'campeon.categoriaFormula':
-    'It compares win rate (50%), pick rate (30%) and ban rate (20%) with those of the champions that have 20 or more games in the same position and with the same filters: the score tells what share of them it beats. With few games, win rate moves toward 50% so a streak does not weigh too much. When there is not enough ban data or a rank filter is on, only win rate (62.5%) and pick rate (37.5%) count.',
+    'It compares win rate (50%), pick rate (30%) and ban rate (20%) with those of the champions that have 20 or more games in the same position and with the same filters: each figure measures what share of them it beats, and the score is the average with those weights. With few games, win rate moves toward 50% so a streak does not weigh too much. When there is not enough ban data or a rank filter is on, only win rate (62.5%) and pick rate (37.5%) count.',
   'campeon.categoriaCortes': 'S: 80 points or more. A: from 65. B: from 45. C: from 30. D: below 30.',
   'campeon.pickRate': 'Pick rate',
   'campeon.pickBase': 'Out of {n} games',
