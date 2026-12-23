@@ -1,11 +1,13 @@
 package com.genlol.api.campeones;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Partidas y victorias por opción (una lista de ids) y la más jugada. En empate: más victorias y después los ids
+ * Partidas y victorias por opción (una lista de ids) y las más jugadas. En empate: más victorias y después los ids
  * menores, comparados en orden lexicográfico. Puro.
  */
 final class Recuento {
@@ -39,6 +41,18 @@ final class Recuento {
             }
         }
         return ids == null ? null : new Opcion(ids, new Conteo(mejor[0], mejor[1]));
+    }
+
+    /** Las {@code cuantas} más jugadas, en orden, sin las que tengan algún id de {@code excluidos}. */
+    List<Opcion> masJugadas(int cuantas, Set<Integer> excluidos) {
+        Comparator<Map.Entry<List<Integer>, int[]>> orden = (una, otra) -> una.getKey().equals(otra.getKey()) ? 0
+                : gana(una.getKey(), una.getValue(), otra.getKey(), otra.getValue()) ? -1 : 1;
+        return opciones.entrySet().stream()
+                .filter(o -> o.getKey().stream().noneMatch(excluidos::contains))
+                .sorted(orden)
+                .limit(cuantas)
+                .map(o -> new Opcion(o.getKey(), new Conteo(o.getValue()[0], o.getValue()[1])))
+                .toList();
     }
 
     private static boolean gana(List<Integer> ids, int[] cuenta, List<Integer> otros, int[] otra) {

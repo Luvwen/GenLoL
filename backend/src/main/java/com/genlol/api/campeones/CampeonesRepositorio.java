@@ -4,6 +4,7 @@ import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -130,11 +131,13 @@ class CampeonesRepositorio {
     void filas(int campeonId, Rol rol, Tier tier, Plataforma region, Consumer<FilaCampeon> consumidor) {
         String sql = """
                 SELECT p.gano, p.hechizo1, p.hechizo2, b.estilo_principal, b.runas_principales, p.estilo_secundario,
-                       b.runas_secundarias, b.fragmentos, b.habilidades
+                       b.runas_secundarias, b.fragmentos, b.habilidades, b.evento_segundos, b.evento_items,
+                       b.evento_ventas
                 """ + GUARDADAS + CON_BUILD + dondeGuardadas(tier, region) + " AND p.rol = :rol\n" + """
                  UNION ALL
                 SELECT mp.gano, mp.hechizo1, mp.hechizo2, mp.estilo_principal, mp.runas_principales,
-                       mp.estilo_secundario, mp.runas_secundarias, mp.fragmentos, mp.habilidades
+                       mp.estilo_secundario, mp.runas_secundarias, mp.fragmentos, mp.habilidades, mp.evento_segundos,
+                       mp.evento_items, mp.evento_ventas
                 """ + MUESTRA + filtrosDeMuestra(tier, region) + " AND mp.rol = :rol\n";
         Map<String, Object> parametros = parametros(campeonId, tier, region);
         parametros.put("rol", rol.name());
@@ -170,7 +173,24 @@ class CampeonesRepositorio {
     private static FilaCampeon fila(ResultSet rs) throws SQLException {
         return new FilaCampeon(rs.getBoolean("gano"), entero(rs, "hechizo1"), entero(rs, "hechizo2"),
                 entero(rs, "estilo_principal"), lista(rs, "runas_principales"), entero(rs, "estilo_secundario"),
-                lista(rs, "runas_secundarias"), lista(rs, "fragmentos"), lista(rs, "habilidades"));
+                lista(rs, "runas_secundarias"), lista(rs, "fragmentos"), lista(rs, "habilidades"),
+                eventos(rs));
+    }
+
+    /** Nulos sin dato. Los CHECK de la base aseguran que los tres arreglos vienen juntos y con el mismo largo. */
+    private static List<FilaCampeon.Evento> eventos(ResultSet rs) throws SQLException {
+        List<Integer> segundos = lista(rs, "evento_segundos");
+        List<Integer> items = lista(rs, "evento_items");
+        Array ventas = rs.getArray("evento_ventas");
+        if (segundos == null || items == null || ventas == null) {
+            return null;
+        }
+        Object[] vendidos = (Object[]) ventas.getArray();
+        List<FilaCampeon.Evento> eventos = new ArrayList<>(segundos.size());
+        for (int i = 0; i < segundos.size(); i++) {
+            eventos.add(new FilaCampeon.Evento(segundos.get(i), items.get(i), (Boolean) vendidos[i]));
+        }
+        return eventos;
     }
 
     private static Integer entero(ResultSet rs, String columna) throws SQLException {

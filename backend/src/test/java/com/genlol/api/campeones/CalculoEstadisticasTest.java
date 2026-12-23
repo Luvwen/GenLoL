@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class CalculoEstadisticasTest {
 
     private static Estadisticas calcular(Filtros filtros, Map<Rol, Conteo> porRol) {
-        return CalculoEstadisticas.calcular(filtros, porRol, new AcumuladorBloques());
+        return CalculoEstadisticas.calcular(filtros, porRol, new AcumuladorBloques(null));
     }
 
     @Test

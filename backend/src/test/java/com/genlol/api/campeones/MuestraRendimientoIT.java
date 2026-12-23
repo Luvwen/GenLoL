@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import com.genlol.api.benchmark.Tier;
 import com.genlol.api.riot.Plataforma;
@@ -24,7 +27,7 @@ import org.testcontainers.utility.DockerImageName;
 /**
  * La muestra en su tope (20.000 Partidas) más 3.000 guardadas con build y rango: el cálculo completo (conteo y
  * lectura de filas) entra en los 2 s y se mide el tamaño por Partida (ADR 0008). Cada Participante de la muestra
- * lleva 18 habilidades y 35 eventos de compra, como una Partida larga.
+ * lleva 18 habilidades y 35 eventos de compra, como una Partida larga; las guardadas, también.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class MuestraRendimientoIT {
@@ -58,7 +61,8 @@ class MuestraRendimientoIT {
                            CASE WHEN m.id % 3 = 0 THEN '{3,1,2,3,3,4,3,1,3,1,4,1,1,2,2,4,2,2}'::smallint[]
                                 ELSE '{1,2,3,1,1,4,1,2,1,2,4,2,2,3,3,4,3,3}'::smallint[] END,
                            (SELECT array_agg(g * 50) FROM generate_series(1, 35) g),
-                           (SELECT array_agg(1000 + g * 13) FROM generate_series(1, 35) g),
+                           (SELECT array_agg(1000 + ((g + m.id % 7) % 35 + 1) * 13 ORDER BY g)
+                              FROM generate_series(1, 35) g),
                            (SELECT array_agg(g % 9 = 0) FROM generate_series(1, 35) g)
                       FROM muestra_partida m CROSS JOIN generate_series(0, 9) i""");
             jdbc.execute("VACUUM ANALYZE");
@@ -69,7 +73,8 @@ class MuestraRendimientoIT {
             sembrarGuardadas(jdbc, new TransactionTemplate(tm));
             jdbc.execute("VACUUM ANALYZE");
             var servicio = new EstadisticasService(new CampeonesRepositorio(jdbc, tm),
-                    new CacheCampeonesProperties(10, Duration.ofMinutes(10)), Clock.systemUTC());
+                    new CacheCampeonesProperties(10, Duration.ofMinutes(10)), () -> Optional.of(catalogo()),
+                    Clock.systemUTC());
             Duration peor = Duration.ZERO;
             for (var filtro : new Object[][] {{null, null}, {null, Plataforma.LA2}, {Tier.MASTER, null},
                     {Tier.MASTER, Plataforma.LA2}}) {
@@ -80,6 +85,9 @@ class MuestraRendimientoIT {
                 assertThat(resultado.runas().partidasConDato()).isPositive();
                 assertThat(resultado.hechizos().partidasConDato()).isEqualTo(resultado.partidas());
                 assertThat(resultado.habilidades().partidasConDato()).isEqualTo(resultado.partidas());
+                assertThat(resultado.items().iniciales().partidasConDato()).isEqualTo(resultado.partidas());
+                assertThat(resultado.items().core().partidasConDato()).isEqualTo(resultado.partidas());
+                assertThat(resultado.items().opciones()).allSatisfy(o -> assertThat(o.items()).hasSize(3));
                 assertThat(resultado.partidas()).isGreaterThan(resultado.partidasMuestra());
                 log.info("Muestra llena: tier={} región={} filas={} cálculo={} ms", filtro[0], filtro[1],
                         resultado.partidas(), duracion.toMillis());
@@ -90,6 +98,12 @@ class MuestraRendimientoIT {
             assertThat(peor).isLessThan(Duration.ofSeconds(2));
             assertThat(base).isLessThan(350L * 1_048_576);
         }
+    }
+
+    /** Reconoce como completos la mitad de los ids sembrados (1000 + g * 13). */
+    private static CatalogoItems catalogo() {
+        return new CatalogoItems(IntStream.rangeClosed(1, 35).filter(g -> g % 2 == 0).map(g -> 1000 + g * 13)
+                .boxed().collect(Collectors.toSet()));
     }
 
     /** Partidas guardadas con el campeón 1 en TOP (su Rol en la muestra), con build; los 5.000 Perfiles tienen rango MASTER. */
@@ -115,9 +129,13 @@ class MuestraRendimientoIT {
         });
         jdbc.update("""
                 INSERT INTO participante_build (participante_id, estilo_principal, runas_principales, runas_secundarias,
-                    fragmentos, habilidades)
+                    fragmentos, habilidades, evento_segundos, evento_items, evento_ventas)
                 SELECT id, 8000, ARRAY[8001 + (partida_id % 40)::int, 9111, 9104, 8014], '{8473,8242}',
-                       '{5008,5010,5001}', '{1,2,3,1,1,4,1,2,1,2,4,2,2,3,3,4,3,3}'
+                       '{5008,5010,5001}', '{1,2,3,1,1,4,1,2,1,2,4,2,2,3,3,4,3,3}',
+                       (SELECT array_agg(g * 50) FROM generate_series(1, 35) g),
+                       (SELECT array_agg(1000 + ((g + partida_id % 7) % 35 + 1) * 13 ORDER BY g)
+                          FROM generate_series(1, 35) g),
+                       (SELECT array_agg(g % 9 = 0) FROM generate_series(1, 35) g)
                   FROM participante""");
     }
 }

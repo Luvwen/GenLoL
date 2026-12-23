@@ -125,7 +125,7 @@ Node ≥ 24.
 | Servicio | Uso | Plan |
 | --- | --- | --- |
 | Riot Games API (Account-v1, Match-v5) | Origen de los datos de juego. | Development key. |
-| Data Dragon (Riot) | Nombres e imágenes de campeones, cargados desde el navegador. | Público. |
+| Data Dragon (Riot) | Nombres e imágenes de campeones, cargados desde el navegador; el catálogo de ítems, desde la API (KAN-108). | Público. |
 | Render | API (Docker) y sitio estático, región EE. UU. | Free. |
 | Neon | Postgres 18 administrado, región EE. UU. | Free. |
 | GitHub + GitHub Actions | Repo público, protección de ramas, CI y escaneo de secretos (gitleaks, GitGuardian). | Free. |

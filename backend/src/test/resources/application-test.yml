@@ -11,6 +11,9 @@ genlol:
     muestra:
       # Los tests de otras áreas no deben guardar muestra ni pedir cronologías: los de KAN-111 arman la suya.
       habilitado: false
+    items:
+      # Ningún test sale a la red: un puerto local cerrado. Los de KAN-108 ponen su propio catálogo.
+      url-base: http://localhost:9
   limites:
     # Los tests de otras áreas hacen muchas peticiones desde la misma IP: se prueban en LimitesIT.
     habilitado: false

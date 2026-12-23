@@ -9,11 +9,19 @@ final class AcumuladorBloques implements Consumer<FilaCampeon> {
     private final AcumuladorHechizos hechizos = new AcumuladorHechizos();
     private final AcumuladorHabilidades habilidades = new AcumuladorHabilidades();
 
+    private final AcumuladorItems items;
+
+    /** @param catalogo nulo si no está disponible: de los ítems solo salen los iniciales */
+    AcumuladorBloques(CatalogoItems catalogo) {
+        this.items = new AcumuladorItems(catalogo);
+    }
+
     @Override
     public void accept(FilaCampeon fila) {
         runas.agregar(fila);
         hechizos.agregar(fila);
         habilidades.agregar(fila);
+        items.agregar(fila);
     }
 
     Estadisticas.Runas runas() {
@@ -26,5 +34,9 @@ final class AcumuladorBloques implements Consumer<FilaCampeon> {
 
     Estadisticas.Habilidades habilidades() {
         return habilidades.resultado();
+    }
+
+    Estadisticas.Items items() {
+        return items.resultado();
     }
 }

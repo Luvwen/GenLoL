@@ -6,7 +6,7 @@ Enmendado en parte por el [ADR 0008](0008-muestra-apex.md) (KAN-111): las estad�
 
 ## Origen: solo Partidas guardadas
 
-Se usan las Partidas importadas por las búsquedas y Actualizaciones de los usuarios. No se llama a Riot para esto.
+Se usan las Partidas importadas por las búsquedas y Actualizaciones de los usuarios. No se llama a la API de Riot para esto; desde KAN-108 se descarga el catálogo de ítems de Data Dragon (ver Ítems).
 
 - **Solo Ranked Solo/Duo (420), sin Remakes.** Es la cola donde el Rol y el campeón se eligen en serio; mezclar Flex, Normal o ARAM compararía partidas distintas. Los Abandonos sí cuentan: la Partida se jugó y tiene resultado. Un Participante sin Rol queda fuera.
 - **Todos los parches.** Con la base actual, cortar por parche dejaría la mayoría de los campeones sin muestra.
@@ -20,7 +20,7 @@ Las muestras chicas no se ocultan: se muestran con su cantidad de Partidas y un 
 
 ## Cálculo al leer, con caché
 
-Cada pedido que no está en la caché hace hasta dos lecturas sobre las Partidas del campeón (índice `participante_campeon_rol_idx`, V24, y el de la muestra): un conteo agrupado por Rol y, si el Rol aplicado tiene Partidas, sus filas para los bloques (ver abajo). Cada una tiene un tope de 2 segundos. El resultado se guarda en memoria 10 minutos (hasta 500 combinaciones de campeón, Rol, tier y región, `genlol.campeones.cache`), con un solo cálculo en vuelo por combinación. Los errores no se guardan, ni los resultados sin ninguna Partida. El endpoint tiene además un tope por IP.
+Cada pedido que no está en la caché hace hasta dos lecturas sobre las Partidas del campeón (índice `participante_campeon_rol_idx`, V24, y el de la muestra): un conteo agrupado por Rol y, si el Rol aplicado tiene Partidas, sus filas para los bloques (ver abajo). Cada una tiene un tope de 2 segundos. El resultado se guarda en memoria 10 minutos (hasta 500 combinaciones de campeón, Rol, tier y región, `genlol.campeones.cache`), con un solo cálculo en vuelo por combinación. Los errores no se guardan, ni los resultados sin ninguna Partida o sin el catálogo de ítems. El endpoint tiene además un tope por IP.
 
 No hay tablas acumuladas: a diferencia de `rasgo_media` o de los benchmarks, el volumen actual se calcula en menos de un segundo, y un acumulado obligaría a un backfill y a restar al borrar Partidas. **Cuándo revisarlo**: si la consulta se acerca a los 2 segundos, si sus errores aparecen en los logs o si hacen falta cortes (por parche, matchups) que hagan el agregado mucho más caro. Ahí se pasa a tablas acumuladas al guardar cada Partida.
 
@@ -28,7 +28,7 @@ Con varias instancias, cada una tendría su caché: los números podrían diferi
 
 ## Runas, hechizos y habilidades (KAN-107)
 
-Los tres bloques salen de una sola segunda consulta, con las filas del campeón en el Rol aplicado y los mismos filtros, exclusiones y deduplicación que el conteo. Se recorren en tandas de 500 (cursor) y se acumulan una a una, sin guardarlas: la memoria depende de cuántas opciones distintas hay, no de cuántas Partidas. Las dos consultas van en una misma transacción de solo lectura `REPEATABLE READ`, así ven las mismas Partidas. El timeout de la consulta no cubre los viajes siguientes del cursor, por eso la transacción fija además un `statement_timeout` de 2 segundos, que la base aplica a cada viaje, y la lectura de filas se corta al pasar los 2 segundos en total. Ese total se mira al llegar cada fila: si el último viaje se traba, la lectura puede tardar hasta unos 4 segundos.
+Los bloques (también los ítems, KAN-108) salen de una sola segunda consulta, con las filas del campeón en el Rol aplicado y los mismos filtros, exclusiones y deduplicación que el conteo. Se recorren en tandas de 500 (cursor) y se acumulan una a una, sin guardarlas: la memoria depende de cuántas opciones distintas hay, no de cuántas Partidas. Las dos consultas van en una misma transacción de solo lectura `REPEATABLE READ`, así ven las mismas Partidas. El timeout de la consulta no cubre los viajes siguientes del cursor, por eso la transacción fija además un `statement_timeout` de 2 segundos, que la base aplica a cada viaje, y la lectura de filas se corta al pasar los 2 segundos en total. Ese total se mira al llegar cada fila: si el último viaje se traba, la lectura puede tardar hasta unos 4 segundos.
 
 Agregar en la base se descartó: la prioridad de habilidades exige recorrer cada lista en orden y los empates, comparar listas; en SQL serían tres agregaciones más, difíciles de leer y de probar sin base.
 
@@ -36,8 +36,19 @@ Agregar en la base se descartó: la prioridad de habilidades exige recorrer cada
 
 Las reglas de cada bloque, los nulos y los desempates están en `docs/api-lectura.md`.
 
+## Ítems (KAN-108)
+
+Los eventos de compra y venta de cada Partida se leen en la misma consulta que el resto de los bloques. Saber qué ítem es completo exige el catálogo, así que el backend suma una conexión saliente: Data Dragon (`ddragon.leagueoflegends.com`), con un cliente propio, sin la clave de Riot ni redirecciones, con un plazo de 5 segundos para la descarga entera y un tope de 5 MB por respuesta. La URL base solo admite ese host (o `localhost`, para los tests).
+
+El catálogo se guarda en memoria 24 horas, con una sola descarga en vuelo, y se pide con el primer pedido de estadísticas, no al arrancar. Se resuelve antes de abrir la transacción de lectura: nunca se espera a la red con la base tomada. **Degradación**: si no se puede descargar y no hay copia, la respuesta es 200 con los iniciales y `completosDisponibles` en false, no se guarda en la caché y no se reintenta durante 60 segundos; con una copia vencida se sigue usando y se refresca en segundo plano. No hay copia en disco ni en la base: cada instancia descarga la suya.
+
+Las reglas (iniciales, ítem completo, core y opciones) están en `docs/api-lectura.md`. Las decisiones: las opciones se calculan sobre todas las Partidas que llegaron a cada posición, no solo sobre las del core mostrado, porque la muestra es chica; las baratijas de los iniciales son una lista fija para que ese bloque no dependa del catálogo; y las botas de nivel 3 no ocupan posición, porque son la mejora de una ya contada.
+
+**Límites**: se clasifica con el catálogo vigente, no con el del parche de cada Partida. Un ítem que ya no está en el catálogo se saltea (corre las posiciones siguientes) y uno que cambió de tipo se cuenta como es hoy. Con todos los parches juntos, un core puede mezclar ítems de parches distintos.
+
 ## Alternativas descartadas
 
+- **Guardar en el repo la lista de ítems completos**: habría que actualizarla y desplegar en cada parche.
 - **Muestreo representativo de todos los tiers** (recorrer jugadores de League-v4): no entra en la cuota de la development key. Se revisa con la production key (KAN-15). Mientras tanto, KAN-111 suma aparte una muestra gradual de Partidas de jugadores Apex.
 - **Datos de sitios de terceros**: no hay una API autorizada para eso.
 - **Tablas acumuladas desde el principio**: ver arriba.

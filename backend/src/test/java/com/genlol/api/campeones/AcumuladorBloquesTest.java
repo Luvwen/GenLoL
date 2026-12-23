@@ -20,7 +20,7 @@ class AcumuladorBloquesTest {
 
     private static FilaCampeon runas(boolean gano, List<Integer> principales, List<Integer> secundarias,
             List<Integer> fragmentos) {
-        return new FilaCampeon(gano, null, null, 8000, principales, 8400, secundarias, fragmentos, null);
+        return new FilaCampeon(gano, null, null, 8000, principales, 8400, secundarias, fragmentos, null, null);
     }
 
     private static FilaCampeon pagina(boolean gano, int clave, int... secundarias) {
@@ -29,15 +29,15 @@ class AcumuladorBloquesTest {
     }
 
     private static FilaCampeon hechizos(boolean gano, Integer uno, Integer otro) {
-        return new FilaCampeon(gano, uno, otro, null, null, null, null, null, null);
+        return new FilaCampeon(gano, uno, otro, null, null, null, null, null, null, null);
     }
 
     private static FilaCampeon habilidades(boolean gano, List<Integer> subidas) {
-        return new FilaCampeon(gano, null, null, null, null, null, null, null, subidas);
+        return new FilaCampeon(gano, null, null, null, null, null, null, null, subidas, null);
     }
 
     private static AcumuladorBloques acumular(FilaCampeon... filas) {
-        var bloques = new AcumuladorBloques();
+        var bloques = new AcumuladorBloques(null);
         for (FilaCampeon fila : filas) {
             bloques.accept(fila);
         }
@@ -87,8 +87,8 @@ class AcumuladorBloquesTest {
                 runas(true, List.of(8005), secundarias, fragmentos),
                 runas(true, principales, List.of(8473, 8242, 1), fragmentos),
                 runas(true, principales, secundarias, List.of()),
-                new FilaCampeon(true, null, null, null, principales, 8400, secundarias, fragmentos, null),
-                new FilaCampeon(true, null, null, 8000, principales, null, secundarias, fragmentos, null),
+                new FilaCampeon(true, null, null, null, principales, 8400, secundarias, fragmentos, null, null),
+                new FilaCampeon(true, null, null, 8000, principales, null, secundarias, fragmentos, null, null),
                 runas(false, principales, secundarias, fragmentos));
 
         assertThat(bloques.runas().partidasConDato()).isEqualTo(1);
