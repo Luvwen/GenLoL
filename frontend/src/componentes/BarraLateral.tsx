@@ -41,6 +41,16 @@ const ITEMS: readonly Item[] = [
     ),
   },
   {
+    ruta: '/campeones',
+    clave: 'nav.campeones',
+    coincide: (p) => p === '/campeones' || p.startsWith('/campeones/'),
+    icono: (
+      <svg {...propiedadesIcono}>
+        <path d="M3 3h5.5v5.5H3zM11.5 3H17v5.5h-5.5zM3 11.5h5.5V17H3zM11.5 11.5H17V17h-5.5z" />
+      </svg>
+    ),
+  },
+  {
     ruta: '/leaderboard',
     clave: 'nav.leaderboard',
     coincide: (p) => p === '/leaderboard' || p.startsWith('/leaderboard/'),

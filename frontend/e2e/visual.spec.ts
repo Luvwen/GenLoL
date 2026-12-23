@@ -151,6 +151,34 @@ const PANTALLAS = [
   { nombre: 'privacidad', url: '/privacidad', listo: (p: Page) => p.getByRole('heading', { level: 1, name: 'Política de privacidad' }) },
 ]
 
+/** Data Dragon propio de la grilla (KAN-109): catálogo corto e íconos lisos. Gana a la ruta que aborta. */
+async function simularCatalogo(page: Page) {
+  const nombres = ['Aatrox', 'Ahri', 'Akali', 'Alistar', 'Amumu', 'Anivia', 'Annie', 'Ashe', 'Aurelion Sol', 'Bardo', 'Nunu y Willump', 'Zyra']
+  const data = Object.fromEntries(nombres.map((name, i) => [`C${i + 1}`, { key: String(i + 1), id: `C${i + 1}`, name }]))
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPwiq3CihiGlgQAL2xIQbUbghwAAAAASUVORK5CYII=', 'base64')
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => {
+    const url = r.request().url()
+    if (url.endsWith('versions.json')) return r.fulfill({ json: ['26.23.1'] })
+    if (url.endsWith('champion.json')) return r.fulfill({ json: { data } })
+    return r.fulfill({ status: 200, contentType: 'image/png', body: png })
+  })
+}
+
+for (const ancho of [360, 1440]) {
+  test(`campeones a ${ancho}px se ve igual que la línea base`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await simular(page)
+    await simularCatalogo(page)
+    await page.goto('/campeones')
+    await expect(page.getByText('Zyra')).toBeVisible()
+    await expect(page.getByText('Conectada')).toBeVisible()
+    await expect
+      .poll(() => page.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0)))
+      .toBe(true)
+    await expect(page).toHaveScreenshot(`campeones-${ancho}.png`, { fullPage: true })
+  })
+}
+
 for (const ancho of [360, 1440]) {
   for (const pantalla of PANTALLAS) {
     test(`${pantalla.nombre} a ${ancho}px se ve igual que la línea base`, async ({ page }) => {

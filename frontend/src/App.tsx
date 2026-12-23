@@ -73,6 +73,14 @@ export function rutas(retryDelaysMs?: readonly number[]): RouteObject[] {
                 return { element: <Leaderboard /> }
               },
             },
+            {
+              path: 'campeones',
+              ...perezosa,
+              lazy: async () => {
+                const { Campeones } = await import('./paginas/Campeones')
+                return { element: <Campeones /> }
+              },
+            },
             { path: '*', element: <NoEncontrada /> },
           ],
         },
