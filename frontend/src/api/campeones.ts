@@ -185,11 +185,11 @@ function banRate({ banRate: valor, partidasConBaneo: baneos, partidasConDatoDeBa
 
 function categoria(v: unknown): Categoria {
   if (!esObjeto(v)) return { motivo: 'NO_DISPONIBLE' }
-  const { motivo, puntaje, campeonesComparados: comparados } = v
+  const { motivo, puntaje, campeonesComparados: comparados, usaBanRate } = v
   if (motivo === 'MUESTRA_INSUFICIENTE' || motivo === 'POCOS_COMPARABLES') return { motivo }
   const letra = LETRAS.find((l) => l === v.letra)
-  if (!letra || !esWinrate(puntaje) || !esEntero(comparados, 1, Number.MAX_SAFE_INTEGER)) return { motivo: 'NO_DISPONIBLE' }
-  return { letra, puntaje, comparados, usaBanRate: v.usaBanRate === true }
+  if (!letra || typeof usaBanRate !== 'boolean' || !esWinrate(puntaje) || !esEntero(comparados, 1, Number.MAX_SAFE_INTEGER)) return { motivo: 'NO_DISPONIBLE' }
+  return { letra, puntaje, comparados, usaBanRate }
 }
 
 /** El cuerpo ya revisado; null si no es el de las estadísticas de ese campeón. */

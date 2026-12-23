@@ -76,9 +76,14 @@ function usePickRate(pick: PickRate | null | undefined, conRango: boolean): Cont
   if (pick === undefined) return { valor: SIN_VALOR }
   if (!pick) return { valor: SIN_VALOR, nota: t('campeon.noDisponible') }
   if (pick.valor === null) return { valor: SIN_VALOR, nota: t('campeon.pickSinBase') }
+  const una = pick.base === 1
+  // Con rango, la base son jugadores y no partidas: se aclara para que no se lea como un porcentaje de ella.
+  const nota: Clave = conRango
+    ? una ? 'campeon.pickBaseRangoUna' : 'campeon.pickBaseRango'
+    : una ? 'campeon.pickBaseUna' : 'campeon.pickBase'
   return {
     valor: `${formatoNumero(pick.valor, idioma, 1)}%`,
-    nota: t(conRango ? 'campeon.pickBaseRango' : 'campeon.pickBase').replace('{n}', formatoNumero(pick.base, idioma)),
+    nota: t(nota).replace('{n}', formatoNumero(pick.base, idioma)),
   }
 }
 
@@ -89,6 +94,8 @@ function useBanRate(ban: BanRate | null | undefined): Contenido {
   if ('motivo' in ban) return { valor: SIN_VALOR, nota: t(MOTIVO_BAN[ban.motivo]) }
   return {
     valor: `${formatoNumero(ban.valor, idioma, 1)}%`,
-    nota: t('campeon.banBase').replace('{n}', formatoNumero(ban.baneos, idioma)).replace('{total}', formatoNumero(ban.conDato, idioma)),
+    nota: t(ban.conDato === 1 ? 'campeon.banBaseUna' : 'campeon.banBase')
+      .replace('{n}', formatoNumero(ban.baneos, idioma))
+      .replace('{total}', formatoNumero(ban.conDato, idioma)),
   }
 }

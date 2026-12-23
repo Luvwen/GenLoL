@@ -509,6 +509,7 @@ describe('página del campeón (KAN-116): categoría, pick rate y ban rate', () 
     const nulos = { banRate: null, partidasConBaneo: null, partidasConDatoDeBaneos: null }
     const casos: [Record<string, unknown>, string][] = [
       [{ banRate: 0, partidasConBaneo: 0, partidasConDatoDeBaneos: 200 }, '0,0%0 de 200 partidas, en todas las posiciones'],
+      [{ banRate: 100, partidasConBaneo: 1, partidasConDatoDeBaneos: 1 }, '100,0%1 de 1 partida, en todas las posiciones'],
       [{ ...nulos, motivoSinBanRate: 'SIN_DATOS' }, '–Todavía no hay partidas con datos de baneos'],
       [{ ...nulos, motivoSinBanRate: 'FILTRO_DE_RANGO' }, '–No se calcula al filtrar por rango'],
       [{ ...nulos, motivoSinBanRate: 'NO_DISPONIBLE' }, '–Este dato no está disponible por ahora.'],
@@ -516,7 +517,7 @@ describe('página del campeón (KAN-116): categoría, pick rate y ban rate', () 
     const router = montar()
     for (const [i, [cambios, texto]] of casos.entries()) {
       responder = () => json(estadisticas(cambios))
-      await act(() => router.navigate(`/campeones/103?rol=${['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM'][i]}`))
+      await act(() => router.navigate(`/campeones/103?rol=${['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'][i]}`))
       await panel('Runas')
       expect(medidas().lastElementChild).toHaveTextContent(new RegExp(`^Ban rate${texto.replace(/[.]/g, '\\$&')}$`))
     }
@@ -525,6 +526,7 @@ describe('página del campeón (KAN-116): categoría, pick rate y ban rate', () 
   it.each([
     ['ausentes', { pickRate: undefined, basePickRate: undefined, banRate: undefined, categoria: undefined }],
     ['mal formados', { pickRate: '8', banRate: 120, categoria: { letra: '<b>', puntaje: 90, campeonesComparados: 24, usaBanRate: true } }],
+    ['incompletos', { pickRate: null, banRate: null, categoria: { letra: 'A', puntaje: 70, campeonesComparados: 24 } }],
     ['que no cuadran', { pickRate: 101, partidasConBaneo: 201, categoria: { letra: 'A', puntaje: null, campeonesComparados: 24 } }],
   ])('con los campos %s quedan no disponibles y el resto funciona', async (_, cambios) => {
     responder = () => json(estadisticas(cambios))
@@ -559,7 +561,7 @@ describe('página del campeón (KAN-116): categoría, pick rate y ban rate', () 
       ),
     )
     expect(medidas()).toHaveTextContent(
-      'GradeD12.0 pointsAmong 11 champions in this position, not counting ban ratePick rate8.0%Out of 1,500 appearances by players of this rankBan rate–Not calculated when filtering by rank',
+      'GradeD12.0 pointsAmong 11 champions in this position, not counting ban ratePick rate8.0%Per game. Base: 1,500 appearances of this rank, 10 per gameBan rate–Not calculated when filtering by rank',
     )
   })
 })
