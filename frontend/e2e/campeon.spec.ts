@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { simularCampeon } from './datosCampeon'
+import { estadisticas, simularCampeon } from './datosCampeon'
 
 test.skip(!!process.env.SMOKE_BASE_URL, 'solo contra el build local')
 
@@ -73,6 +73,50 @@ for (const ancho of [360, 390, 1440]) {
     await expect(panel(page, 'Runas')).toBeVisible()
     await expect(panel(page, 'Habilidades').locator('img').first()).toBeVisible()
     expect(await desborde(page)).toBeLessThanOrEqual(0)
+  })
+}
+
+/** Cajas de los elementos, para comprobar que no se pisan. */
+const cajas = (page: Page, selector: string) =>
+  page.locator(selector).evaluateAll((es) => es.map((e) => e.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })))
+
+for (const ancho of [360, 390, 768, 900, 1280]) {
+  test(`campeón a ${ancho}px: runas sin pisarse, cifras enteras y texto fuera del arte`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await simularCampeon(page)
+    // Muestra chica y filtros con nombre largo: el caso más ancho de la cabecera.
+    await page.route('**/campeones/*/estadisticas**', async (r) => {
+      const cuerpo = estadisticas(new URL(r.request().url()).searchParams)
+      await r.fulfill({ json: { ...cuerpo, partidas: 14, victorias: 6, winrate: 42.9, partidasMuestra: 9 } })
+    })
+    await page.goto('/campeones/103?rol=UTILITY&tier=GRANDMASTER&region=la2')
+    await expect(panel(page, 'Runas').getByRole('img', { name: 'Runa 8112' })).toBeVisible()
+
+    // La rama principal del mock tiene cuatro piedras clave. Cada anillo sobresale 3 px del ícono.
+    const iconos = await cajas(page, '.ficha-rama .icono')
+    expect(iconos.length).toBeGreaterThan(20)
+    for (const [i, a] of iconos.entries()) {
+      for (const b of iconos.slice(i + 1)) {
+        const pisa = a.left < b.right + 3 && b.left < a.right + 3 && a.top < b.bottom && b.top < a.bottom
+        expect(pisa, JSON.stringify([a, b])).toBe(false)
+      }
+    }
+
+    const [cabecera] = await cajas(page, '.ficha-campeon__cabecera')
+    const cifras = await cajas(page, '.ficha-campeon__cifra dt, .ficha-campeon__cifra dd')
+    expect(cifras).toHaveLength(8)
+    for (const c of cifras) {
+      expect(c.left).toBeGreaterThanOrEqual(cabecera.left)
+      expect(c.right).toBeLessThanOrEqual(cabecera.right)
+    }
+
+    // Angosta, el arte va detrás de todo pero casi transparente; ancha, a la derecha del texto.
+    const arte = page.locator('.ficha-campeon__arte')
+    const opacidad = Number(await arte.evaluate((e) => getComputedStyle(e).opacity))
+    if (opacidad > 0.12) {
+      const [{ left }] = await cajas(page, '.ficha-campeon__arte')
+      for (const c of await cajas(page, '.ficha-campeon__nombre, .ficha-campeon__contexto')) expect(c.right).toBeLessThanOrEqual(left)
+    }
   })
 }
 
