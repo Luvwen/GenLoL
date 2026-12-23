@@ -258,6 +258,27 @@ class ApexResumenServiceTest {
     }
 
     @Test
+    void conUnaFallaDelJugadorEntregaLoDescargadoComoIncompletoYSumaLaFallaIgual() {
+        when(repositorio.tomarCicloResumen(any(), any())).thenReturn(Optional.of(0));
+        when(repositorio.siguienteParaResumen("la2", AHORA, TTL)).thenReturn(Optional.of("p1"));
+        ids("p1", LA2, "LA2_1", "LA2_2", "LA2_3");
+        partidas(LA2, "p1", 2, "TOP", 7);
+        when(riot.partidaSiHayCupo("LA2_3", LA2)).thenThrow(new RiotException.NoEncontrado());
+        ReceptorDePartidas receptor = mock(ReceptorDePartidas.class);
+
+        conReceptor(receptor).calcularSiCorresponde();
+        correrPendientes();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ReceptorDePartidas.Descargada>> entregadas = ArgumentCaptor.forClass(List.class);
+        var orden = inOrder(repositorio, receptor);
+        orden.verify(repositorio).registrarFallaResumen("p1", AHORA);
+        orden.verify(receptor).recibir(eq(LA2), entregadas.capture(), eq(false));
+        assertThat(entregadas.getValue()).extracting(ReceptorDePartidas.Descargada::id).containsExactly("LA2_1", "LA2_2");
+        verify(repositorio, never()).guardarResumen(anyString(), any(), any());
+    }
+
+    @Test
     void unaExcepcionDelReceptorNoCambiaElResultadoNiSumaFalla() {
         when(repositorio.tomarCicloResumen(any(), any())).thenReturn(Optional.of(0));
         when(repositorio.siguienteParaResumen("la2", AHORA, TTL)).thenReturn(Optional.of("p1"));

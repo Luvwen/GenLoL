@@ -40,8 +40,8 @@ import org.springframework.stereotype.Service;
  *       cortan el ciclo sin culpar al jugador y lo ya pedido se descarta. Un 404, una respuesta inservible o
  *       un 5xx le suman una falla con backoff (10 min × 2^fallas, tope 24 h) en columnas propias.</li>
  *   <li>Los detalles descargados se entregan al {@link ReceptorDePartidas} (la Muestra Apex, KAN-111) después
- *       de guardar el Resumen; si el ciclo se cortó a mitad, con lo que se llegó a bajar. Que el receptor falle
- *       no cambia el resultado del ciclo.</li>
+ *       de guardar el Resumen; si el ciclo se cortó a mitad o el jugador sumó una falla, con lo que se llegó a
+ *       bajar y avisando que no está completo. Que el receptor falle no cambia el resultado del ciclo.</li>
  *   <li>Lo disparan las lecturas del Leaderboard y, desde KAN-111, las de las estadísticas de campeón.</li>
  *   <li>Con el interruptor {@code genlol.apex.roles-campeones.habilitado} apagado no se llama a Riot.</li>
  * </ul>
@@ -194,9 +194,9 @@ public class ApexResumenService {
         return Resultado.GUARDADO;
     }
 
-    /** El Resumen ya quedó guardado (o cortado): una falla del receptor no lo cambia ni culpa al jugador. */
+    /** El resultado del ciclo ya quedó registrado: una falla del receptor no lo cambia ni culpa al jugador. */
     private void entregar(Plataforma region, Resultado resultado, List<ReceptorDePartidas.Descargada> descargadas) {
-        if (resultado == Resultado.FALLA || descargadas.isEmpty()) {
+        if (descargadas.isEmpty()) {
             return;
         }
         try {

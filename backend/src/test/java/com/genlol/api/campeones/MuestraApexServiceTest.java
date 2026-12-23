@@ -250,6 +250,23 @@ class MuestraApexServiceTest {
     }
 
     @Test
+    void laRegionEsLaDeLaPartidaYSinPlataformaDelMismoClusterSeOmite() {
+        when(repositorio.tiers(eq("la1"), anyCollection())).thenReturn(Map.of(puuid("LA1_1", 0), "MASTER"));
+        when(repositorio.tiers(eq("la2"), anyCollection())).thenReturn(Map.of(puuid("LA1_1", 0), "CHALLENGER"));
+
+        servicio(true).recibir(LA2, List.of(descargada("LA1_1", 100), descargada("EUW1_2", 100),
+                descargada("XX9_3", 100)), true);
+
+        guardadas(1);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<MuestraRepositorio.Fila>> filas = ArgumentCaptor.forClass(List.class);
+        verify(repositorio).guardar(eq("LA1_1"), eq("la1"), any(), any(), filas.capture(), eq(100));
+        assertThat(filas.getValue().get(0).tier()).isEqualTo("MASTER");
+        verify(riot, times(1)).cronologiaSiHayCupo(anyString(), any());
+        verify(riot).cronologiaSiHayCupo("LA1_1", Plataforma.LA1);
+    }
+
+    @Test
     void conElCicloCortadoGuardaLoDescargadoSinPedirCronologias() {
         servicio(true).recibir(LA2, tres(), false);
 

@@ -16,10 +16,10 @@ public interface ReceptorDePartidas {
     }
 
     /**
-     * Se llama después de guardar el Resumen, en el hilo del ciclo.
+     * Se llama en el hilo del ciclo, después de registrar su resultado (Resumen guardado, falla o corte).
      *
-     * @param completo false si el ciclo se cortó a mitad de los detalles (sin cupo o 429): no conviene
-     *                 pedirle nada más a Riot
+     * @param completo false si no se bajaron todos los detalles (corte por sin cupo o 429, o falla del jugador
+     *                 por 404, 5xx o respuesta inválida): no conviene pedirle nada más a Riot
      */
     void recibir(Plataforma region, List<Descargada> partidas, boolean completo);
 }

@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class MuestraRepositorio {
 
     /** Clave del advisory lock que serializa los guardados para que el tope de Partidas sea estricto. */
-    private static final long BLOQUEO_MUESTRA = 0x6D75657374726131L;
+    static final long BLOQUEO_MUESTRA = 0x6D75657374726131L;
 
     enum Guardado { GUARDADA, REPETIDA, LLENA }
 
@@ -74,6 +74,8 @@ class MuestraRepositorio {
     Guardado guardar(String riotId, String region, LocalDate dia, String parche, List<Fila> filas,
             int maximoPartidas) {
         return tx.execute(estado -> {
+            // Sin esto, un guardado trabado esperaría el lock sin límite y con él el hilo del ciclo.
+            jdbc.sql("SET LOCAL lock_timeout = '5s'").update();
             jdbc.sql("SELECT pg_advisory_xact_lock(:clave)").param("clave", BLOQUEO_MUESTRA)
                     .query((rs, n) -> 0).single();
             // Ya con el lock: la cuenta ve lo que confirmaron los guardados anteriores.

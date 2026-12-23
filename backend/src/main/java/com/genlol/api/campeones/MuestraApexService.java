@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,6 +28,8 @@ import org.springframework.stereotype.Service;
  * sus 10 participantes, sin PUUID ni Riot ID.
  * <ul>
  *   <li>Solo Ranked Solo/Duo sin Remake y con 10 participantes válidos; las que ya están se omiten.</li>
+ *   <li>La región es la de la Partida (prefijo de su id), no la del jugador del ciclo: se usa al guardar, para
+ *       los tiers y para la cronología. Sin una Plataforma conocida del mismo cluster, la Partida se omite.</li>
  *   <li>Una cronología por Partida nueva, a baja prioridad, sin esperas ni reintentos. Sin cupo, un 429, el
  *       circuito abierto o la clave inválida cortan las cronologías del ciclo; otro error solo afecta a esa
  *       Partida. En todos los casos la Partida se guarda, con habilidades y compras nulas, y no se completa
@@ -42,7 +45,7 @@ class MuestraApexService implements ReceptorDePartidas {
     private static final Logger log = LoggerFactory.getLogger(MuestraApexService.class);
     private static final Pattern PARCHE = Pattern.compile("^(\\d{1,3}\\.\\d{1,3})(\\.|$)");
 
-    private record Candidata(String id, PartidaParaMuestra.Partida partida) {
+    private record Candidata(String id, Plataforma region, PartidaParaMuestra.Partida partida) {
     }
 
     /** Lo que pasó en un ciclo, para el log. */
@@ -94,8 +97,8 @@ class MuestraApexService implements ReceptorDePartidas {
         Map<String, Candidata> candidatas = new LinkedHashMap<>();
         for (Descargada d : descargadas) {
             try {
-                PartidaParaMuestra.soloDuo(d.id(), region, d.partida())
-                        .ifPresent(p -> candidatas.putIfAbsent(d.id(), new Candidata(d.id(), p)));
+                regionDeLaPartida(d.id(), region).ifPresent(suya -> PartidaParaMuestra.soloDuo(d.id(), suya, d.partida())
+                        .ifPresent(p -> candidatas.putIfAbsent(d.id(), new Candidata(d.id(), suya, p))));
             } catch (RuntimeException e) {
                 resumen.fallas++;
                 resumen.error(e);
@@ -114,7 +117,7 @@ class MuestraApexService implements ReceptorDePartidas {
                 Map<String, PartidaParaMuestra.Build> builds = Map.of();
                 if (pedirCronologias) {
                     try {
-                        var cronologia = riot.cronologiaSiHayCupo(candidata.id(), region);
+                        var cronologia = riot.cronologiaSiHayCupo(candidata.id(), candidata.region());
                         if (cronologia.isEmpty()) {
                             pedirCronologias = false;
                         } else {
@@ -130,7 +133,7 @@ class MuestraApexService implements ReceptorDePartidas {
                         resumen.error(e);
                     }
                 }
-                guardar(region, candidata, builds, resumen);
+                guardar(candidata, builds, resumen);
             } catch (RuntimeException e) {
                 resumen.fallas++;
                 resumen.error(e);
@@ -138,16 +141,15 @@ class MuestraApexService implements ReceptorDePartidas {
         }
     }
 
-    private void guardar(Plataforma region, Candidata candidata, Map<String, PartidaParaMuestra.Build> builds,
-            Resumen resumen) {
+    private void guardar(Candidata candidata, Map<String, PartidaParaMuestra.Build> builds, Resumen resumen) {
         PartidaParaMuestra.Partida partida = candidata.partida();
-        Map<String, String> tiers = repositorio.tiers(region.codigo(),
+        Map<String, String> tiers = repositorio.tiers(candidata.region().codigo(),
                 partida.participantes().stream().map(PartidaParaMuestra.Participante::puuid).toList());
         List<MuestraRepositorio.Fila> filas = new ArrayList<>(partida.participantes().size());
         for (PartidaParaMuestra.Participante p : partida.participantes()) {
             filas.add(new MuestraRepositorio.Fila(p, tiers.get(p.puuid()), builds.get(p.puuid())));
         }
-        var guardado = repositorio.guardar(candidata.id(), region.codigo(),
+        var guardado = repositorio.guardar(candidata.id(), candidata.region().codigo(),
                 LocalDate.ofInstant(partida.inicio(), ZoneOffset.UTC), parche(partida.version()), filas,
                 props.maximoPartidas());
         if (guardado == MuestraRepositorio.Guardado.GUARDADA) {
@@ -158,6 +160,13 @@ class MuestraApexService implements ReceptorDePartidas {
         } else if (guardado == MuestraRepositorio.Guardado.LLENA) {
             avisarLleno();
         }
+    }
+
+    /** "LA1_123" → LA1; vacío si el prefijo no es una Plataforma o su Match-v5 es de otro cluster que el ciclo. */
+    private static Optional<Plataforma> regionDeLaPartida(String id, Plataforma ciclo) {
+        int separador = id.indexOf('_');
+        return Plataforma.desdeCodigo(separador < 0 ? null : id.substring(0, separador))
+                .filter(p -> p.clusterPartidas() == ciclo.clusterPartidas());
     }
 
     private boolean hayLugar() {

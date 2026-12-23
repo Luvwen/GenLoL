@@ -28,8 +28,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
@@ -194,11 +196,14 @@ class MuestraApexIT {
         String apex = "puuid-secreto-AAA";
         snapshot("CHALLENGER", apex, puuid("LA2_11", 3));
         stubJugador(apex, 0, "LA2_11", "LA2_12");
+        List<Integer> guardadas = List.of(contar("partida"), contar("perfil"), contar("participante"));
 
         assertThat(pedir("/leaderboard").statusCode()).isEqualTo(200);
         esperarHasta(() -> contar("muestra_partida") == 2);
 
         assertThat(contar("apex_resumen")).isEqualTo(1);
+        // La muestra va en sus tablas: no crea Partidas, Perfiles ni Participantes.
+        assertThat(List.of(contar("partida"), contar("perfil"), contar("participante"))).isEqualTo(guardadas);
         assertThat(contar("muestra_participante")).isEqualTo(20);
         assertThat(cronologiasPedidas()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM muestra_participante WHERE tier_codigo = 'CHALLENGER'",
@@ -306,6 +311,25 @@ class MuestraApexIT {
         assertThat(repositorio.hayLugar(3, Long.MAX_VALUE)).isFalse();
         assertThat(repositorio.hayLugar(4, Long.MAX_VALUE)).isTrue();
         assertThat(repositorio.hayLugar(4, 1)).isFalse();      // tope de tamaño de la base
+    }
+
+    @Test
+    void conElLockTomadoPorOtroElGuardadoFallaALosCincoSegundosSinGuardar(CapturedOutput salida) throws Exception {
+        try (Connection bloqueo = datos.getConnection()) {
+            bloqueo.setAutoCommit(false);
+            try (var sentencia = bloqueo.createStatement()) {
+                sentencia.execute("SELECT pg_advisory_xact_lock(" + MuestraRepositorio.BLOQUEO_MUESTRA + ")");
+                Instant antes = Instant.now();
+                CompletableFuture.runAsync(() -> servicio(100).recibir(Plataforma.LA2,
+                        List.of(descargada("LA2_63", 700550)), false)).get(15, TimeUnit.SECONDS);
+                assertThat(Duration.between(antes, Instant.now())).isGreaterThan(Duration.ofMillis(4_500));
+            } finally {
+                bloqueo.rollback();
+            }
+        }
+        assertThat(contar("muestra_partida")).isZero();
+        assertThat(salida.getAll()).contains("guardadas=0", "fallas=1").doesNotContain("LA2_63")
+                .doesNotContain("lock timeout");
     }
 
     @Test

@@ -9,8 +9,10 @@ Las estadísticas de campeón salen de las Partidas de quienes usan GenLoL, que 
 - Los detalles son los que el ciclo ya baja. Primero se guarda el Resumen, como antes, y recién después la muestra: una falla de la muestra no cambia el resultado del ciclo ni suma falla al jugador.
 - Entran las de `queueId` 420, sin Remake (misma detección y mismas validaciones que la ingesta) y con 10 participantes válidos. Las que ya están en la muestra se omiten.
 - Por cada Partida nueva se pide su cronología (habilidades y compras), a baja prioridad, sin esperas ni reintentos. Sin cupo, un 429, el circuito abierto o la clave inválida cortan las cronologías del ciclo; un 404, un 5xx o una respuesta inválida solo afectan a esa Partida. En todos los casos se guarda sin habilidades ni compras y no se completa después.
-- Si el ciclo se corta a mitad de los detalles (sin cupo o 429), los ya descargados se guardan sin pedir cronologías y el Resumen se comporta como antes.
-- El tier es el del snapshot Solo/Duo publicado de la región, cruzado por PUUID en memoria; quien no está queda sin tier.
+- Si no se bajan todos los detalles (corte por falta de cupo o 429, o falla del jugador por un 404, un 5xx o una respuesta inválida), los ya descargados se guardan sin pedir cronologías. El Resumen se comporta como antes: la falla y su backoff no cambian.
+- La región es la de la Partida (el prefijo de su id: `LA1_`, `LA2_`, `BR1_`, `NA1_`), no la del jugador del ciclo, y es la que se usa para los tiers y la cronología. Con un prefijo desconocido o de otro cluster, la Partida se omite.
+- El guardado espera como mucho 5 segundos un lock; pasado ese tiempo la Partida no entra y la falla se registra.
+- El tier es el del snapshot Solo/Duo publicado de la región de la Partida, cruzado por PUUID en memoria; quien no está queda sin tier.
 - Una transacción por Partida: entra completa o no entra.
 
 ## Disparo
@@ -45,7 +47,7 @@ La muestra es de Maestro o más (los jugadores del ranking y quienes les tocan e
 
 ## Baja de un jugador
 
-No hay PUUID guardado, así que se busca por sus Partidas: con su Riot ID se obtiene el PUUID (account-v1), se listan sus ids (`/lol/match/v5/matches/by-puuid/{puuid}/ids`, paginando) y se borran de `muestra_partida` los que estén (los participantes caen en cascada). Alcanza las Partidas que Riot todavía devuelve. Como toda operación que borra, **requiere el OK explícito del usuario y la copia previa** (`scripts/backup-db.sh`).
+No hay PUUID guardado, así que se busca por sus Partidas: con su Riot ID se obtiene el PUUID (account-v1), se listan sus ids (`/lol/match/v5/matches/by-puuid/{puuid}/ids`, paginando) y se borran de `muestra_partida` los que estén (los participantes caen en cascada). Alcanza las Partidas que Riot todavía devuelve. Una Partida borrada puede volver a guardarse si otro participante del ranking la tiene entre sus últimas partidas; en ese caso se puede volver a pedir la eliminación. Como toda operación que borra, **requiere el OK explícito del usuario y la copia previa** (`scripts/backup-db.sh`).
 
 ## Contingencia y rollback
 
