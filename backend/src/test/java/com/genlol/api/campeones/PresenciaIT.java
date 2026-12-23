@@ -3,10 +3,14 @@ package com.genlol.api.campeones;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,8 +38,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Pick rate y ban rate (KAN-114) y la migración V26, en una base propia: dependen de todas las Partidas, así que con
- * la compartida los números cambiarían según qué test corrió antes.
+ * Pick rate, ban rate (KAN-114), categoría (KAN-115) y la migración V26, en una base propia: dependen de todas las
+ * Partidas, así que con la compartida los números cambiarían según qué test corrió antes.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class PresenciaIT {
@@ -185,6 +189,101 @@ class PresenciaIT {
         assertThat(leer(7, Rol.TOP, null, null).presencia().banRate()).isEqualByComparingTo("66.7");
         assertThat(presencia(7, null, Plataforma.LA2).banRate()).isEqualByComparingTo("50");
         assertThat(presencia(50, null, null).banRate()).isEqualByComparingTo("0");
+    }
+
+    /** {@code partidas} de la muestra con los campeones 1 a 10 en TOP: el campeón {@code c} gana las primeras 2c. */
+    private void lote(String prefijo, String region, String tier, int partidas) {
+        jdbc.update("INSERT INTO muestra_partida (riot_id, region_codigo, dia) SELECT ? || n, ?, now() "
+                + "FROM generate_series(1, ?) n", prefijo, region, partidas);
+        jdbc.update("INSERT INTO muestra_participante (muestra_partida_id, campeon_id, rol, gano, tier_codigo) "
+                + "SELECT m.id, c, 'TOP', CAST(substr(m.riot_id, ?) AS integer) <= 2 * c, ? "
+                + "FROM muestra_partida m CROSS JOIN generate_series(1, 10) c WHERE m.riot_id LIKE ? || '%'",
+                prefijo.length() + 1, tier, prefijo);
+    }
+
+    @Test
+    void laCategoriaComparaSoloLaMismaPosicionConLasDosFuentesSinRepetidasNiRemakes() {
+        migrar("26");
+        lote("T", "la2", null, 20);
+        assertThat(leer(10, null, null, null).categoria()).isEqualTo(
+                new Categoria(Categoria.Letra.S, new BigDecimal("81.3"), 10, false, null));     // 62,5 + 18,75
+        assertThat(leer(5, null, null, null).categoria()).isEqualTo(
+                new Categoria(Categoria.Letra.B, new BigDecimal("46.5"), 10, false, null));     // 27,78 + 18,75
+        assertThat(leer(10, Rol.JUNGLE, null, null).categoria().motivo())
+                .isEqualTo(Categoria.Motivo.MUESTRA_INSUFICIENTE);
+
+        // MIDDLE: 18 de la muestra y 1 guardada; ni la repetida ni el Remake llegan a 20.
+        for (int i = 0; i < 18; i++) {
+            muestreada("M" + i, "la2", 7, null);
+        }
+        guardada("G1", "la2", 420, false, 7, null);
+        muestreada("G1", "la2", 7, null);
+        guardada("REMAKE", "la2", 420, true, 7, null);
+        assertThat(leer(7, Rol.MIDDLE, null, null).categoria())
+                .isEqualTo(new Categoria(null, null, 0, false, Categoria.Motivo.MUESTRA_INSUFICIENTE));
+        guardada("G2", "la2", 420, false, 7, null);
+        assertThat(leer(7, Rol.MIDDLE, null, null).categoria())
+                .isEqualTo(new Categoria(null, null, 1, false, Categoria.Motivo.POCOS_COMPARABLES));
+        // Los nueve de relleno de esas Partidas llegan justo a 20 en TOP y se suman a los diez del lote.
+        assertThat(leer(10, Rol.TOP, null, null).categoria().campeonesComparados()).isEqualTo(19);
+    }
+
+    @Test
+    void losFiltrosDefinenLosComparablesYElUmbralDeBaneos() {
+        migrar("26");
+        lote("A", "la2", "MASTER", 100);
+        lote("B", "br1", "GRANDMASTER", 19);
+        jdbc.update("UPDATE muestra_partida SET baneos = '{10}' WHERE region_codigo = 'la2'");
+
+        Categoria deLas = leer(10, null, null, Plataforma.LA2).categoria();
+        assertThat(deLas.usaBanRate()).isTrue();
+        assertThat(deLas.puntaje()).isEqualByComparingTo("85");              // 50 + 15 + 20
+        assertThat(leer(10, null, null, Plataforma.BR1).categoria())
+                .isEqualTo(new Categoria(null, null, 0, false, Categoria.Motivo.MUESTRA_INSUFICIENTE));
+        assertThat(leer(10, null, Tier.MASTER, null).categoria())
+                .isEqualTo(new Categoria(Categoria.Letra.S, new BigDecimal("81.3"), 10, false, null));
+        assertThat(leer(10, null, Tier.GRANDMASTER, null).categoria().motivo())
+                .isEqualTo(Categoria.Motivo.MUESTRA_INSUFICIENTE);
+        jdbc.update("UPDATE muestra_partida SET baneos = NULL WHERE riot_id = 'A1'");
+        assertThat(leer(10, null, null, Plataforma.LA2).categoria().usaBanRate()).isFalse();
+    }
+
+    @Test
+    void laCacheNoMezclaPosicionesNiFiltrosYVence() {
+        migrar("26");
+        lote("T", "la2", "MASTER", 20);
+        Instant[] ahora = {Instant.parse("2026-12-23T12:00:00Z")};
+        Clock reloj = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zona) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return ahora[0];
+            }
+        };
+        var servicio = new EstadisticasService(new CampeonesRepositorio(jdbc, new DataSourceTransactionManager(datos)),
+                new CacheCampeonesProperties(10, Duration.ofMinutes(10)),
+                () -> Optional.of(new CatalogoItems(Set.of())), reloj);
+        var top = new Filtros(10, Rol.TOP, null, null);
+
+        assertThat(servicio.estadisticas(top).categoria().campeonesComparados()).isEqualTo(10);
+        assertThat(servicio.estadisticas(new Filtros(10, Rol.MIDDLE, null, null)).categoria().campeonesComparados())
+                .isZero();
+        assertThat(servicio.estadisticas(new Filtros(10, Rol.TOP, Tier.GOLD, null)).categoria().campeonesComparados())
+                .isZero();
+        jdbc.update("INSERT INTO muestra_participante (muestra_partida_id, campeon_id, rol, gano) "
+                + "SELECT id, 11, 'TOP', true FROM muestra_partida");
+        assertThat(servicio.estadisticas(top).categoria().campeonesComparados()).isEqualTo(10);
+        ahora[0] = ahora[0].plus(Duration.ofMinutes(10));
+        assertThat(servicio.estadisticas(top).categoria().campeonesComparados()).isEqualTo(11);
     }
 
     @Test

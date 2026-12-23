@@ -14,7 +14,7 @@ final class CalculoEstadisticas {
     private CalculoEstadisticas() {
     }
 
-    /** Sin la {@link Presencia}, que no sale de las Partidas del campeón sino del {@link Universo}. */
+    /** Sin {@link Presencia} ni {@link Categoria}: no salen de las Partidas del campeón sino del {@link Universo}. */
     static Estadisticas calcular(Filtros filtros, Map<Rol, Conteo> porRol, AcumuladorBloques bloques) {
         Rol rol = rolAplicado(filtros, porRol);
         Conteo conteo = rol == null ? Conteo.CERO : porRol.getOrDefault(rol, Conteo.CERO);
@@ -24,7 +24,7 @@ final class CalculoEstadisticas {
         return new Estadisticas(filtros.campeonId(), rol, filtros.tier(),
                 filtros.region() == null ? null : filtros.region().codigo(),
                 conteo.partidas(), conteo.victorias(), winrate(conteo), conteo.muestra(),
-                null, posiciones, bloques.runas(), bloques.hechizos(), bloques.habilidades(),
+                null, null, posiciones, bloques.runas(), bloques.hechizos(), bloques.habilidades(),
                 bloques.items());
     }
 

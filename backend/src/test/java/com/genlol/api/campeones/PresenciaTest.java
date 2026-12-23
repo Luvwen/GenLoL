@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
 /** El pick rate y el ban rate (KAN-114) a partir del Universo. */
 class PresenciaTest {
 
-    private static final Map<Integer, Map<Rol, Integer>> ELEGIDOS = Map.of(7,
-            Map.of(Rol.MIDDLE, 10, Rol.TOP, 1));
+    private static final Map<Integer, Map<Rol, Conteo>> ELEGIDOS = Map.of(7,
+            Map.of(Rol.MIDDLE, new Conteo(10, 5), Rol.TOP, new Conteo(1, 0)));
 
     private static BigDecimal decimal(String valor) {
         return new BigDecimal(valor);

@@ -56,6 +56,10 @@ _Avoid_: popularidad, tasa de selección
 En qué porcentaje de las Partidas con dato de baneos se baneó a un campeón, sin importar el Rol. Las Partidas anteriores a la captura no tienen ese dato, que no es lo mismo que no tener baneos.
 _Avoid_: tasa de bloqueo
 
+**Categoría**:
+La letra (S, A, B, C o D) que dice cómo queda un campeón frente a los demás de su Rol, según su winrate, su Pick rate y su Ban rate en nuestra muestra (ADR 0009). No es el Tier, que es de los jugadores.
+_Avoid_: tier, tier list, puntuación
+
 **Prioridad de habilidades**:
 El orden en que un campeón lleva Q, W y E al máximo (5 puntos) en una Partida. Se conoce si al menos dos llegaron; la tercera se deduce.
 _Avoid_: orden de habilidades (es la subida nivel por nivel), skill order, maxeo

@@ -21,7 +21,9 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 
 /**
  * Estadísticas de un campeón, calculadas al leer y guardadas un rato en memoria (ADR 0007). Cada pedido válido
@@ -84,8 +86,9 @@ class EstadisticasService {
 
     /**
      * Sin Partidas en ningún Rol no se guarda: así ids inventados no desplazan entradas útiles. Tampoco sin el
-     * catálogo de ítems, para no dejar fija una respuesta incompleta. El pick rate y el ban rate se agregan después,
-     * desde un agregado común a todos los campeones que se guarda siempre: un id inventado no lo vuelve a calcular.
+     * catálogo de ítems, para no dejar fija una respuesta incompleta. El pick rate, el ban rate y la categoría se
+     * agregan después, desde un agregado común a todos los campeones que se guarda siempre: un id inventado no lo
+     * vuelve a calcular. Si la base falla en ese agregado, salen como no disponibles y el resto de la respuesta no cambia.
      */
     Estadisticas estadisticas(Filtros filtros) {
         disparar();
@@ -94,9 +97,17 @@ class EstadisticasService {
             CatalogoItems items = catalogo.get().orElse(null);
             return repositorio.enLaMismaFoto(() -> calcular(filtros, items));
         }, e -> e.items().completosDisponibles() && e.posiciones().stream().anyMatch(p -> p.partidas() > 0));
-        Universo universo = universos.obtener(new Corte(filtros.tier(), filtros.region()),
-                () -> repositorio.universo(filtros.tier(), filtros.region()), u -> true);
-        return propias.con(Presencia.de(filtros.campeonId(), propias.rol(), universo));
+        Universo universo;
+        try {
+            universo = universos.obtener(new Corte(filtros.tier(), filtros.region()),
+                    () -> repositorio.universo(filtros.tier(), filtros.region()), u -> true);
+        } catch (DataAccessException | TransactionException e) {
+            // Solo las fallas de la base: un error de programación tiene que verse.
+            log.warn("Sin pick rate, ban rate ni categoría: falló el agregado ({})", e.getClass().getSimpleName());
+            return propias.con(Presencia.NO_DISPONIBLE, Categoria.NO_DISPONIBLE);
+        }
+        return propias.con(Presencia.de(filtros.campeonId(), propias.rol(), universo),
+                Categoria.de(filtros.campeonId(), propias.rol(), universo));
     }
 
     /** Las filas del Rol aplicado se leen solo si hay Partidas en él. */
