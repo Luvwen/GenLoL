@@ -47,6 +47,7 @@ class LimitesIT {
         registro.add("genlol.limites.actualizar", () -> "2");
         registro.add("genlol.limites.rangos", () -> "3");
         registro.add("genlol.limites.leaderboard", () -> "3");
+        registro.add("genlol.limites.campeones", () -> "3");
         registro.add("genlol.limites.distintos", () -> "4");
         registro.add("genlol.limites.saltos-proxy", () -> "1");
     }
@@ -134,6 +135,24 @@ class LimitesIT {
         // Otra IP no se ve afectada, y la misma IP sigue leyendo el resto de la API (otro nivel).
         assertThat(pedir("GET", "/leaderboard", "203.0.113.71").statusCode()).isEqualTo(200);
         assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.70").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void lasEstadisticasDeCampeonTienenSuPropioTopeYCodificarLaRutaNoLoEsquiva() throws Exception {
+        String[] variantes = {"/campeones/1/estadisticas", "/%63ampeones/1/estadisticas",
+                "/campeones;a=b/1/estadisticas"};
+        for (String variante : variantes) {
+            assertThat(pedir("GET", variante, "203.0.113.80").statusCode()).as(variante).isEqualTo(200);
+        }
+        for (String variante : variantes) {
+            var rechazo = pedir("GET", variante, "203.0.113.80");
+            assertThat(rechazo.statusCode()).as(variante).isEqualTo(429);
+            assertThat(rechazo.body()).contains("\"codigo\":\"LIMITE_EXCEDIDO\"");
+            assertThat(rechazo.headers().firstValue("Retry-After")).isPresent();
+        }
+        // Otra IP no se ve afectada, y la misma IP sigue leyendo el resto de la API (otro nivel).
+        assertThat(pedir("GET", variantes[0], "203.0.113.81").statusCode()).isEqualTo(200);
+        assertThat(pedir("GET", "/partidas/LA2_1", "203.0.113.80").statusCode()).isEqualTo(404);
     }
 
     @Test

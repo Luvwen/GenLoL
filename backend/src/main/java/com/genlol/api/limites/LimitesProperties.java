@@ -18,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
  * @param actualizar      tope para el POST de Actualización
  * @param rangos          tope para el GET de rangos de los Participantes de una Partida (KAN-79, llama a Riot)
  * @param leaderboard     tope para el GET del leaderboard Apex (KAN-91): no llama a Riot, pero evita el scraping
+ * @param campeones       tope para el GET de estadísticas de un campeón (KAN-106): agrega en la base
  * @param distintos       Riot IDs distintos buscados por IP en {@code ventanaEnumeracion} antes de bloquear
  * @param ventanaEnumeracion ventana para contar Riot IDs distintos
  * @param bloqueo         cuánto dura el bloqueo por enumeración
@@ -37,6 +38,7 @@ public record LimitesProperties(
         @Min(1) int actualizar,
         @Min(1) int rangos,
         @Min(1) int leaderboard,
+        @Min(1) int campeones,
         @Min(1) int distintos,
         @NotNull Duration ventanaEnumeracion,
         @NotNull Duration bloqueo,

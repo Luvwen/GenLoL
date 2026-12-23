@@ -357,3 +357,9 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 - **Índice**: no se agrega ninguno (ni GIN sobre `roles`/`campeones`). El filtro actúa sobre las entradas del snapshot publicado (hasta unos 40 mil jugadores entre regiones y colas), unidas por la clave primaria de `apex_resumen`; el cálculo es de milisegundos y el endpoint tiene tope por IP. Si el volumen crece, la contingencia es una migración nueva con `GIN (roles)` y `GIN (campeones)`.
 - **Retención**: sigue la regla del Riot ID y el ícono: sin plazo fijo, se borra a pedido del titular o cuando Riot informa una baja. Borrarlo a mano o purgar requiere el OK explícito del usuario y la copia previa.
 - **Rollback**: el script `backend/src/main/resources/db/rollback/revert_V23__apex_resumen.sql` (fuera de `db/migration`) elimina las dos tablas. Borra datos: requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`).
+
+## Estadísticas de campeón (V24, KAN-106)
+
+- **Sin tablas nuevas**: se calculan al leer desde `participante`, `partida` y `rango_registro` (ADR 0007).
+- **Índice**: V24 agrega `participante_campeon_rol_idx` sobre `participante (campeon_id, rol)`. Los índices anteriores empiezan por `perfil_id` o `partida_id` y no sirven para buscar por campeón.
+- **Rollback**: el script `backend/src/main/resources/db/rollback/revert_V24__indice_participante_campeon.sql` (fuera de `db/migration`, Flyway no lo aplica solo) elimina solo ese índice. Requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`); se copia a una migración nueva `V<n>__revert_indice_participante_campeon.sql` para aplicarlo.

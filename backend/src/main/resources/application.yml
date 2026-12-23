@@ -112,6 +112,11 @@ genlol:
   backfill-build:
     presupuesto-por-minuto: 30
     lote: 50
+  # Estadísticas de campeón (KAN-106, ADR 0007): se calculan al leer y se guardan un rato en memoria.
+  campeones:
+    cache:
+      maximo: 500
+      ttl: 10m
   evaluacion:
     recalculo:
       al-iniciar: true
@@ -129,6 +134,8 @@ genlol:
     rangos: 5
     # Leaderboard Apex (KAN-91): lectura de hasta 100 jugadores por página; tope bajo contra el scraping de la lista completa.
     leaderboard: 20
+    # Estadísticas de campeón (KAN-106): no llama a Riot, pero cada combinación nueva de filtros agrega en la base.
+    campeones: 30
     distintos: 30
     ventana-enumeracion: 10m
     bloqueo: 10m
