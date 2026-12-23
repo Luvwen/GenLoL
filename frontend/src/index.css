@@ -3738,7 +3738,15 @@
     border: 1px solid var(--borde);
     border-radius: var(--radio-medio);
     background: var(--superficie);
+    color: var(--texto);
     text-align: center;
+    text-decoration: none;
+    transition: background-color 120ms ease, border-color 120ms ease;
+
+    &:hover {
+      border-color: var(--acento);
+      background: var(--superficie-alta);
+    }
   }
 
   .celda-campeon__imagen {
@@ -3761,6 +3769,415 @@
     line-height: 1.3;
     overflow-wrap: break-word;
     text-wrap: balance;
+  }
+
+  /* Página del campeón (KAN-110): encabezado, filtros y los cuatro paneles. */
+  .ficha-campeon {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--espacio-4);
+    min-width: 0;
+    container: ficha / inline-size;
+  }
+
+  .ficha-campeon__volver {
+    justify-self: start;
+    color: var(--acento-fuerte);
+    font-size: var(--texto-sm);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .ficha-campeon__cabecera {
+    display: flex;
+    align-items: center;
+    gap: var(--espacio-4);
+    min-width: 0;
+  }
+
+  .ficha-campeon__retrato {
+    flex: none;
+    width: 4.5rem;
+    height: 4.5rem;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    background: var(--superficie-alta);
+
+    @media (min-width: 48rem) {
+      width: 6rem;
+      height: 6rem;
+    }
+  }
+
+  .ficha-campeon__identidad {
+    display: grid;
+    gap: var(--espacio-1);
+    min-width: 0;
+  }
+
+  .ficha-campeon__nombre {
+    font-size: var(--texto-xl);
+    font-weight: 650;
+    overflow-wrap: break-word;
+  }
+
+  .ficha-campeon__cifras,
+  .ficha-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--espacio-1) var(--espacio-2);
+  }
+
+  /* Alto reservado: al cargar, lo de abajo no se mueve. */
+  .ficha-campeon__cifras {
+    min-height: 2.5rem;
+  }
+
+  .ficha-campeon__winrate {
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .ficha-campeon__etiqueta,
+  .ficha-resumen__etiqueta,
+  .ficha-resumen__total,
+  .ficha-campeon__partidas {
+    color: var(--texto-suave);
+    font-size: var(--texto-sm);
+  }
+
+  /* El separador solo donde las cifras entran en una línea: al partirse, quedaría colgado. */
+  @media (min-width: 48rem) {
+    .ficha-campeon__partidas,
+    .ficha-resumen__total {
+      padding-inline-start: var(--espacio-2);
+      border-inline-start: 1px solid var(--borde);
+    }
+  }
+
+  .ficha-campeon__aclaracion {
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
+  }
+
+  .muestra-chica {
+    align-self: center;
+    padding: 0 var(--espacio-2);
+    border: 1px solid color-mix(in srgb, var(--alerta) 55%, transparent);
+    border-radius: var(--radio-chico);
+    color: var(--alerta);
+    font-size: var(--texto-xs);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .filtros-campeon {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--espacio-3);
+
+    @media (min-width: 48rem) {
+      grid-template-columns: max-content repeat(2, minmax(0, 14rem));
+      gap: var(--espacio-5);
+    }
+  }
+
+  .filtros-campeon__posicion {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: var(--espacio-1);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    @media (min-width: 48rem) {
+      grid-column: auto;
+    }
+
+    /* El legend no es un ítem de la grilla: su separación va como margen, igual que la de los selects. */
+    & legend {
+      margin-bottom: var(--espacio-1);
+      padding: 0;
+    }
+  }
+
+  .filtros-campeon__roles {
+    display: flex;
+    gap: var(--espacio-1);
+  }
+
+  .filtros-campeon__rol {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.5rem;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-chico);
+    background: var(--fondo);
+    cursor: pointer;
+
+    & .icono-rol {
+      opacity: 0.6;
+    }
+
+    & .icono-rol__trazo {
+      color: var(--texto);
+    }
+
+    &:hover {
+      background: var(--superficie-alta);
+    }
+
+    /* La marcada no se rellena con el acento: el trazo del ícono es de esa familia y se perdería. */
+    &:has(:checked) {
+      border-color: var(--acento);
+      background: var(--superficie-alta);
+      box-shadow:
+        inset 0 0 0 1px var(--acento),
+        inset 0 -3px 0 var(--acento);
+    }
+
+    &:has(:checked) .icono-rol {
+      opacity: 1;
+    }
+
+    &:has(:checked) .icono-rol__trazo {
+      color: var(--acento-fuerte);
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--foco);
+      outline-offset: 2px;
+    }
+  }
+
+  /* Carga y error: alto parecido al de los paneles, para que la página no pegue un salto. */
+  .ficha-campeon__espera {
+    min-height: 24rem;
+  }
+
+  .ficha-campeon__bloques {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--espacio-4);
+  }
+
+  @container ficha (min-width: 62rem) {
+    .ficha-campeon__bloques {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+
+    .ficha-panel--runas {
+      grid-column: span 8;
+    }
+
+    .ficha-panel--hechizos {
+      grid-column: span 4;
+    }
+
+    .ficha-panel--habilidades {
+      grid-column: span 7;
+    }
+
+    .ficha-panel--objetos {
+      grid-column: span 5;
+    }
+  }
+
+  .ficha-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--espacio-4);
+    min-width: 0;
+    padding: var(--espacio-4);
+
+    @media (min-width: 48rem) {
+      padding: var(--espacio-5);
+    }
+  }
+
+  .ficha-panel__titulo {
+    font-size: var(--texto-lg);
+    font-weight: 600;
+  }
+
+  .ficha-resumen__winrate {
+    font-size: var(--texto-lg);
+    font-weight: 700;
+  }
+
+  .ficha-seccion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--espacio-2);
+    min-width: 0;
+  }
+
+  .ficha-seccion__titulo {
+    margin: 0;
+    color: var(--texto-suave);
+    font-size: var(--texto-sm);
+    font-weight: 600;
+  }
+
+  .ficha-vacio {
+    padding: var(--espacio-4);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-medio);
+    color: var(--texto-suave);
+    font-size: var(--texto-sm);
+    text-align: center;
+  }
+
+  .ficha-vacio--no-disponible {
+    border-style: dashed;
+    font-style: italic;
+  }
+
+  .ficha-hechizos,
+  .ficha-prioridad,
+  .ficha-objetos__lista,
+  .ficha-opciones__lista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ficha-hechizos {
+    display: grid;
+    gap: var(--espacio-3);
+    font-size: var(--texto-sm);
+    font-weight: 550;
+  }
+
+  .ficha-prioridad {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--espacio-3);
+    font-weight: 700;
+
+    /* El ícono con la letra en la esquina, como en la grilla pero más grande. */
+    & .habilidades__habilidad {
+      position: relative;
+      display: inline-flex;
+    }
+
+    & .habilidades__icono {
+      display: block;
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: var(--radio-chico);
+    }
+
+    & .habilidades__letra {
+      position: absolute;
+      right: -0.25rem;
+      bottom: -0.25rem;
+      min-width: 1.125rem;
+      padding: 0 var(--espacio-0-5);
+      border-radius: var(--radio-chico);
+      background: var(--superficie-alta);
+      font-size: var(--texto-xs);
+      text-align: center;
+    }
+  }
+
+  .ficha-prioridad__paso {
+    display: flex;
+    align-items: center;
+    gap: var(--espacio-3);
+  }
+
+  .ficha-prioridad__signo,
+  .ficha-objetos__flecha {
+    color: var(--texto-suave);
+  }
+
+  .ficha-objetos__fijos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--espacio-4) var(--espacio-6);
+
+    & > .ficha-seccion {
+      flex: 1 1 18rem;
+    }
+
+    & .ficha-resumen__winrate {
+      font-size: var(--texto-md);
+    }
+  }
+
+  .ficha-objetos__lista {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--espacio-2);
+  }
+
+  .ficha-objetos__item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--espacio-2);
+  }
+
+  .ficha-objetos__item .icono,
+  .ficha-opciones__opcion .icono {
+    flex: none;
+    border-radius: var(--radio-chico);
+  }
+
+  .ficha-objetos__cantidad {
+    margin-inline-start: calc(var(--espacio-1) * -1);
+    color: var(--texto-suave);
+    font-size: var(--texto-sm);
+    font-weight: 600;
+  }
+
+  .ficha-opciones {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: var(--espacio-4) var(--espacio-3);
+    padding-top: var(--espacio-4);
+    border-top: 1px solid var(--borde);
+  }
+
+  .ficha-opciones__lista {
+    display: grid;
+    gap: var(--espacio-3);
+  }
+
+  .ficha-opciones__opcion {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--espacio-2);
+  }
+
+  .ficha-opciones__cifras {
+    display: grid;
+    justify-items: start;
+    gap: var(--espacio-0-5);
+    min-width: 0;
+    line-height: 1.3;
+  }
+
+  .ficha-opciones__winrate {
+    font-size: var(--texto-sm);
+    font-weight: 700;
+  }
+
+  .ficha-opciones__partidas {
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
   }
 
   /* Leaderboard (KAN-92) */

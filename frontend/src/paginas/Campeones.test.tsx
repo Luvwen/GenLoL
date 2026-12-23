@@ -54,7 +54,7 @@ describe('página de campeones (KAN-109)', () => {
     expect(screen.getByRole('tabpanel', { name: 'Campeones' })).toContainElement(screen.getByRole('list'))
   })
 
-  it('cada celda tiene ícono decorativo diferido y sin enlace ni botón', async () => {
+  it('cada celda tiene ícono decorativo diferido y es un enlace a las estadísticas del campeón', async () => {
     montar()
     await screen.findByRole('list')
     const img = celdas()[0].querySelector('img')!
@@ -65,7 +65,10 @@ describe('página de campeones (KAN-109)', () => {
     expect(img).toHaveAttribute('height', '96')
     expect(img).toHaveAttribute('referrerpolicy', 'no-referrer')
     const panel = screen.getByRole('tabpanel')
-    expect(within(panel).queryByRole('link')).not.toBeInTheDocument()
+    const enlace = within(celdas()[0]).getByRole('link', { name: 'Aatrox' })
+    expect(enlace).toHaveClass('celda-campeon')
+    expect(enlace).toHaveAttribute('href', '/campeones/266')
+    expect(within(panel).getAllByRole('link')).toHaveLength(4)
     expect(within(panel).queryByRole('button')).not.toBeInTheDocument()
   })
 
