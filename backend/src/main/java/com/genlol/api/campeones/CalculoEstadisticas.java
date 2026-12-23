@@ -23,7 +23,8 @@ final class CalculoEstadisticas {
         return new Estadisticas(filtros.campeonId(), rol, filtros.tier(),
                 filtros.region() == null ? null : filtros.region().codigo(),
                 conteo.partidas(), conteo.victorias(), winrate(conteo), conteo.muestra(),
-                posiciones, bloques.runas(), bloques.hechizos(), bloques.habilidades());
+                posiciones, bloques.runas(), bloques.hechizos(), bloques.habilidades(),
+                bloques.items());
     }
 
     /** El pedido o, sin él, el más jugado; nulo sin Partidas. */

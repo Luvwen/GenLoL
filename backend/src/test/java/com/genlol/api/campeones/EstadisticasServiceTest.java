@@ -21,9 +21,12 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -56,6 +59,8 @@ class EstadisticasServiceTest {
 
     private static final Map<Rol, Conteo> CON_PARTIDAS = Map.of(Rol.TOP, new Conteo(2, 1));
 
+    private static final Supplier<Optional<CatalogoItems>> CATALOGO = () -> Optional.of(new CatalogoItems(Set.of()));
+
     private final Reloj reloj = new Reloj();
     private final CampeonesRepositorio repositorio = mock(CampeonesRepositorio.class);
 
@@ -65,7 +70,8 @@ class EstadisticasServiceTest {
     }
 
     private EstadisticasService servicio(int maximo) {
-        return new EstadisticasService(repositorio, new CacheCampeonesProperties(maximo, Duration.ofMinutes(10)), reloj);
+        return new EstadisticasService(repositorio, new CacheCampeonesProperties(maximo, Duration.ofMinutes(10)), CATALOGO,
+                reloj);
     }
 
     private static Filtros campeon(int id) {
@@ -77,13 +83,37 @@ class EstadisticasServiceTest {
     }
 
     @Test
+    void sinCatalogoLaRespuestaNoSeGuardaYElCatalogoSeResuelveAntesDeLaTransaccion() {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
+        List<String> orden = new ArrayList<>();
+        doAnswer(i -> {
+            orden.add("foto");
+            return i.<Supplier<?>>getArgument(0).get();
+        }).when(repositorio).enLaMismaFoto(any());
+        var disponible = new AtomicReference<Optional<CatalogoItems>>(Optional.empty());
+        var servicio = new EstadisticasService(repositorio,
+                new CacheCampeonesProperties(10, Duration.ofMinutes(10)), () -> {
+                    orden.add("catálogo");
+                    return disponible.get();
+                }, reloj);
+
+        assertThat(servicio.estadisticas(campeon(1)).items().completosDisponibles()).isFalse();
+        disponible.set(CATALOGO.get());
+        assertThat(servicio.estadisticas(campeon(1)).items().completosDisponibles()).isTrue();
+        servicio.estadisticas(campeon(1));      // ya en la caché: ni catálogo ni base
+
+        assertThat(orden).containsExactly("catálogo", "foto", "catálogo", "foto");
+        verificarConsultas(1, 2);
+    }
+
+    @Test
     void lasFilasSeLeenUnaVezDelRolAplicadoYSoloSiTienePartidas() {
         when(repositorio.porRol(anyInt(), any(), any()))
                 .thenReturn(Map.of(Rol.TOP, new Conteo(1, 0), Rol.MIDDLE, new Conteo(2, 1)));
         when(repositorio.porRol(99, null, null)).thenReturn(Map.of());
         doAnswer(i -> {
             i.<Consumer<FilaCampeon>>getArgument(4)
-                    .accept(new FilaCampeon(true, 14, 4, null, null, null, null, null, null));
+                    .accept(new FilaCampeon(true, 14, 4, null, null, null, null, null, null, null));
             return null;
         }).when(repositorio).filas(anyInt(), any(), any(), any(), any());
         var servicio = servicio(10);
@@ -241,7 +271,7 @@ class EstadisticasServiceTest {
         List<Runnable> enCola = new ArrayList<>();
         var disparos = new java.util.concurrent.atomic.AtomicInteger();
         var servicio = new EstadisticasService(repositorio, new CacheCampeonesProperties(10, Duration.ofMinutes(10)),
-                reloj, disparos::incrementAndGet, enCola::add);
+                CATALOGO, reloj, disparos::incrementAndGet, enCola::add);
 
         servicio.estadisticas(campeon(1));
         servicio.estadisticas(campeon(2));      // dentro del freno: ni se intenta
@@ -256,7 +286,7 @@ class EstadisticasServiceTest {
         assertThat(disparos).hasValue(2);
 
         var roto = new EstadisticasService(repositorio, new CacheCampeonesProperties(10, Duration.ofMinutes(10)),
-                reloj, () -> { }, tarea -> {
+                CATALOGO, reloj, () -> { }, tarea -> {
                     throw new java.util.concurrent.RejectedExecutionException();
                 });
         assertThat(roto.estadisticas(campeon(1)).partidas()).isEqualTo(2);
