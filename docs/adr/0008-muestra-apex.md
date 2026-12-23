@@ -47,7 +47,7 @@ La muestra es de Maestro o más (los jugadores del ranking y quienes les tocan e
 
 ## Baja de un jugador
 
-No hay PUUID guardado, así que se busca por sus Partidas: con su Riot ID se obtiene el PUUID (account-v1), se listan sus ids (`/lol/match/v5/matches/by-puuid/{puuid}/ids`, paginando) y se borran de `muestra_partida` los que estén (los participantes caen en cascada). Alcanza las Partidas que Riot todavía devuelve. Una Partida borrada puede volver a guardarse si otro participante del ranking la tiene entre sus últimas partidas; en ese caso se puede volver a pedir la eliminación. Como toda operación que borra, **requiere el OK explícito del usuario y la copia previa** (`scripts/backup-db.sh`).
+No hay PUUID guardado, así que se busca por sus Partidas: con su Riot ID se obtiene el PUUID (account-v1), se listan sus ids (`/lol/match/v5/matches/by-puuid/{puuid}/ids`, paginando) y se borran de `muestra_partida` los que estén (los participantes caen en cascada). Alcanza las Partidas que Riot todavía devuelve. Una Partida borrada puede volver a guardarse si el propio jugador u otro participante del ranking la tienen entre sus últimas partidas; en ese caso se puede volver a pedir la eliminación. Como toda operación que borra, **requiere el OK explícito del usuario y la copia previa** (`scripts/backup-db.sh`).
 
 ## Contingencia y rollback
 
