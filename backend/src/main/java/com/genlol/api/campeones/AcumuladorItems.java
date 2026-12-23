@@ -15,9 +15,10 @@ import java.util.stream.IntStream;
  * id y sin las baratijas. Si no queda nada, la Partida no cuenta en iniciales.</li>
  * <li>Completos: cada uno cuenta una vez, en su primera compra, aunque después se venda o se recompre. Un ítem que
  * no está en el catálogo se saltea, así que los siguientes corren una posición.</li>
- * <li>Core: los 3 primeros completos, en orden de compra. Con menos, la Partida no cuenta.</li>
+ * <li>Core: los 3 primeros completos, en orden de compra. Con menos, la Partida no cuenta. Se muestran los 3 más
+ * jugados (KAN-117); los mismos ítems en otro orden son otro core.</li>
  * <li>Opciones: en las posiciones 4, 5 y 6, sobre todas las Partidas que llegaron a esa posición, los 3 más
- * jugados sin contar los del core que se muestra.</li>
+ * jugados sin contar los del core más jugado.</li>
  * </ul>
  */
 final class AcumuladorItems {
@@ -29,6 +30,7 @@ final class AcumuladorItems {
     static final Set<Integer> BARATIJAS = Set.of(3340, 3363, 3364);
 
     private static final int TAMANO_CORE = 3;
+    private static final int CORES_MOSTRADOS = 3;
     private static final int PRIMERA_OPCION = 4;
     private static final int ULTIMA_OPCION = 6;
     private static final int OPCIONES_POR_POSICION = 3;
@@ -99,8 +101,9 @@ final class AcumuladorItems {
         if (catalogo == null) {
             return new Estadisticas.Items(mostrados, false, null, null);
         }
-        Estadisticas.ConjuntoItems elCore = conjunto(core);
-        Set<Integer> delCore = elCore.items() == null ? Set.of() : Set.copyOf(elCore.items());
+        List<Recuento.Opcion> cores = core.masJugadas(CORES_MOSTRADOS, Set.of());
+        // Solo los del primero: con los de los tres casi no quedarían opciones.
+        Set<Integer> delCore = cores.isEmpty() ? Set.of() : Set.copyOf(cores.getFirst().ids());
         List<Estadisticas.OpcionesDePosicion> porPosicion = IntStream.range(0, opciones.size())
                 .mapToObj(i -> new Estadisticas.OpcionesDePosicion(PRIMERA_OPCION + i, opciones.get(i).total(),
                         opciones.get(i).masJugadas(OPCIONES_POR_POSICION, delCore).stream()
@@ -108,7 +111,10 @@ final class AcumuladorItems {
                                         o.conteo().victorias(), CalculoEstadisticas.winrate(o.conteo())))
                                 .toList()))
                 .toList();
-        return new Estadisticas.Items(mostrados, true, elCore, porPosicion);
+        return new Estadisticas.Items(mostrados, true, new Estadisticas.Cores(core.total(), cores.stream()
+                .map(o -> new Estadisticas.OpcionCore(o.ids(), o.conteo().partidas(), o.conteo().victorias(),
+                        CalculoEstadisticas.winrate(o.conteo())))
+                .toList()), porPosicion);
     }
 
     private static Estadisticas.ConjuntoItems conjunto(Recuento recuento) {

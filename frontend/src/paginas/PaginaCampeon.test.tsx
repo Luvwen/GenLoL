@@ -232,7 +232,7 @@ describe('página del campeón (KAN-110): datos', () => {
     // Los repetidos se agrupan.
     expect(within(objetos).getAllByRole('img', { name: 'Item 2003' })).toHaveLength(1)
     expect(within(objetos).getByText('×2')).toBeInTheDocument()
-    expect(objetos.querySelectorAll('.ficha-objetos__flecha')).toHaveLength(2)
+    expect(objetos.querySelectorAll('.ficha-objetos__flecha')).toHaveLength(6)
     expect(within(objetos).getByRole('heading', { name: '4.º objeto' })).toBeInTheDocument()
     for (const img of document.querySelectorAll('img')) expect(img).toHaveAttribute('referrerpolicy', 'no-referrer')
     expect(document.querySelector('[style]')).toBeNull()
@@ -265,7 +265,7 @@ describe('página del campeón (KAN-110): datos', () => {
     responder = () => json(sinDatos())
     montar()
     await panel('Runas')
-    // Runas, hechizos, habilidades, iniciales, core y las tres posiciones.
+    // Runas, hechizos, habilidades, iniciales, cores y las tres posiciones.
     expect(screen.getAllByText('Sin partidas con estos filtros.')).toHaveLength(8)
     expect(cifras()).toHaveTextContent('Winrate–Partidas0Guardadas en GenLoL0Muestra Apex0')
     const bloques = document.querySelector('.ficha-campeon__bloques')!
@@ -291,8 +291,32 @@ describe('página del campeón (KAN-110): datos', () => {
     expect(objetos).toHaveTextContent('6.º objetoSin partidas con estos filtros.')
   })
 
-  it('sin objetos completos en el servidor, core y opciones dicen no disponible', async () => {
-    responder = () => json(estadisticas({ items: { ...estadisticas().items, completosDisponibles: false, core: null, opciones: null } }))
+  it('muestra los tres cores en orden, cada uno con sus objetos y sus cifras (KAN-117)', async () => {
+    montar()
+    const objetos = await panel('Objetos')
+    await within(objetos).findAllByRole('img', { name: 'Item 6655' })
+    const cores = [...objetos.querySelectorAll<HTMLElement>('.ficha-cores__core')]
+    expect(cores.map((c) => within(c).getAllByRole('img').map((i) => i.getAttribute('alt')))).toEqual([
+      ['Item 6655', 'Item 3020', 'Item 4645'],
+      ['Item 6655', 'Item 4645', 'Item 3020'],
+      ['Item 3020', 'Item 6655', 'Item 3089'],
+    ])
+    expect(cores[0]).toHaveTextContent('66,7%de victorias12 de 31 partidasMuestra chica')
+    expect(cores[1]).toHaveTextContent('42,9%de victorias7 de 31 partidas')
+    expect(cores[2]).toHaveTextContent('0,0%de victorias1 de 31 partidas')
+  })
+
+  it('con menos de tres cores muestra los que hay, sin huecos', async () => {
+    const base = estadisticas().items
+    responder = () => json(estadisticas({ items: { ...base, cores: { ...base.cores, opciones: base.cores.opciones.slice(0, 2) } } }))
+    montar()
+    const objetos = await panel('Objetos')
+    expect(objetos.querySelectorAll('.ficha-cores__core')).toHaveLength(2)
+    expect(within(objetos).queryByText('Este dato no está disponible por ahora.')).not.toBeInTheDocument()
+  })
+
+  it('sin objetos completos en el servidor, cores y opciones dicen no disponible', async () => {
+    responder = () => json(estadisticas({ items: { ...estadisticas().items, completosDisponibles: false, cores: null, opciones: null } }))
     montar()
     const objetos = await panel('Objetos')
     expect(within(objetos).getAllByText('Este dato no está disponible por ahora.')).toHaveLength(2)

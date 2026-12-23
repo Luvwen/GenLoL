@@ -122,6 +122,29 @@ for (const ancho of [360, 390, 768, 900, 1280]) {
 
 for (const idioma of ['es', 'en']) {
   for (const ancho of [360, 1440]) {
+    test(`campeón en ${idioma} a ${ancho}px: los tres cores enteros y sin pisarse`, async ({ page }) => {
+      await page.addInitScript((i) => localStorage.setItem('genlol.idioma', i), idioma)
+      await page.setViewportSize({ width: ancho, height: 900 })
+      await simularCampeon(page)
+      await page.goto('/campeones/103')
+      const objetos = panel(page, idioma === 'es' ? 'Objetos' : 'Items')
+      await expect(objetos.locator('.ficha-cores .icono')).toHaveCount(9)
+      await expect(objetos.locator('.ficha-cores__core')).toContainText(['58', '51', '47'])
+      const [{ left, right }] = await cajas(page, '.ficha-panel--objetos')
+      // Íconos, flechas y cifras de cada core, y los renglones entre sí.
+      const partes = await cajas(page, '.ficha-cores .icono, .ficha-cores .ficha-objetos__flecha, .ficha-cores .ficha-resumen')
+      expect(partes).toHaveLength(18)
+      for (const [i, a] of partes.entries()) {
+        expect(a.left).toBeGreaterThanOrEqual(left)
+        expect(a.right).toBeLessThanOrEqual(right)
+        for (const b of partes.slice(i + 1)) {
+          const pisa = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+          expect(pisa, JSON.stringify([a, b])).toBe(false)
+        }
+      }
+      expect(await desborde(page)).toBeLessThanOrEqual(0)
+    })
+
     test(`campeón en ${idioma} a ${ancho}px con filtros: sin violaciones de axe`, async ({ page }) => {
       await page.addInitScript((i) => localStorage.setItem('genlol.idioma', i), idioma)
       await page.setViewportSize({ width: ancho, height: 900 })

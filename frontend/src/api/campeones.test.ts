@@ -39,7 +39,7 @@ describe('cliente de estadísticas de campeón (KAN-110)', () => {
   it('sin partidas los bloques quedan vacíos, no como no disponibles', () => {
     const datos = leerEstadisticas(sinDatos(), 103)!
     expect(datos.runas).toMatchObject({ partidas: 0, contenido: null })
-    expect(datos.core).toMatchObject({ partidas: 0, contenido: null })
+    expect(datos.cores).toEqual({ partidasConDato: 0, opciones: [] })
     expect(datos.opciones?.every((o) => o.datos?.items.length === 0)).toBe(true)
   })
 
@@ -56,5 +56,21 @@ describe('cliente de estadísticas de campeón (KAN-110)', () => {
     expect(datos.runas).toBeNull()
     expect(datos.hechizos).toBeNull()
     expect(datos.opciones?.map((o) => o.datos)).toEqual([null, null, null])
+  })
+
+  const uno = { items: [6655, 3020, 4645], partidas: 2, victorias: 1, winrate: 50 }
+  it.each([
+    ['ausentes', undefined],
+    ['con el contrato anterior', { ...uno, partidasConDato: 3 }],
+    ['más de tres', { partidasConDato: 9, opciones: [uno, uno, uno, uno] }],
+    ['uno con dos objetos', { partidasConDato: 9, opciones: [uno, { ...uno, items: [6655, 3020] }] }],
+    ['uno sin partidas', { partidasConDato: 9, opciones: [{ ...uno, partidas: 0, victorias: 0, winrate: null }] }],
+    ['uno con más partidas que el total', { partidasConDato: 1, opciones: [uno] }],
+    ['partidas sin ningún core', { partidasConDato: 9, opciones: [] }],
+  ])('cores mal formados quedan no disponibles sin romper el resto: %s', (_caso, cores) => {
+    const datos = leerEstadisticas(estadisticas({ items: { ...estadisticas().items, cores } }), 103)!
+    expect(datos.cores).toBeNull()
+    expect(datos.iniciales).not.toBeNull()
+    expect(datos.opciones?.[0].datos).not.toBeNull()
   })
 })

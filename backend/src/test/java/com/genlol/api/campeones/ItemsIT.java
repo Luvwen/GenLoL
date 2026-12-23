@@ -201,7 +201,9 @@ class ItemsIT {
         assertThat(leer(campeon, "")).isEqualTo(esperado("""
                 {"iniciales":{"partidas":2,"victorias":1,"winrate":50.0,"partidasConDato":3,"items":[1055,2003]},
                  "completosDisponibles":true,
-                 "core":{"partidas":2,"victorias":1,"winrate":50.0,"partidasConDato":3,"items":[3006,3031,3003]},
+                 "cores":{"partidasConDato":3,"opciones":[
+                   {"items":[3006,3031,3003],"partidas":2,"victorias":1,"winrate":50.0},
+                   {"items":[3031,3006,3003],"partidas":1,"victorias":1,"winrate":100.0}]},
                  "opciones":[
                    {"posicion":4,"partidasConDato":2,"items":[{"item":3020,"partidas":2,"victorias":1,"winrate":50.0}]},
                    {"posicion":5,"partidasConDato":2,"items":[{"item":3002,"partidas":2,"victorias":1,"winrate":50.0}]},
@@ -221,12 +223,14 @@ class ItemsIT {
         JsonNode filtrada = leer(campeon, "?rol=MIDDLE&tier=MASTER&region=la2");
         assertThat(filtrada.get("iniciales").get("partidasConDato").asInt()).isEqualTo(1);
         assertThat(filtrada.get("iniciales").get("items").toString()).isEqualTo("[1055]");
-        assertThat(filtrada.get("core").get("items").toString()).isEqualTo("[3031,3006,3003]");
+        assertThat(filtrada.get("cores")).isEqualTo(esperado("""
+                {"partidasConDato":1,"opciones":[
+                  {"items":[3031,3006,3003],"partidas":1,"victorias":1,"winrate":100.0}]}"""));
 
         assertThat(leer(campeon, "?rol=JUNGLE")).isEqualTo(esperado("""
                 {"iniciales":{"partidas":0,"victorias":0,"winrate":null,"partidasConDato":0,"items":null},
                  "completosDisponibles":true,
-                 "core":{"partidas":0,"victorias":0,"winrate":null,"partidasConDato":0,"items":null},
+                 "cores":{"partidasConDato":0,"opciones":[]},
                  "opciones":[{"posicion":4,"partidasConDato":0,"items":[]},
                              {"posicion":5,"partidasConDato":0,"items":[]},
                              {"posicion":6,"partidasConDato":0,"items":[]}]}"""));
@@ -259,7 +263,7 @@ class ItemsIT {
 
         JsonNode caido = leer(campeon, "");
         assertThat(caido.get("completosDisponibles").asBoolean()).isFalse();
-        assertThat(caido.get("core").isNull()).isTrue();
+        assertThat(caido.get("cores").isNull()).isTrue();
         assertThat(caido.get("opciones").isNull()).isTrue();
         assertThat(caido.get("iniciales").get("items").toString()).isEqualTo("[1055]");
         assertThat(salida.getAll()).contains("catálogo de ítems: host=localhost estado=500 tipo=EstadoHttp")
@@ -271,7 +275,7 @@ class ItemsIT {
 
         reloj.avanzar(Duration.ofSeconds(61));
         // La respuesta degradada no quedó en la caché.
-        assertThat(leer(campeon, "").get("core").get("partidas").asInt()).isEqualTo(1);
+        assertThat(leer(campeon, "").get("cores").get("partidasConDato").asInt()).isEqualTo(1);
         assertThat(descargas()).isEqualTo(2);
     }
 
@@ -285,7 +289,7 @@ class ItemsIT {
         ddragon.stubFor(get(urlEqualTo(VERSIONES)).willReturn(serverError().withFixedDelay(1_500)));
         reloj.avanzar(Duration.ofHours(25));
         Instant antes = Instant.now();
-        assertThat(leer(810005, "").get("core").get("partidas").asInt()).isEqualTo(1);
+        assertThat(leer(810005, "").get("cores").get("partidasConDato").asInt()).isEqualTo(1);
         // Con copia vencida no se espera el refresco.
         assertThat(Duration.between(antes, Instant.now())).isLessThan(Duration.ofMillis(1_400));
         Instant limite = Instant.now().plusSeconds(10);

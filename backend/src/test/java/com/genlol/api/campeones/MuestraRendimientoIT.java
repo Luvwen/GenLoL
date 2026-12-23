@@ -86,7 +86,7 @@ class MuestraRendimientoIT {
                 assertThat(resultado.hechizos().partidasConDato()).isEqualTo(resultado.partidas());
                 assertThat(resultado.habilidades().partidasConDato()).isEqualTo(resultado.partidas());
                 assertThat(resultado.items().iniciales().partidasConDato()).isEqualTo(resultado.partidas());
-                assertThat(resultado.items().core().partidasConDato()).isEqualTo(resultado.partidas());
+                assertThat(resultado.items().cores().partidasConDato()).isEqualTo(resultado.partidas());
                 assertThat(resultado.items().opciones()).allSatisfy(o -> assertThat(o.items()).hasSize(3));
                 assertThat(resultado.partidas()).isGreaterThan(resultado.partidasMuestra());
                 log.info("Muestra llena: tier={} región={} filas={} cálculo={} ms", filtro[0], filtro[1],
