@@ -1,8 +1,12 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cargarCatalogo, type Catalogo } from '../api/dataDragon'
 import { useIdioma, type Idioma } from '../i18n/idioma'
 
 const ContextoCatalogo = createContext<Catalogo | null>(null)
+
+export type EstadoCatalogo = { estado: 'cargando' | 'error' | 'listo'; reintentar: () => void }
+
+const ContextoEstado = createContext<EstadoCatalogo>({ estado: 'cargando', reintentar: () => {} })
 
 type Props = {
   children: ReactNode
@@ -13,26 +17,44 @@ type Props = {
 /** Carga el catálogo de campeones del idioma activo. Sin él (cargando o falla), se ve "Campeón {id}". */
 export function ProveedorCampeones({ children, cargar = cargarCatalogo }: Props) {
   const { idioma } = useIdioma()
-  const [estado, setEstado] = useState<{ idioma: Idioma; catalogo: Catalogo } | null>(null)
+  // catalogo null: la carga de ese idioma falló.
+  const [resultado, setResultado] = useState<{ idioma: Idioma; catalogo: Catalogo | null } | null>(null)
+  const [intento, setIntento] = useState(0)
+
+  // Un error no se arrastra a otro idioma: al volver, se ve la carga y no el fallo anterior.
+  if (resultado && resultado.idioma !== idioma && !resultado.catalogo) setResultado(null)
 
   useEffect(() => {
     let vigente = true
     cargar(idioma).then(
       (catalogo) => {
-        if (vigente) setEstado({ idioma, catalogo })
+        if (vigente) setResultado({ idioma, catalogo })
       },
       () => {
-        // Data Dragon caído o bloqueado: queda el texto de respaldo; se reintenta al cambiar de idioma o recargar.
+        // Data Dragon caído o bloqueado: queda el texto de respaldo; se reintenta al pedirlo, al cambiar de idioma o al recargar.
+        if (vigente) setResultado({ idioma, catalogo: null })
       },
     )
     return () => {
       vigente = false
     }
-  }, [idioma, cargar])
+  }, [idioma, cargar, intento])
+
+  const reintentar = useCallback(() => {
+    setResultado(null)
+    setIntento((n) => n + 1)
+  }, [])
 
   // Solo el catálogo del idioma activo: mientras llega (o si falla) queda el texto de respaldo.
-  const catalogo = estado?.idioma === idioma ? estado.catalogo : null
-  return <ContextoCatalogo.Provider value={catalogo}>{children}</ContextoCatalogo.Provider>
+  const vigente = resultado?.idioma === idioma ? resultado : null
+  const catalogo = vigente?.catalogo ?? null
+  const estado = !vigente ? 'cargando' : catalogo ? 'listo' : 'error'
+  const valor = useMemo<EstadoCatalogo>(() => ({ estado, reintentar }), [estado, reintentar])
+  return (
+    <ContextoEstado.Provider value={valor}>
+      <ContextoCatalogo.Provider value={catalogo}>{children}</ContextoCatalogo.Provider>
+    </ContextoEstado.Provider>
+  )
 }
 
 /** Nombre del campeón con su imagen; "Campeón {id}" si no está en el catálogo. */
@@ -74,6 +96,11 @@ export function Campeon({ id }: { id: number }) {
 /** Catálogo de campeones del idioma activo; null mientras carga o si Data Dragon falla. */
 export function useCatalogoCampeones(): Catalogo | null {
   return useContext(ContextoCatalogo)
+}
+
+/** Estado de la carga del catálogo y cómo volver a pedirlo tras un fallo (KAN-109). */
+export function useEstadoCatalogo(): EstadoCatalogo {
+  return useContext(ContextoEstado)
 }
 
 /**

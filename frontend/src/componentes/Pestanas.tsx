@@ -1,10 +1,18 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 
-export type Pestana = { id: string; texto: string }
+export type Pestana = {
+  id: string
+  texto: string
+  /** Sin panel todavía (KAN-109): no se puede elegir y el teclado la saltea. */
+  deshabilitada?: boolean
+  /** Aclaración visible junto al texto (p. ej. "Próximamente"). */
+  nota?: string
+}
 
 /**
  * Lista de pestañas con el patrón ARIA tablist: una sola pestaña en el orden de tabulación, flechas,
- * Inicio y Fin cambian y enfocan (KAN-48, KAN-49). El panel lo pone el llamador con `idPanel`.
+ * Inicio y Fin cambian y enfocan (KAN-48, KAN-49), saltando las deshabilitadas. El panel lo pone el
+ * llamador con `idPanel`.
  * `extra` (KAN-84) va en la misma barra, después de las pestañas y fuera del tablist (p. ej. un enlace).
  */
 export function Pestanas({
@@ -33,14 +41,16 @@ export function Pestanas({
   // Se parte de la pestaña que recibió la tecla (no de la activa del último render): dos flechas
   // seguidas, antes de que el estado se actualice, avanzan dos pestañas.
   const alTeclear = (e: KeyboardEvent<HTMLButtonElement>, desde: number) => {
-    const n = pestanas.length
+    const habilitadas = pestanas.flatMap((p, i) => (p.deshabilitada ? [] : [i]))
+    const n = habilitadas.length
+    const posicion = habilitadas.indexOf(desde)
     const destino =
-      e.key === 'ArrowRight' ? (desde + 1) % n
-      : e.key === 'ArrowLeft' ? (desde - 1 + n) % n
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? n - 1
-      : null
-    if (destino === null) return
+      e.key === 'ArrowRight' ? habilitadas[(posicion + 1) % n]
+      : e.key === 'ArrowLeft' ? habilitadas[(posicion - 1 + n) % n]
+      : e.key === 'Home' ? habilitadas[0]
+      : e.key === 'End' ? habilitadas[n - 1]
+      : undefined
+    if (destino === undefined) return
     e.preventDefault()
     elegir(destino)
   }
@@ -57,13 +67,17 @@ export function Pestanas({
           type="button"
           role="tab"
           aria-selected={i === activa}
-          aria-controls={idPanel}
+          aria-controls={p.deshabilitada ? undefined : idPanel}
+          disabled={p.deshabilitada}
+          aria-disabled={p.deshabilitada || undefined}
           tabIndex={i === activa ? 0 : -1}
           className="pestanas__pestana"
           onClick={() => elegir(i)}
           onKeyDown={(e) => alTeclear(e, i)}
         >
           {p.texto}
+          {/* El espacio separa las dos palabras en el nombre accesible. */}
+          {p.nota && <> <span className="pestanas__nota">{p.nota}</span></>}
         </button>
       ))}
     </div>

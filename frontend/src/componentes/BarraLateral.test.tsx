@@ -15,6 +15,7 @@ function montar(ruta = '/') {
         children: [
           { index: true, element: <h1>Inicio</h1> },
           { path: 'leaderboard', element: <h1>Tabla</h1> },
+          { path: 'campeones/:campeon?', element: <h1>Grilla</h1> },
           { path: 'perfil/:region/:riotId', element: <h1>Perfil</h1> },
         ],
       },
@@ -37,11 +38,21 @@ describe('BarraLateral (KAN-88)', () => {
     document.documentElement.lang = ''
   })
 
-  it('muestra Buscar y Leaderboard con sus enlaces', () => {
+  it('muestra Buscar, Campeones y Leaderboard con sus enlaces, en ese orden', () => {
     localStorage.setItem('genlol.idioma', 'es')
     montar()
     expect(within(menu()).getByRole('link', { name: 'Buscar' })).toHaveAttribute('href', '/')
     expect(within(menu()).getByRole('link', { name: 'Leaderboard' })).toHaveAttribute('href', '/leaderboard')
+    expect(within(menu()).getByRole('link', { name: 'Campeones' })).toHaveAttribute('href', '/campeones')
+    expect(within(menu()).getAllByRole('link').map((e) => e.textContent)).toEqual(['Buscar', 'Campeones', 'Leaderboard'])
+  })
+
+  it.each(['/campeones', '/campeones/103'])('marca Campeones activo en %s (KAN-109)', (ruta) => {
+    localStorage.setItem('genlol.idioma', 'es')
+    montar(ruta)
+    expect(within(menu()).getByRole('link', { name: 'Campeones' })).toHaveAttribute('aria-current', 'page')
+    expect(within(menu()).getByRole('link', { name: 'Buscar' })).not.toHaveAttribute('aria-current')
+    expect(within(menu()).getByRole('link', { name: 'Leaderboard' })).not.toHaveAttribute('aria-current')
   })
 
   it('colapsa y expande, persiste un booleano y lo recupera', async () => {
@@ -126,6 +137,8 @@ describe('BarraLateral (KAN-88)', () => {
     expect(document.querySelector('.barra-lateral')).not.toHaveClass('barra-lateral--abierta')
 
     await usuario.click(screen.getByRole('button', { name: 'Abrir menú' }))
+    await usuario.tab()
+    expect(within(menu()).getByRole('link', { name: 'Campeones' })).toHaveFocus()
     await usuario.tab()
     expect(within(menu()).getByRole('link', { name: 'Leaderboard' })).toHaveFocus()
     await usuario.keyboard('{Enter}')
