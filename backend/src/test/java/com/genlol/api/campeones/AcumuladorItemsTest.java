@@ -21,7 +21,7 @@ class AcumuladorItemsTest {
 
     private static final CatalogoItems CATALOGO = new CatalogoItems(
             Set.of(101, 102, 103, 104, 105, 106, 107, 108, 109),
-            Map.of(101, Receta.de(101, FROM), 102, Receta.de(102, FROM), 103, Receta.de(103, FROM)));
+            Recetas.de(FROM.keySet(), FROM));
 
     private static FilaCampeon.Evento compra(int segundo, int item) {
         return new FilaCampeon.Evento(segundo, item, false);
@@ -196,8 +196,29 @@ class AcumuladorItemsTest {
         assertThat(caminos(11, 1, 101, 102, 103)).containsExactly(List.of(11), List.of(1), List.of());
         // El 1 suelto que también pide el 102: antes del 11 es parte de él, después es el directo.
         assertThat(caminos(1, 11, 1, 102, 101, 103)).containsExactly(List.of(1, 11, 1), List.of(), List.of());
-        // Lo comprado después de la primera compra del ítem no es de su camino, aunque se recompre.
-        assertThat(caminos(101, 11, 2, -101, 101, 103, 102)).containsExactly(List.of(), List.of(), List.of(11));
+        // Lo comprado después de la primera compra del ítem no es de su camino: lo usa la recompra.
+        assertThat(caminos(101, 11, 2, 1, -101, 101, 103, 102)).containsExactly(List.of(), List.of(), List.of(1));
+        // Vender un intermedio se lleva las partes con las que se armó.
+        assertThat(caminos(1, 1, 11, -11, 2, 101, 102, 103)).containsExactly(List.of(2), List.of(), List.of());
+    }
+
+    /** Como el Eco de Luden: 21 y 22 llevan el 1, así que una copia suelta no dice de cuál de los dos es. */
+    @Test
+    void dosIntermediosQueCompartenUnaParteUsanTodasLasCopiasSinImportarElOrden() {
+        for (List<Integer> receta : List.of(List.of(21, 22), List.of(22, 21))) {
+            // El 102 solo pide un 1: si al 101 le sobrara uno, aparecería en su camino.
+            var from = Map.of(101, receta, 21, List.of(1, 4), 22, List.of(1, 1), 102, List.of(1), 103, List.of(3));
+            var catalogo = new CatalogoItems(Set.of(101, 102, 103), Recetas.de(List.of(101, 102, 103), from));
+            for (List<Integer> compras : List.of(List.of(1, 1, 22, 1, 21), List.of(1, 21, 1, 1, 22),
+                    List.of(1, 1, 1, 21, 22), List.of(1, 4, 1, 1), List.of(22, 1, 4))) {
+                List<FilaCampeon.Evento> eventos = new ArrayList<>();
+                compras.forEach(item -> eventos.add(compra(300, item)));
+                List.of(101, 102, 103).forEach(item -> eventos.add(compra(400, item)));
+
+                assertThat(items(catalogo, fila(true, eventos)).caminos()).as("%s con %s", compras, receta)
+                        .extracting(Estadisticas.Camino::componentes).containsExactly(compras, List.of(), List.of());
+            }
+        }
     }
 
     @Test

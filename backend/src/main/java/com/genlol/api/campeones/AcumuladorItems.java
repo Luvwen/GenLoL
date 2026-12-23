@@ -22,8 +22,8 @@ import java.util.stream.IntStream;
  * <li>Opciones: en las posiciones 4, 5 y 6, sobre todas las Partidas que llegaron a esa posición, los 3 más
  * jugados sin contar los del core más jugado.</li>
  * <li>Caminos (KAN-118): por cada ítem de los cores mostrados, en qué orden se compran sus componentes, sobre todas
- * las Partidas que lo completaron. No se guarda qué componente usó cada ítem, así que se infiere: los completos se
- * procesan en orden de compra y cada uno toma, de lo comprado antes y no vendido, lo que pide su {@link Receta}.</li>
+ * las Partidas que lo completaron. No se guarda qué componente usó cada ítem, así que se infiere con un
+ * {@link Inventario}.</li>
  * </ul>
  */
 final class AcumuladorItems {
@@ -89,21 +89,18 @@ final class AcumuladorItems {
 
     private void sumarCompletos(List<FilaCampeon.Evento> eventos, boolean gano) {
         var comprados = new LinkedHashSet<Integer>();
-        List<Integer> sueltos = new ArrayList<>();
+        var inventario = new Inventario(catalogo.recetas());
         for (FilaCampeon.Evento evento : eventos) {
-            Integer item = evento.item();
+            int item = evento.item();
             if (evento.venta()) {
-                // De varias copias se vende la última.
-                int vendido = sueltos.lastIndexOf(item);
-                if (vendido >= 0) {
-                    sueltos.remove(vendido);
-                }
+                inventario.vender(item);
             } else if (!catalogo.completo(item)) {
-                sueltos.add(item);
-            } else if (comprados.add(item)) {
-                Receta receta = catalogo.recetas().get(item);
-                if (receta != null) {
-                    caminos.computeIfAbsent(item, k -> new Recuento()).sumar(receta.tomarDe(sueltos), gano);
+                inventario.comprarComponente(item);
+            } else {
+                // Una recompra también consume componentes, pero su camino no cuenta.
+                List<Integer> camino = inventario.comprarCompleto(item);
+                if (comprados.add(item) && catalogo.recetas().conoce(item)) {
+                    caminos.computeIfAbsent(item, k -> new Recuento()).sumar(camino, gano);
                 }
             }
         }

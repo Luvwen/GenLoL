@@ -130,10 +130,10 @@ class MuestraRendimientoIT {
     private static CatalogoItems catalogo() {
         Set<Integer> completos = IntStream.rangeClosed(1, 35).filter(g -> g % 2 == 0).map(g -> 1000 + g * 13)
                 .boxed().collect(Collectors.toSet());
-        List<Integer> componentes = IntStream.range(0, Receta.MAXIMO_COMPONENTES)
+        List<Integer> componentes = IntStream.range(0, Recetas.MAXIMO_COMPONENTES)
                 .map(i -> 1000 + (i % 18 * 2 + 1) * 13).boxed().toList();
-        return new CatalogoItems(completos, completos.stream().collect(Collectors.toMap(id -> id,
-                id -> Receta.de(id, Map.of(id, componentes)))));
+        return new CatalogoItems(completos, Recetas.de(completos,
+                completos.stream().collect(Collectors.toMap(id -> id, id -> componentes))));
     }
 
     /** Partidas guardadas con el campeón 1 en TOP (su Rol en la muestra), con build; los 5.000 Perfiles tienen rango MASTER. */

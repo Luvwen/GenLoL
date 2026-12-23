@@ -72,7 +72,7 @@ class PresenciaIT {
     private Estadisticas leer(int campeon, Rol rol, Tier tier, Plataforma region) {
         return new EstadisticasService(new CampeonesRepositorio(jdbc, new DataSourceTransactionManager(datos)),
                 new CacheCampeonesProperties(10, Duration.ofMinutes(10)),
-                () -> Optional.of(new CatalogoItems(Set.of(), Map.of())), Clock.systemUTC())
+                () -> Optional.of(new CatalogoItems(Set.of(), Recetas.NINGUNA)), Clock.systemUTC())
                 .estadisticas(new Filtros(campeon, rol, tier, region));
     }
 
@@ -271,7 +271,7 @@ class PresenciaIT {
         };
         var servicio = new EstadisticasService(new CampeonesRepositorio(jdbc, new DataSourceTransactionManager(datos)),
                 new CacheCampeonesProperties(10, Duration.ofMinutes(10)),
-                () -> Optional.of(new CatalogoItems(Set.of(), Map.of())), reloj);
+                () -> Optional.of(new CatalogoItems(Set.of(), Recetas.NINGUNA)), reloj);
         var top = new Filtros(10, Rol.TOP, null, null);
 
         assertThat(servicio.estadisticas(top).categoria().campeonesComparados()).isEqualTo(10);

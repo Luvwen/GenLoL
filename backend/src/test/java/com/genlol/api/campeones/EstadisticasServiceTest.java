@@ -64,7 +64,7 @@ class EstadisticasServiceTest {
 
     private static final Map<Rol, Conteo> CON_PARTIDAS = Map.of(Rol.TOP, new Conteo(2, 1));
 
-    private static final Supplier<Optional<CatalogoItems>> CATALOGO = () -> Optional.of(new CatalogoItems(Set.of(), Map.of()));
+    private static final Supplier<Optional<CatalogoItems>> CATALOGO = () -> Optional.of(new CatalogoItems(Set.of(), Recetas.NINGUNA));
 
     private final Reloj reloj = new Reloj();
     private final CampeonesRepositorio repositorio = mock(CampeonesRepositorio.class);

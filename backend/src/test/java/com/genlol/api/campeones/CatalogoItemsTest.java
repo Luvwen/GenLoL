@@ -93,22 +93,19 @@ class CatalogoItemsTest {
         }
     }
 
-    private static List<Integer> componentes(CatalogoItems catalogo, int item) {
-        return catalogo.recetas().get(item).componentes().stream().map(Receta.Componente::id).toList();
-    }
-
     @Test
     void conservaLaRecetaDeCadaCompletoYDescartaLasAnomalas() {
         CatalogoItems real = recorte();
-        assertThat(real.recetas().keySet()).isEqualTo(real.completos());
+        assertThat(real.recetas().directos().keySet()).containsAll(real.completos());
         // Varios niveles, con repetidos; el 2022 no está en el recorte y queda sin componentes.
-        assertThat(componentes(real, 3004)).containsExactly(3070, 3133, 1036, 2022, 1036, 1036);
-        assertThat(componentes(real, 3006)).containsExactly(1001, 1042, 1042);
-        assertThat(real.recetas().get(3004).componentes().get(1)).isEqualTo(new Receta.Componente(3133, 1, 5));
+        assertThat(real.recetas().partes(3004)).containsExactly(3070, 3133, 1036);
+        assertThat(real.recetas().partes(3133)).containsExactly(1036, 2022, 1036);
+        assertThat(real.recetas().partes(2022)).isEmpty();
+        assertThat(real.recetas().partes(3006)).containsExactly(1001, 1042, 1042);
 
         String cadena = IntStream.rangeClosed(100, 108).mapToObj(i -> item(i, ",\"from\":[\"" + (i + 1) + "\"]"))
                 .collect(Collectors.joining(","));
-        String muchos = IntStream.rangeClosed(1, Receta.MAXIMO_COMPONENTES + 1).mapToObj(i -> "\"7\"")
+        String muchos = IntStream.rangeClosed(1, Recetas.MAXIMO_COMPONENTES + 1).mapToObj(i -> "\"7\"")
                 .collect(Collectors.joining(","));
         CatalogoItems raro = desde(String.join(",", cadena,
                 item(10, ",\"from\":[\"20\"],\"tags\":[]"), item(20, ",\"from\":[\"21\"]"),
@@ -119,7 +116,7 @@ class CatalogoItemsTest {
                 item(14, ",\"from\":[\"102\"],\"tags\":[]"),                                // justo en el tope
                 item(15, ",\"from\":[" + muchos + "],\"tags\":[]")));
         assertThat(raro.completos()).contains(10, 12, 13, 14, 15);
-        assertThat(raro.recetas()).containsOnlyKeys(14);
-        assertThat(componentes(raro, 14)).hasSize(Receta.MAXIMA_PROFUNDIDAD);
+        // Solo el 14 y los suyos: del 102 al 108 y el 109, que no está en el catálogo.
+        assertThat(raro.recetas().directos()).containsOnlyKeys(14, 102, 103, 104, 105, 106, 107, 108, 109);
     }
 }

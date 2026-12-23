@@ -22,9 +22,9 @@ import tools.jackson.databind.JsonNode;
  * viene, directa o indirectamente, ya lo es: las botas de nivel 3 son la mejora de una bota ya contada. Los no
  * comprables hoy pueden ser completos: hay Partidas de parches viejos.
  *
- * @param recetas la de cada completo (KAN-118); sin entrada si es anómala
+ * @param recetas las de los completos y sus componentes (KAN-118), sin las anómalas
  */
-record CatalogoItems(Set<Integer> completos, Map<Integer, Receta> recetas) {
+record CatalogoItems(Set<Integer> completos, Recetas recetas) {
 
     /** Lo que se acepta como mucho; con más, la respuesta no se considera un catálogo. */
     static final int MAXIMO_ITEMS = 5_000;
@@ -81,14 +81,7 @@ record CatalogoItems(Set<Integer> completos, Map<Integer, Receta> recetas) {
         candidatos.removeAll(mejoras);
         Map<Integer, List<Integer>> from = new HashMap<>();
         items.forEach((id, item) -> from.put(id, item.from()));
-        Map<Integer, Receta> recetas = new HashMap<>();
-        for (Integer completo : candidatos) {
-            Receta receta = Receta.de(completo, from);
-            if (receta != null) {
-                recetas.put(completo, receta);
-            }
-        }
-        return new CatalogoItems(Set.copyOf(candidatos), Map.copyOf(recetas));
+        return new CatalogoItems(Set.copyOf(candidatos), Recetas.de(candidatos, from));
     }
 
     /** Las condiciones propias del ítem, sin mirar de qué viene. */
