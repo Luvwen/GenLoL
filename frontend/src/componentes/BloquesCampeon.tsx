@@ -6,9 +6,8 @@ import type { Clave } from '../i18n/es'
 import { useIdioma } from '../i18n/idioma'
 import { Arbol, Fragmentos } from './Arboles'
 import { MuestraChica, useTextoPartidas, Winrate } from './CifrasCampeon'
-import { IconoRecurso, RecursoConNombre } from './Recursos'
+import { IconoRecurso } from './Recursos'
 import { EncabezadoHabilidad, TablaHabilidades, useHabilidadesCampeon } from './TablaHabilidades'
-import { Tarjeta } from './Tarjeta'
 
 /*
  * Bloques de la página del campeón (KAN-110). Cada uno muestra la opción más usada con su winrate y
@@ -21,47 +20,52 @@ export function BloquesCampeon({ datos, campeonId }: { datos: EstadisticasCampeo
   const { t } = useIdioma()
   return (
     <div className="ficha-campeon__bloques">
-      <Panel titulo={t('build.runas')} variante="runas">
+      <Panel titulo={t('build.runas')} variante="runas" resumen={<Resumen bloque={datos.runas} />}>
         <Contenido bloque={datos.runas}>{(runas) => <ContenidoRunas runas={runas} />}</Contenido>
       </Panel>
-      <Panel titulo={t('build.hechizos')} variante="hechizos">
+      <Panel titulo={t('build.hechizos')} variante="hechizos" resumen={<Resumen bloque={datos.hechizos} />}>
         <Contenido bloque={datos.hechizos}>{(hechizos) => <ContenidoHechizos hechizos={hechizos} />}</Contenido>
       </Panel>
-      <Panel titulo={t('campeon.habilidades')} variante="habilidades">
-        <Contenido bloque={datos.habilidades}>
-          {(habilidades) => <ContenidoHabilidades habilidades={habilidades} campeonId={campeonId} />}
-        </Contenido>
-      </Panel>
       <Panel titulo={t('campeon.objetos')} variante="objetos">
-        <div className="ficha-objetos__fijos">
+        <div className="ficha-objetos">
           <Seccion titulo={t('campeon.iniciales')}>
             <Contenido bloque={datos.iniciales}>{(iniciales) => <Iniciales {...iniciales} />}</Contenido>
+            <Resumen bloque={datos.iniciales} />
           </Seccion>
           <Seccion titulo={t('campeon.core')}>
             <Contenido bloque={datos.core}>{(core) => <Core {...core} />}</Contenido>
+            <Resumen bloque={datos.core} />
           </Seccion>
+          <Opciones opciones={datos.opciones} />
         </div>
-        <Opciones opciones={datos.opciones} />
+      </Panel>
+      <Panel titulo={t('campeon.habilidades')} variante="habilidades" resumen={<Resumen bloque={datos.habilidades} />}>
+        <Contenido bloque={datos.habilidades}>
+          {(habilidades) => <ContenidoHabilidades habilidades={habilidades} campeonId={campeonId} />}
+        </Contenido>
       </Panel>
     </div>
   )
 }
 
-function Panel({ titulo, variante, children }: { titulo: string; variante: string; children: ReactNode }) {
+function Panel({ titulo, variante, resumen, children }: { titulo: string; variante: string; resumen?: ReactNode; children: ReactNode }) {
   const id = useId()
   return (
-    <Tarjeta className={`ficha-panel ficha-panel--${variante}`} aria-labelledby={id}>
-      <h2 id={id} className="ficha-panel__titulo">
-        {titulo}
-      </h2>
+    <section className={`ficha-panel ficha-panel--${variante}`} aria-labelledby={id}>
+      <div className="ficha-panel__cabecera">
+        <h2 id={id} className="ficha-panel__titulo">
+          {titulo}
+        </h2>
+        {resumen}
+      </div>
       {children}
-    </Tarjeta>
+    </section>
   )
 }
 
-function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
+function Seccion({ titulo, variante, children }: { titulo: string; variante?: 'ancha' | 'prioridad' | 'niveles'; children: ReactNode }) {
   return (
-    <div className="ficha-seccion">
+    <div className={variante ? `ficha-seccion ficha-seccion--${variante}` : 'ficha-seccion'}>
       <h3 className="ficha-seccion__titulo">{titulo}</h3>
       {children}
     </div>
@@ -71,35 +75,48 @@ function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) 
 const SinPartidas = () => <p className="ficha-vacio">{useIdioma().t('campeon.sinPartidas')}</p>
 const NoDisponible = () => <p className="ficha-vacio ficha-vacio--no-disponible">{useIdioma().t('campeon.noDisponible')}</p>
 
-/** Estado del bloque: no disponible, sin partidas, o el resumen de la opción y su contenido. */
+/** Estado del bloque: no disponible, sin partidas o su contenido. */
 function Contenido<C>({ bloque, children }: { bloque: Bloque<C> | null; children: (contenido: C) => ReactNode }) {
-  const { t, idioma } = useIdioma()
   if (!bloque) return <NoDisponible />
-  const { partidas, partidasConDato, winrate, contenido } = bloque
-  if (partidas === 0 || winrate === null || contenido === null) return <SinPartidas />
+  if (bloque.partidas === 0 || bloque.contenido === null) return <SinPartidas />
+  return children(bloque.contenido)
+}
+
+/** Winrate y cantidad de la opción mostrada; nada si el bloque no tiene datos. */
+function Resumen({ bloque }: { bloque: Bloque<unknown> | null }) {
+  const { t, idioma } = useIdioma()
+  if (!bloque || bloque.partidas === 0 || bloque.winrate === null) return null
+  const { partidas, partidasConDato, winrate } = bloque
   const total = t(partidasConDato === 1 ? 'campeon.deTotalUna' : 'campeon.deTotal')
     .replace('{partidas}', formatoNumero(partidas, idioma))
     .replace('{total}', formatoNumero(partidasConDato, idioma))
   return (
-    <>
-      <p className="ficha-resumen">
-        <Winrate valor={winrate} className="ficha-resumen__winrate" />
-        <span className="ficha-resumen__etiqueta">{t('campeon.deVictorias')}</span>
-        <span className="ficha-resumen__total">{total}</span>
-        <MuestraChica partidas={partidas} />
-      </p>
-      {children(contenido)}
-    </>
+    <p className="ficha-resumen">
+      <Winrate valor={winrate} className="ficha-resumen__winrate" />
+      <span className="ficha-resumen__etiqueta">{t('campeon.deVictorias')}</span>
+      <span className="ficha-resumen__total">{total}</span>
+      <MuestraChica partidas={partidas} />
+    </p>
   )
 }
+
+/** Color de cada rama, como en el cliente; una rama desconocida usa el acento. */
+const TONO_RAMA: Record<number, string> = { 8000: 'precision', 8100: 'dominacion', 8200: 'brujeria', 8300: 'inspiracion', 8400: 'valor' }
+const claseRama = (estilo: number) => ['ficha-rama', TONO_RAMA[estilo] && `ficha-rama--${TONO_RAMA[estilo]}`].filter(Boolean).join(' ')
 
 function ContenidoRunas({ runas }: { runas: Runas }) {
   const { t } = useIdioma()
   return (
-    <div className="build__runas">
-      <Arbol titulo={t('build.principal')} estilo={runas.estiloPrincipal} runas={runas.principales} secundaria={false} />
-      <Arbol titulo={t('build.secundaria')} estilo={runas.estiloSecundario} runas={runas.secundarias} secundaria />
-      <Fragmentos fragmentos={runas.fragmentos} />
+    <div className="ficha-runas">
+      <div className={claseRama(runas.estiloPrincipal)}>
+        <Arbol titulo={t('build.principal')} estilo={runas.estiloPrincipal} runas={runas.principales} secundaria={false} />
+      </div>
+      <div className={claseRama(runas.estiloSecundario)}>
+        <Arbol titulo={t('build.secundaria')} estilo={runas.estiloSecundario} runas={runas.secundarias} secundaria />
+      </div>
+      <div className="ficha-rama ficha-rama--fragmentos">
+        <Fragmentos fragmentos={runas.fragmentos} />
+      </div>
     </div>
   )
 }
@@ -109,7 +126,7 @@ function ContenidoHechizos({ hechizos }: { hechizos: Hechizos }) {
     <ul className="ficha-hechizos">
       {[hechizos.hechizo1, hechizos.hechizo2].map((id, i) => (
         <li key={i}>
-          <RecursoConNombre tipo="hechizos" id={id} tamano={32} />
+          <IconoRecurso tipo="hechizos" id={id} tamano={40} />
         </li>
       ))}
     </ul>
@@ -121,7 +138,7 @@ function ContenidoHabilidades({ habilidades, campeonId }: { habilidades: Habilid
   const iconos = useHabilidadesCampeon(campeonId)
   return (
     <>
-      <Seccion titulo={t('campeon.prioridad')}>
+      <Seccion titulo={t('campeon.prioridad')} variante="prioridad">
         <ol className="ficha-prioridad">
           {habilidades.prioridad.map((h, i) => (
             <li key={h} className="ficha-prioridad__paso">
@@ -135,7 +152,7 @@ function ContenidoHabilidades({ habilidades, campeonId }: { habilidades: Habilid
           ))}
         </ol>
       </Seccion>
-      <Seccion titulo={t('campeon.nivelPorNivel')}>
+      <Seccion titulo={t('campeon.nivelPorNivel')} variante="niveles">
         <TablaHabilidades habilidades={habilidades.niveles} iconos={iconos} etiqueta={t('campeon.habilidadesAyuda')} />
       </Seccion>
     </>
@@ -150,7 +167,7 @@ function Iniciales({ items }: ItemsElegidos) {
     <ul className="ficha-objetos__lista">
       {[...cantidades].map(([item, cantidad]) => (
         <li key={item} className="ficha-objetos__item">
-          <IconoRecurso tipo="items" id={item} tamano={32} />
+          <IconoRecurso tipo="items" id={item} tamano={40} />
           {cantidad > 1 && <span className="ficha-objetos__cantidad">×{cantidad}</span>}
         </li>
       ))}
@@ -168,7 +185,7 @@ function Core({ items }: ItemsElegidos) {
               →
             </span>
           )}
-          <IconoRecurso tipo="items" id={item} tamano={32} />
+          <IconoRecurso tipo="items" id={item} tamano={40} />
         </li>
       ))}
     </ol>
@@ -181,13 +198,13 @@ function Opciones({ opciones }: { opciones: OpcionesPosicion[] | null }) {
   // No disponibles las tres: un solo aviso en lugar de repetirlo por posición.
   if (!opciones) {
     return (
-      <Seccion titulo={[4, 5, 6].map((p) => t(TITULO_POSICION[p as Posicion])).join(' · ')}>
+      <Seccion variante="ancha" titulo={[4, 5, 6].map((p) => t(TITULO_POSICION[p as Posicion])).join(' · ')}>
         <NoDisponible />
       </Seccion>
     )
   }
   return (
-    <div className="ficha-opciones">
+    <>
       {opciones.map(({ posicion, datos }) => (
         <Seccion key={posicion} titulo={t(TITULO_POSICION[posicion])}>
           {!datos ? (
@@ -201,7 +218,7 @@ function Opciones({ opciones }: { opciones: OpcionesPosicion[] | null }) {
             <ul className="ficha-opciones__lista">
               {datos.items.map((o) => (
                 <li key={o.item} className="ficha-opciones__opcion">
-                  <IconoRecurso tipo="items" id={o.item} tamano={32} />
+                  <IconoRecurso tipo="items" id={o.item} tamano={40} />
                   <span className="ficha-opciones__cifras">
                     <Winrate valor={o.winrate} className="ficha-opciones__winrate" />
                     <span className="ficha-opciones__partidas">{textoPartidas(o.partidas)}</span>
@@ -213,6 +230,6 @@ function Opciones({ opciones }: { opciones: OpcionesPosicion[] | null }) {
           )}
         </Seccion>
       ))}
-    </div>
+    </>
   )
 }

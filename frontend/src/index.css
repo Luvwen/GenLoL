@@ -3282,6 +3282,11 @@
     height: 32px;
   }
 
+  .icono--40 {
+    width: 40px;
+    height: 40px;
+  }
+
   .icono--20 {
     width: 20px;
     height: 20px;
@@ -3771,92 +3776,223 @@
     text-wrap: balance;
   }
 
-  /* Página del campeón (KAN-110): encabezado, filtros y los cuatro paneles. */
+  /*
+   * Página del campeón (KAN-110): cabecera con el arte y las cifras, filtros en una línea y un solo
+   * panel con las runas a la izquierda y hechizos, objetos y habilidades a la derecha.
+   */
   .ficha-campeon {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--espacio-4);
+    gap: var(--espacio-3);
     min-width: 0;
     container: ficha / inline-size;
   }
 
   .ficha-campeon__volver {
     justify-self: start;
-    color: var(--acento-fuerte);
+    color: var(--texto-suave);
     font-size: var(--texto-sm);
     text-decoration: none;
 
     &:hover {
-      text-decoration: underline;
+      color: var(--acento-fuerte);
     }
   }
 
   .ficha-campeon__cabecera {
+    position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--espacio-4);
     min-width: 0;
+    padding: var(--espacio-4);
+    overflow: hidden;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    background: var(--superficie);
+    isolation: isolate;
+
+    @media (min-width: 48rem) {
+      padding: var(--espacio-5);
+    }
+  }
+
+  /*
+   * Angosta: el arte va detrás de todo, apenas visible. Ancha: arranca donde termina el título
+   * (retrato más 20rem), así el texto queda siempre sobre fondo liso, sea cual sea el arte.
+   */
+  .ficha-campeon__arte {
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 22%;
+    opacity: 0.12;
+  }
+
+  @container ficha (min-width: 46rem) {
+    .ficha-campeon__arte {
+      width: calc(100% - 30rem);
+      opacity: 0.8;
+      mask-image: linear-gradient(to right, transparent, #000 60%);
+    }
+
+    .ficha-campeon__titulo {
+      max-width: 20rem;
+    }
   }
 
   .ficha-campeon__retrato {
     flex: none;
     width: 4.5rem;
     height: 4.5rem;
-    border: 1px solid var(--borde);
+    border: 2px solid var(--borde);
     border-radius: var(--radio);
     background: var(--superficie-alta);
 
     @media (min-width: 48rem) {
-      width: 6rem;
-      height: 6rem;
+      width: 7rem;
+      height: 7rem;
     }
   }
 
   .ficha-campeon__identidad {
     display: grid;
-    gap: var(--espacio-1);
+    flex: 1 1 12rem;
+    align-content: center;
+
+    /* Las cifras van siempre en la línea de abajo. */
+    @media (min-width: 48rem) {
+      flex-basis: calc(100% - 9rem);
+    }
+
+    gap: var(--espacio-3);
     min-width: 0;
   }
 
+  .ficha-campeon__titulo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--espacio-3);
+  }
+
   .ficha-campeon__nombre {
-    font-size: var(--texto-xl);
-    font-weight: 650;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
     overflow-wrap: break-word;
   }
 
-  .ficha-campeon__cifras,
+  .ficha-campeon__contexto {
+    color: var(--texto);
+    font-size: var(--texto-sm);
+  }
+
+  /* Tabla de cifras: etiqueta arriba y valor abajo. Existe también al cargar, así nada se mueve. */
+  .ficha-campeon__cifras {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    flex: 1 0 100%;
+    margin: 0;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-medio);
+    background: color-mix(in srgb, var(--superficie) 85%, transparent);
+  }
+
+  .ficha-campeon__cifra {
+    display: grid;
+    align-content: space-between;
+    justify-items: center;
+    padding: var(--espacio-2) var(--espacio-3);
+    text-align: center;
+
+    & dt {
+      color: var(--texto-suave);
+      font-size: var(--texto-xs);
+    }
+
+    & dd {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0 var(--espacio-2);
+      margin: 0;
+      font-size: var(--texto-lg);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  /* Cuatro en línea solo cuando entran con el aviso de muestra chica. */
+  @container ficha (min-width: 42rem) {
+    .ficha-campeon__cifras {
+      grid-template-columns: repeat(4, minmax(7.5rem, auto));
+      flex: none;
+      padding-block: var(--espacio-2);
+    }
+
+    .ficha-campeon__cifra {
+      padding-block: var(--espacio-1);
+
+      & + & {
+        border-inline-start: 1px solid var(--borde);
+      }
+    }
+  }
+
   .ficha-resumen {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--espacio-1) var(--espacio-2);
+    gap: 0 var(--espacio-2);
   }
 
-  /* Alto reservado: al cargar, lo de abajo no se mueve. */
-  .ficha-campeon__cifras {
-    min-height: 2.5rem;
-  }
-
-  .ficha-campeon__winrate {
-    font-size: 1.75rem;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-
-  .ficha-campeon__etiqueta,
   .ficha-resumen__etiqueta,
-  .ficha-resumen__total,
-  .ficha-campeon__partidas {
+  .ficha-resumen__total {
     color: var(--texto-suave);
-    font-size: var(--texto-sm);
+    font-size: var(--texto-xs);
   }
 
-  /* El separador solo donde las cifras entran en una línea: al partirse, quedaría colgado. */
-  @media (min-width: 48rem) {
-    .ficha-campeon__partidas,
-    .ficha-resumen__total {
-      padding-inline-start: var(--espacio-2);
-      border-inline-start: 1px solid var(--borde);
+  .ficha-campeon__habilidades {
+    display: flex;
+    gap: var(--espacio-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* El ícono con la letra en la esquina, como en la grilla pero más grande. */
+  .ficha-campeon__habilidades,
+  .ficha-prioridad {
+    & .habilidades__habilidad {
+      position: relative;
+      display: inline-flex;
+    }
+
+    & .habilidades__icono {
+      display: block;
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: var(--radio-chico);
+    }
+
+    & .habilidades__letra {
+      position: absolute;
+      z-index: 1;
+      right: 0;
+      bottom: 0;
+      min-width: 1rem;
+      border-radius: var(--radio-chico) 0;
+      background: var(--fondo);
+      font-size: 0.6875rem;
+      font-weight: 700;
+      line-height: 1rem;
+      text-align: center;
     }
   }
 
@@ -3879,19 +4015,26 @@
   .filtros-campeon {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: end;
-    gap: var(--espacio-3);
+    gap: var(--espacio-2);
 
     @media (min-width: 48rem) {
-      grid-template-columns: max-content repeat(2, minmax(0, 14rem));
-      gap: var(--espacio-5);
+      grid-template-columns: max-content 1fr repeat(2, minmax(0, 13rem));
+
+      & > .campo:nth-child(2) {
+        grid-column: 3;
+      }
+    }
+
+    & .campo__entrada {
+      height: 2.5rem;
+      padding-block: 0;
+      background-color: var(--superficie);
+      font-size: var(--texto-sm);
     }
   }
 
   .filtros-campeon__posicion {
-    display: grid;
     grid-column: 1 / -1;
-    gap: var(--espacio-1);
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -3900,29 +4043,28 @@
     @media (min-width: 48rem) {
       grid-column: auto;
     }
-
-    /* El legend no es un ítem de la grilla: su separación va como margen, igual que la de los selects. */
-    & legend {
-      margin-bottom: var(--espacio-1);
-      padding: 0;
-    }
   }
 
+  /* Un solo control de cinco segmentos. */
   .filtros-campeon__roles {
     display: flex;
-    gap: var(--espacio-1);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-chico);
+    background: var(--superficie);
   }
 
   .filtros-campeon__rol {
     position: relative;
     display: grid;
+    flex: 1 1 3rem;
     place-items: center;
-    width: 2.75rem;
-    height: 2.5rem;
-    border: 1px solid var(--borde);
-    border-radius: var(--radio-chico);
-    background: var(--fondo);
+    min-width: 3rem;
+    height: calc(2.5rem - 2px);
     cursor: pointer;
+
+    &:not(:first-child) {
+      border-inline-start: 1px solid var(--borde);
+    }
 
     & .icono-rol {
       opacity: 0.6;
@@ -3938,11 +4080,8 @@
 
     /* La marcada no se rellena con el acento: el trazo del ícono es de esa familia y se perdería. */
     &:has(:checked) {
-      border-color: var(--acento);
       background: var(--superficie-alta);
-      box-shadow:
-        inset 0 0 0 1px var(--acento),
-        inset 0 -3px 0 var(--acento);
+      box-shadow: inset 0 -3px 0 var(--acento);
     }
 
     &:has(:checked) .icono-rol {
@@ -3954,6 +4093,7 @@
     }
 
     &:has(:focus-visible) {
+      z-index: 1;
       outline: 2px solid var(--foco);
       outline-offset: 2px;
     }
@@ -3964,53 +4104,111 @@
     min-height: 24rem;
   }
 
+  /* Un solo panel: las secciones se separan con aire, no con más recuadros. */
   .ficha-campeon__bloques {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--espacio-4);
-  }
-
-  @container ficha (min-width: 62rem) {
-    .ficha-campeon__bloques {
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-    }
-
-    .ficha-panel--runas {
-      grid-column: span 8;
-    }
-
-    .ficha-panel--hechizos {
-      grid-column: span 4;
-    }
-
-    .ficha-panel--habilidades {
-      grid-column: span 7;
-    }
-
-    .ficha-panel--objetos {
-      grid-column: span 5;
-    }
-  }
-
-  .ficha-panel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--espacio-4);
-    min-width: 0;
+    gap: var(--espacio-5);
     padding: var(--espacio-4);
+    border: 1px solid color-mix(in srgb, var(--acento) 55%, var(--borde));
+    border-radius: var(--radio);
+    background: var(--superficie);
 
     @media (min-width: 48rem) {
       padding: var(--espacio-5);
     }
   }
 
+  @container ficha (min-width: 62rem) {
+    .ficha-campeon__bloques {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+      grid-template-rows: auto 1fr auto;
+      column-gap: var(--espacio-7);
+    }
+
+    .ficha-panel--runas {
+      grid-area: 1 / 1 / span 2;
+    }
+
+    .ficha-panel--hechizos {
+      grid-area: 3 / 1;
+      align-self: end;
+    }
+
+    .ficha-panel--habilidades {
+      grid-area: 2 / 2 / span 2;
+      align-content: end;
+    }
+  }
+
+  .ficha-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--espacio-3);
+    min-width: 0;
+  }
+
+  .ficha-panel__cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--espacio-1) var(--espacio-3);
+  }
+
   .ficha-panel__titulo {
-    font-size: var(--texto-lg);
-    font-weight: 600;
+    padding: var(--espacio-0-5) var(--espacio-3);
+    border-radius: var(--radio-chico);
+    background: color-mix(in srgb, var(--acento) 14%, transparent);
+    color: var(--acento-fuerte);
+    font-size: var(--texto-sm);
+    font-weight: 650;
+  }
+
+  /* Título, íconos y cifras en la misma línea; lo que sigue, debajo a todo el ancho. */
+  .ficha-panel--hechizos,
+  .ficha-panel--habilidades {
+    flex-flow: row wrap;
+    align-items: center;
+
+    & .ficha-panel__cabecera {
+      display: contents;
+    }
+
+    & .ficha-resumen {
+      order: 1;
+      margin-inline-start: auto;
+    }
+
+    & .ficha-vacio {
+      flex: 1 0 100%;
+    }
+  }
+
+  /* Columna angosta: las cifras se parten en dos renglones al lado de los íconos, no debajo. */
+  .ficha-panel--hechizos .ficha-resumen {
+    flex: 1 1 8rem;
+    justify-content: end;
+  }
+
+  .ficha-seccion--niveles {
+    order: 2;
+    flex: 1 0 100%;
+  }
+
+  /* Lo que muestran se entiende al verlo: el título queda para lectores de pantalla. */
+  .ficha-seccion--prioridad > .ficha-seccion__titulo,
+  .ficha-seccion--niveles > .ficha-seccion__titulo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .ficha-resumen__winrate {
-    font-size: var(--texto-lg);
+    font-size: var(--texto-md);
     font-weight: 700;
   }
 
@@ -4025,22 +4223,139 @@
   .ficha-seccion__titulo {
     margin: 0;
     color: var(--texto-suave);
-    font-size: var(--texto-sm);
+    font-size: var(--texto-xs);
     font-weight: 600;
   }
 
   .ficha-vacio {
-    padding: var(--espacio-4);
-    border: 1px solid var(--borde);
+    padding: var(--espacio-3);
     border-radius: var(--radio-medio);
+    background: var(--superficie-alta);
     color: var(--texto-suave);
     font-size: var(--texto-sm);
     text-align: center;
   }
 
   .ficha-vacio--no-disponible {
-    border-style: dashed;
     font-style: italic;
+  }
+
+  /* Runas como en el cliente: la rama principal, y la secundaria con los fragmentos debajo. */
+  .ficha-runas {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+    gap: var(--espacio-3) var(--espacio-6);
+  }
+
+  .ficha-rama {
+    --tono: var(--acento);
+
+    min-width: 0;
+
+    & .build__arbol {
+      gap: var(--espacio-4);
+    }
+
+    /* El árbol se reconoce a la vista: el rótulo queda para lectores de pantalla. */
+    & .build__etiqueta {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    & .build__estilo {
+      color: var(--texto);
+    }
+
+    /* Filas del mismo alto: las de una rama quedan alineadas con las de la otra. */
+    & .build__filas {
+      gap: var(--espacio-3);
+      grid-auto-rows: 3.25rem;
+      max-width: 14rem;
+    }
+
+    & .build__fila {
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      gap: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    /* Se achican con la columna: hay ramas con cuatro piedras clave. El relleno es para el anillo. */
+    & .build__opcion {
+      flex: 0 1 3.375rem;
+      justify-content: center;
+      min-width: 0;
+      padding-inline: 3px;
+    }
+
+    & .build__fila .icono {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+    }
+
+    & .build__opcion--apagada {
+      opacity: 0.35;
+    }
+
+    & .build__fila .icono--28 {
+      max-width: 2.5rem;
+    }
+
+    & .build__fila .icono--36 {
+      max-width: 3rem;
+    }
+
+    & .build__opcion:not(.build__opcion--apagada) .icono {
+      background: var(--fondo);
+      outline: 2px solid var(--tono);
+      outline-offset: 1px;
+    }
+  }
+
+  .ficha-rama:first-child {
+    grid-row: span 2;
+  }
+
+  .ficha-rama--precision {
+    --tono: #c8aa6e;
+  }
+
+  .ficha-rama--dominacion {
+    --tono: #d44242;
+  }
+
+  .ficha-rama--brujeria {
+    --tono: #8f9bf5;
+  }
+
+  .ficha-rama--valor {
+    --tono: #6fbf73;
+  }
+
+  .ficha-rama--inspiracion {
+    --tono: #49aab9;
+  }
+
+  .ficha-rama--fragmentos {
+    padding-top: var(--espacio-3);
+    border-top: 1px solid var(--borde);
+
+    & .build__filas {
+      gap: var(--espacio-1);
+      grid-auto-rows: 2.25rem;
+    }
+
+    & .build__fila .icono--22 {
+      max-width: 1.5rem;
+    }
   }
 
   .ficha-hechizos,
@@ -4053,49 +4368,30 @@
   }
 
   .ficha-hechizos {
-    display: grid;
-    gap: var(--espacio-3);
-    font-size: var(--texto-sm);
-    font-weight: 550;
+    display: flex;
+    gap: var(--espacio-2);
+
+    & li {
+      display: flex;
+    }
+
+    & .icono {
+      border-radius: var(--radio-chico);
+    }
   }
 
   .ficha-prioridad {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--espacio-3);
+    gap: var(--espacio-2);
     font-weight: 700;
-
-    /* El ícono con la letra en la esquina, como en la grilla pero más grande. */
-    & .habilidades__habilidad {
-      position: relative;
-      display: inline-flex;
-    }
-
-    & .habilidades__icono {
-      display: block;
-      width: 2.5rem;
-      height: 2.5rem;
-      border-radius: var(--radio-chico);
-    }
-
-    & .habilidades__letra {
-      position: absolute;
-      right: -0.25rem;
-      bottom: -0.25rem;
-      min-width: 1.125rem;
-      padding: 0 var(--espacio-0-5);
-      border-radius: var(--radio-chico);
-      background: var(--superficie-alta);
-      font-size: var(--texto-xs);
-      text-align: center;
-    }
   }
 
   .ficha-prioridad__paso {
     display: flex;
     align-items: center;
-    gap: var(--espacio-3);
+    gap: var(--espacio-2);
   }
 
   .ficha-prioridad__signo,
@@ -4103,17 +4399,41 @@
     color: var(--texto-suave);
   }
 
-  .ficha-objetos__fijos {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--espacio-4) var(--espacio-6);
+  /* La grilla ocupa todo el ancho del panel; si no entra, se desplaza como en la Partida. */
+  .ficha-panel--habilidades .habilidades {
+    width: 100%;
 
-    & > .ficha-seccion {
-      flex: 1 1 18rem;
+    & td,
+    & th {
+      min-width: 1.25rem;
+      height: 1.625rem;
     }
 
-    & .ficha-resumen__winrate {
-      font-size: var(--texto-md);
+    & th:first-child {
+      width: 2rem;
+      min-width: 2rem;
+    }
+  }
+
+  .ficha-objetos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--espacio-4);
+
+    @media (min-width: 48rem) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+
+      & > .ficha-seccion {
+        grid-column: span 2;
+      }
+
+      & > .ficha-seccion:nth-child(-n + 2) {
+        grid-column: span 3;
+      }
+
+      & > .ficha-seccion--ancha {
+        grid-column: 1 / -1;
+      }
     }
   }
 
@@ -4133,6 +4453,7 @@
   .ficha-objetos__item .icono,
   .ficha-opciones__opcion .icono {
     flex: none;
+    border: 1px solid var(--borde);
     border-radius: var(--radio-chico);
   }
 
@@ -4143,31 +4464,34 @@
     font-weight: 600;
   }
 
-  .ficha-opciones {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-    gap: var(--espacio-4) var(--espacio-3);
-    padding-top: var(--espacio-4);
-    border-top: 1px solid var(--borde);
-  }
-
+  /* Cada opción con sus cifras debajo del ícono. */
   .ficha-opciones__lista {
-    display: grid;
-    gap: var(--espacio-3);
+    display: flex;
+    gap: var(--espacio-1);
   }
 
   .ficha-opciones__opcion {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--espacio-2);
+    display: grid;
+    flex: 0 1 4.5rem;
+    justify-items: center;
+    align-content: start;
+    gap: var(--espacio-1);
+    min-width: 0;
   }
 
   .ficha-opciones__cifras {
     display: grid;
-    justify-items: start;
-    gap: var(--espacio-0-5);
+    justify-items: center;
     min-width: 0;
-    line-height: 1.3;
+    line-height: 1.35;
+    text-align: center;
+
+    & .muestra-chica {
+      padding: 0;
+      border: 0;
+      font-size: 0.6875rem;
+      white-space: normal;
+    }
   }
 
   .ficha-opciones__winrate {
@@ -4177,7 +4501,7 @@
 
   .ficha-opciones__partidas {
     color: var(--texto-suave);
-    font-size: var(--texto-xs);
+    font-size: 0.6875rem;
   }
 
   /* Leaderboard (KAN-92) */

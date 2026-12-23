@@ -39,6 +39,15 @@ export function reiniciarCatalogo() {
   versionVigente = null
 }
 
+/**
+ * Artes de fondo del campeón, por orden de preferencia, a partir de la URL (ya validada) de su ícono.
+ * El centrado falta para alguno (Fiddlesticks): queda el completo.
+ */
+export function urlsArte(imagen: string): string[] {
+  const id = /\/img\/champion\/([A-Za-z0-9]+)\.png$/.exec(imagen)?.[1]
+  return id ? ['centered', 'splash'].map((tipo) => `${DATA_DRAGON}/cdn/img/champion/${tipo}/${id}_0.jpg`) : []
+}
+
 export const urlImagen = (version: string, id: string) => `${DATA_DRAGON}/cdn/${version}/img/champion/${id}.png`
 
 /** Mismo tope que valida el backend al guardar el ícono (KAN-56). */
