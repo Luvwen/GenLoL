@@ -96,7 +96,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
       "partidas": 40, "victorias": 22, "winrate": 55.0, "partidasMuestra": 25,
       "pickRate": 8.0, "basePickRate": 500,
       "banRate": 12.5, "partidasConBaneo": 25, "partidasConDatoDeBaneos": 200, "motivoSinBanRate": null,
-      "categoria": {"letra": "A", "puntaje": 71.4, "campeonesComparados": 24, "usaBanRate": true, "motivo": null},
+      "categoria": {"letra": "A", "puntaje": 71.3, "campeonesComparados": 24, "usaBanRate": true, "motivo": null},
       "posiciones": [{"rol": "TOP", "partidas": 2}, {"rol": "JUNGLE", "partidas": 0}, {"rol": "MIDDLE", "partidas": 40},
                      {"rol": "BOTTOM", "partidas": 0}, {"rol": "UTILITY", "partidas": 0}],
       "runas": {"partidas": 18, "victorias": 11, "winrate": 61.1, "partidasConDato": 37,
@@ -130,8 +130,8 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
     - Con filtro de `tier`, `basePickRate` son las participaciones con ese tier (también las que no tienen Rol) y `pickRate`, las del campeón en el Rol aplicado sobre la décima parte de la base: así la escala es la misma que sin filtro. Con muy pocas participaciones la cuenta puede pasar de 100 y se limita a 100.0; `basePickRate` dice de qué tamaño es la muestra.
     - `banRate`: `partidasConBaneo` (Partidas con el campeón baneado; si lo banearon los dos equipos cuenta una vez) sobre `partidasConDatoDeBaneos`, las Partidas de las que se saben los baneos. No depende del Rol. 0.0 si hay dato y nunca se baneó.
     - Los baneos se guardan desde KAN-114: las Partidas anteriores no tienen dato y no entran en la base. Sin ninguna con dato, `banRate` es null, las dos cantidades 0 y `motivoSinBanRate` es `SIN_DATOS`. Con filtro de `tier` los tres son null y el motivo es `FILTRO_DE_RANGO`: los baneos son de la Partida, no de un Participante. En los demás casos el motivo es null.
-    - Salen de un agregado común a todos los campeones, por `tier` y `region`, que se guarda en memoria 10 minutos aparte del resto: `partidas` y `pickRate` pueden diferir en ese rato.
-    - Si ese agregado falla o supera los 2 segundos, la respuesta es 200 igual: todos los campos de este punto son null con `motivoSinBanRate` en `NO_DISPONIBLE`.
+    - Salen de un agregado común a todos los campeones, por `tier` y `region`, que se guarda en memoria 10 minutos aparte del resto: `partidas` puede diferir en ese rato de `pickRate` y de `categoria`.
+    - Si ese agregado falla o alguna de sus consultas supera los 2 segundos, la respuesta es 200 igual: todos los campos de este punto son null con `motivoSinBanRate` en `NO_DISPONIBLE`.
   - **`categoria`** (KAN-115, [ADR 0009](adr/0009-categoria-de-campeon.md)): compara al campeón con los que tienen 20 Partidas o más en el Rol aplicado, con los mismos filtros. `letra` es `S`, `A`, `B`, `C` o `D` y `puntaje` va de 0 a 100 con un decimal. `campeonesComparados` cuenta a los que llegan a ese mínimo, incluido él. `usaBanRate` es false con filtro de `tier` o con menos de 100 Partidas con dato de baneos. Sin categoría, `letra` y `puntaje` son null y `motivo` es `MUESTRA_INSUFICIENTE` (menos de 20 Partidas del campeón), `POCOS_COMPARABLES` (menos de 10) o `NO_DISPONIBLE` (falló el agregado; `campeonesComparados` es null).
   - En cada bloque, `partidas`, `victorias` y `winrate` son los de la opción más jugada (la que se muestra) y `partidasConDato`, las Partidas con el dato completo de ese bloque. Sin ninguna, el bloque viene con `partidas`, `victorias` y `partidasConDato` en 0, y `winrate` y todo su contenido en null.
   - `runas` es la página como una unidad. Está completa con los dos estilos, 4 `principales`, 2 `secundarias` y 3 `fragmentos`. `principales` y `fragmentos` van en su orden; `secundarias`, de menor a mayor (su orden no distingue páginas).

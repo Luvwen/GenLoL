@@ -24,7 +24,7 @@ Ejemplo: percentiles 90, 70 y 60 dan 45 + 21 + 12 = 78, una A.
 
 - `MUESTRA_INSUFICIENTE`: el campeón tiene menos de 20 Partidas en el Rol. Va primero.
 - `POCOS_COMPARABLES`: hay menos de 10 comparables, contándolo.
-- `NO_DISPONIBLE`: falló el agregado o superó los 2 segundos. El resto de la respuesta sale igual.
+- `NO_DISPONIBLE`: falló el agregado o alguna de sus consultas superó los 2 segundos. El resto de la respuesta sale igual.
 
 **Sin ban rate**: con filtro de tier, o con menos de 100 Partidas con dato de baneos, los pesos son 0,625 y 0,375 (la misma proporción de 50 a 30).
 

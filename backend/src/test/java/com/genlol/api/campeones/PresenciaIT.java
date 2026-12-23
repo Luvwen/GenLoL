@@ -38,8 +38,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Pick rate, ban rate (KAN-114), categoría (KAN-115) y la migración V26, en una base propia: dependen de todas las Partidas, así que con
- * la compartida los números cambiarían según qué test corrió antes.
+ * Pick rate, ban rate (KAN-114), categoría (KAN-115) y la migración V26, en una base propia: dependen de todas las
+ * Partidas, así que con la compartida los números cambiarían según qué test corrió antes.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class PresenciaIT {

@@ -162,6 +162,14 @@ class EstadisticasServiceTest {
     }
 
     @Test
+    void unErrorDeProgramacionEnElAgregadoNoSeDisimula() {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
+        doThrow(new IllegalStateException("error propio")).when(repositorio).universo(any(), any());
+
+        assertThatThrownBy(() -> servicio(10).estadisticas(campeon(1))).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void sinCatalogoLaRespuestaNoSeGuardaYElCatalogoSeResuelveAntesDeLaTransaccion() {
         when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
         List<String> orden = new ArrayList<>();

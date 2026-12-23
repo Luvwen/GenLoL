@@ -157,9 +157,9 @@ class CampeonesRepositorio {
     }
 
     /**
-     * Lo que comparten todos los campeones para el pick rate, el ban rate (KAN-114) y la categoría (KAN-115): recorre las dos fuentes
-     * enteras, con las exclusiones de {@link #porRol} y en una sola foto, así que nunca se elige más de lo que se
-     * jugó. Con {@code tier} no se leen los baneos: son de la Partida y no de un Participante.
+     * Lo que comparten todos los campeones para el pick rate, el ban rate (KAN-114) y la categoría (KAN-115):
+     * recorre las dos fuentes enteras, con las exclusiones de {@link #porRol} y en una sola foto, así que nunca se
+     * elige más de lo que se jugó. Con {@code tier} no se leen los baneos: son de la Partida y no de un Participante.
      */
     Universo universo(Tier tier, Plataforma region) {
         return enLaMismaFoto(() -> {
