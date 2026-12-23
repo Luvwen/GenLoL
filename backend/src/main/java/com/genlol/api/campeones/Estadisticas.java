@@ -14,10 +14,11 @@ import com.genlol.api.modelo.Rol;
  * @param tier      tier pedido; nulo = todos
  * @param region    región pedida, en minúscula; nulo = todas
  * @param winrate   porcentaje de victorias (0 a 100, un decimal); nulo sin Partidas
+ * @param partidasMuestra cuántas de las {@code partidas} del Rol aplicado vienen de la Muestra Apex (KAN-111)
  * @param posiciones siempre los 5 Roles, en orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY
  */
 record Estadisticas(int campeonId, Rol rol, Tier tier, String region, int partidas, int victorias,
-        BigDecimal winrate, List<Posicion> posiciones) {
+        BigDecimal winrate, int partidasMuestra, List<Posicion> posiciones) {
 
     record Posicion(Rol rol, int partidas) {
     }

@@ -117,6 +117,14 @@ genlol:
     cache:
       maximo: 500
       ttl: 10m
+    # Muestra Apex (KAN-111, ADR 0008): guarda las Partidas de Solo/Duo que ya descarga el ciclo del Resumen Apex y
+    # pide la cronología de cada una nueva. Sin roles-campeones no hay ciclo, así que tampoco muestra.
+    muestra:
+      # Interruptor y primera contingencia: en false no guarda ni pide cronologías.
+      habilitado: true
+      # Topes: al llegar a cualquiera de los dos se deja de guardar. No se borra nada.
+      maximo-partidas: 20000
+      maximo-base: 350MB
   evaluacion:
     recalculo:
       al-iniciar: true
@@ -134,7 +142,7 @@ genlol:
     rangos: 5
     # Leaderboard Apex (KAN-91): lectura de hasta 100 jugadores por página; tope bajo contra el scraping de la lista completa.
     leaderboard: 20
-    # Estadísticas de campeón (KAN-106): no llama a Riot, pero cada combinación nueva de filtros agrega en la base.
+    # Estadísticas de campeón (KAN-106): cada combinación nueva de filtros agrega en la base. Cuentan GET y HEAD.
     campeones: 30
     distintos: 30
     ventana-enumeracion: 10m

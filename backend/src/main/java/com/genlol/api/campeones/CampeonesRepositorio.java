@@ -12,7 +12,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Agregado de las Partidas guardadas de un campeón (índice {@code participante_campeon_rol_idx}, V24). */
+/**
+ * Agregado de un campeón sobre las Partidas guardadas (índice {@code participante_campeon_rol_idx}, V24) y la
+ * Muestra Apex (V25, KAN-111). Una Partida que está en las dos cuenta solo como guardada.
+ */
 @Repository
 class CampeonesRepositorio {
 
@@ -20,8 +23,8 @@ class CampeonesRepositorio {
     private static final int TIMEOUT_LECTURA_SEGUNDOS = 2;
 
     /** Solo Ranked Solo/Duo sin Remakes. Los Abandonos cuentan y entran todos los parches. */
-    private static final String BASE = """
-            SELECT p.rol, count(*) AS partidas, count(*) FILTER (WHERE p.gano) AS victorias
+    private static final String GUARDADAS = """
+            SELECT p.rol, p.gano, false AS de_muestra
               FROM participante p
               JOIN partida pa ON pa.id = p.partida_id
              WHERE p.campeon_id = :campeon AND p.rol IS NOT NULL AND pa.cola_id = 420 AND NOT pa.es_remake
@@ -45,6 +48,20 @@ class CampeonesRepositorio {
                      ORDER BY r.registrado_en DESC LIMIT 1)) = :tier
             """;
 
+    /** La muestra ya viene filtrada a Solo/Duo sin Remakes; las que están guardadas no se cuentan dos veces. */
+    private static final String MUESTRA = """
+             UNION ALL
+            SELECT mp.rol, mp.gano, true
+              FROM muestra_participante mp
+              JOIN muestra_partida m ON m.id = mp.muestra_partida_id
+             WHERE mp.campeon_id = :campeon AND mp.rol IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM partida g WHERE g.riot_id = m.riot_id)
+            """;
+
+    private static final String MUESTRA_POR_REGION = " AND m.region_codigo = :region\n";
+
+    private static final String MUESTRA_POR_TIER = " AND mp.tier_codigo = :tier\n";
+
     private final JdbcClient lectura;
 
     CampeonesRepositorio(JdbcTemplate plantilla) {
@@ -55,7 +72,13 @@ class CampeonesRepositorio {
 
     /** Partidas y victorias por Rol; los Roles sin Partidas no vienen. {@code tier} y {@code region} nulos = todos. */
     Map<Rol, Conteo> porRol(int campeonId, Tier tier, Plataforma region) {
-        String sql = BASE + (region == null ? "" : POR_REGION) + (tier == null ? "" : POR_TIER) + " GROUP BY p.rol";
+        String sql = """
+                SELECT rol, count(*) AS partidas, count(*) FILTER (WHERE gano) AS victorias,
+                       count(*) FILTER (WHERE de_muestra) AS muestra
+                  FROM (
+                """ + GUARDADAS + (region == null ? "" : POR_REGION) + (tier == null ? "" : POR_TIER)
+                + MUESTRA + (region == null ? "" : MUESTRA_POR_REGION) + (tier == null ? "" : MUESTRA_POR_TIER)
+                + ") t GROUP BY rol";
         Map<String, Object> parametros = new HashMap<>();
         parametros.put("campeon", campeonId);
         if (region != null) {
@@ -66,7 +89,8 @@ class CampeonesRepositorio {
         }
         Map<Rol, Conteo> porRol = new EnumMap<>(Rol.class);
         lectura.sql(sql).params(parametros).query(rs -> {
-            porRol.put(Rol.valueOf(rs.getString("rol")), new Conteo(rs.getInt("partidas"), rs.getInt("victorias")));
+            porRol.put(Rol.valueOf(rs.getString("rol")), new Conteo(rs.getInt("partidas"), rs.getInt("victorias"),
+                    rs.getInt("muestra")));
         });
         return porRol;
     }

@@ -84,15 +84,31 @@ describe('aviso legal, privacidad y términos', () => {
   it('la privacidad cubre a los jugadores del ranking que no usaron GenLoL, en ES y EN (KAN-94)', async () => {
     app('/privacidad')
     expect(screen.getByRole('heading', { level: 2, name: 'Ranking y jugadores que no usaron GenLoL' })).toBeInTheDocument()
-    for (const texto of [/Master, Grandmaster y Challenger/, /El PUUID, que usamos internamente/, /ícono de invocador/, /victorias y derrotas en las colas Solo\/Duo y Flex/, /participantes de sus partidas/, /Los roles y los campeones más jugados, calculados de sus últimas 10 partidas ranked; de esas partidas no guardamos nada más/, /se reemplazan en cada actualización/, /que te excluyamos o que corrijamos/]) {
+    for (const texto of [/Master, Grandmaster y Challenger/, /El PUUID, que usamos internamente/, /ícono de invocador/, /victorias y derrotas en las colas Solo\/Duo y Flex/, /participantes de sus partidas/, /Los roles y los campeones más jugados, calculados de sus últimas 10 partidas ranked/, /se reemplazan en cada actualización/, /que te excluyamos o que corrijamos/]) {
       expect(screen.getByText(texto)).toBeInTheDocument()
     }
 
     await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
     expect(screen.getByRole('heading', { level: 2, name: 'Leaderboard and players who never used GenLoL' })).toBeInTheDocument()
-    for (const texto of [/Master, Grandmaster and Challenger/, /The PUUID, which we use internally/, /summoner icon/, /wins and losses in the Solo\/Duo and Flex queues/, /participants in its matches/, /The most played roles and champions, calculated from their last 10 ranked matches; we store nothing else from those matches/, /replaced on every update/, /exclude you or correct your data/]) {
+    for (const texto of [/Master, Grandmaster and Challenger/, /The PUUID, which we use internally/, /summoner icon/, /wins and losses in the Solo\/Duo and Flex queues/, /participants in its matches/, /The most played roles and champions, calculated from their last 10 ranked matches/, /replaced on every update/, /exclude you or correct your data/]) {
       expect(screen.getByText(texto)).toBeInTheDocument()
     }
+  })
+
+  it('la privacidad explica la muestra de partidas para las estadísticas de campeones, en ES y EN (KAN-111)', async () => {
+    app('/privacidad')
+    expect(screen.getByRole('heading', { level: 2, name: 'Partidas analizadas para las estadísticas de campeones' })).toBeInTheDocument()
+    for (const texto of [/sus 10 participantes, aunque nunca hayan usado GenLoL/, /Campeón, posición y resultado/, /Tier, si está en el ranking/, /Runas, hechizos de invocador, orden de habilidades, y compras y ventas de objetos con su momento/, /No guardamos su Riot ID ni su PUUID.*se podría averiguar en Riot quién la jugó/, /Hay un tope de cantidad/, /la baja alcanza las partidas que Riot todavía devuelve/, /una partida que borremos puede volver a guardarse si vos u otro participante del ranking la tienen entre sus últimas partidas; si ocurre, podés volver a pedir la eliminación/, /el ranking y las estadísticas de campeones en este sitio/]) {
+      expect(screen.getByText(texto)).toBeInTheDocument()
+    }
+    expect(screen.queryByText(/no guardamos nada más|anónim/i)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^EN/ }))
+    expect(screen.getByRole('heading', { level: 2, name: 'Matches analyzed for champion statistics' })).toBeInTheDocument()
+    for (const texto of [/all 10 participants, even if they never used GenLoL/, /Champion, position and result/, /Tier, if they are on the leaderboard/, /Runes, summoner spells, skill order, and item purchases and sales with their timing/, /We do not store their Riot ID or PUUID.*could be used to find out from Riot who played it/, /There is a cap on how many we keep/, /deletion covers the matches Riot still returns/, /a match we delete may be stored again if you or another leaderboard participant have it among your latest matches; if that happens, you can ask for deletion again/, /leaderboard and champion statistics on this site/]) {
+      expect(screen.getByText(texto)).toBeInTheDocument()
+    }
+    expect(screen.queryByText(/we store nothing else|anonym/i)).not.toBeInTheDocument()
   })
 
   it('la privacidad describe los datos de la v2 en ES y EN: rango e historial, ícono, build, otros jugadores y almacenamiento local (KAN-43)', async () => {
@@ -115,8 +131,8 @@ describe('aviso legal, privacidad y términos', () => {
       const texto = DOCUMENTOS[idioma].privacidad.secciones.flatMap((s) => [...s.parrafos, ...(s.lista ?? [])]).join(' ')
       expect(texto).not.toMatch(/\b\d+\s*(días|meses|años|days|months|years)\b/)
     }
-    expect(DOCUMENTOS.es.privacidad.actualizado).toContain('16 de diciembre de 2026')
-    expect(DOCUMENTOS.en.privacidad.actualizado).toContain('December 16, 2026')
+    expect(DOCUMENTOS.es.privacidad.actualizado).toContain('23 de diciembre de 2026')
+    expect(DOCUMENTOS.en.privacidad.actualizado).toContain('December 23, 2026')
   })
 
   it('cambia de idioma en caliente', async () => {

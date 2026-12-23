@@ -7,7 +7,7 @@
   - Búsqueda (`GET /perfiles/{region}/{riotId}`, puede importar desde Riot): 15.
   - Rangos de una Partida (`GET /partidas/{id}/rangos`, llama a Riot hasta 10 veces, KAN-79): 5. Métrica de rechazos con `nivel=rangos`.
   - Leaderboard Apex (`GET /leaderboard`, KAN-91, no llama a Riot; frena el scraping): 20. Métrica de rechazos con `nivel=leaderboard`.
-  - Estadísticas de campeón (`GET /campeones/{id}/estadisticas`, KAN-106, no llama a Riot; cada combinación nueva de filtros agrega en la base): 30. Métrica de rechazos con `nivel=campeones`.
+  - Estadísticas de campeón (`GET` y `HEAD /campeones/{id}/estadisticas`, KAN-106; cada combinación nueva de filtros agrega en la base y, desde KAN-111, puede disparar el ciclo de la Muestra Apex): 30. Métrica de rechazos con `nivel=campeones`.
   - Actualización (`POST .../actualizar`): 5.
   - Enumeración: más de 30 Riot IDs distintos en 10 minutos bloquean la IP 10 minutos, para toda la API.
 - **Respuesta**: 429 `application/problem+json` con `codigo: LIMITE_EXCEDIDO` y `Retry-After`. Lleva las
@@ -47,7 +47,7 @@ incorrecto, responde el mismo 404 problem+json que una ruta inexistente.
 | Métrica | Qué mide |
 | --- | --- |
 | `http.server.requests` | Latencia y estado por plantilla de ruta (errores 4xx/5xx) |
-| `genlol.riot.solicitudes` | Uso de la cuota de Riot: cada intento, por `host` (cluster como `americas` o plataforma como `la2`, que usan League-v4 y Summoner-v4), `endpoint` (`cuenta`, `ids_partidas`, `partida`, `cronologia`, `rangos`, `invocador`) y resultado (`2xx`, `404`, `429`, `5xx`, `otro`, `red`). La etiqueta `host` reemplaza a `cluster` desde KAN-39 |
+| `genlol.riot.solicitudes` | Uso de la cuota de Riot: cada intento, por `host` (cluster como `americas` o plataforma como `la2`, que usan League-v4 y Summoner-v4), `endpoint` (`cuenta`, `ids_partidas`, `partida`, `cronologia`, `cronologia_terceros` (Muestra Apex, KAN-111), `rangos`, `invocador`) y resultado (`2xx`, `404`, `429`, `5xx`, `otro`, `red`). La etiqueta `host` reemplaza a `cluster` desde KAN-39 |
 | `genlol.actualizaciones` | Actualizaciones por resultado (`exito`, `en_espera`, `ocupado`, `fallo`) |
 | `genlol.limites.rechazos` | Rechazos por límite, por nivel |
 | `genlol.alertas` | Alertas disparadas, por tipo |

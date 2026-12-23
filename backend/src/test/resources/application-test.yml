@@ -7,6 +7,10 @@ genlol:
     roles-campeones:
       # Los tests de otras áreas no deben llamar a Riot: los de KAN-101 arman su propio servicio.
       habilitado: false
+  campeones:
+    muestra:
+      # Los tests de otras áreas no deben guardar muestra ni pedir cronologías: los de KAN-111 arman la suya.
+      habilitado: false
   limites:
     # Los tests de otras áreas hacen muchas peticiones desde la misma IP: se prueban en LimitesIT.
     habilitado: false

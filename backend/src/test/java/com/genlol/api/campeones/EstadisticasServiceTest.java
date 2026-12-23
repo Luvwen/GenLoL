@@ -159,4 +159,66 @@ class EstadisticasServiceTest {
         assertThatThrownBy(() -> servicio.estadisticas(campeon(1))).isSameAs(falla);
         verificarConsultas(1, 2);
     }
+
+    @Test
+    void losPedidosSimultaneosConResultadoValidoRecibenLaMismaInstanciaConUnaSolaConsulta() throws Exception {
+        var adentro = new CountDownLatch(1);
+        var seguir = new CountDownLatch(1);
+        when(repositorio.porRol(anyInt(), any(), any())).thenAnswer(i -> {
+            adentro.countDown();
+            assertThat(seguir.await(10, TimeUnit.SECONDS)).isTrue();
+            return CON_PARTIDAS;
+        });
+        var servicio = servicio(10);
+        var respuestas = new ConcurrentLinkedQueue<Estadisticas>();
+        Runnable pedido = () -> respuestas.add(servicio.estadisticas(campeon(1)));
+
+        List<Thread> hilos = new ArrayList<>();
+        hilos.add(Thread.ofPlatform().start(pedido));
+        assertThat(adentro.await(10, TimeUnit.SECONDS)).isTrue();
+        for (int i = 0; i < 4; i++) {
+            hilos.add(Thread.ofPlatform().start(pedido));
+        }
+        Instant limite = Instant.now().plusSeconds(10);
+        while (hilos.stream().skip(1).anyMatch(h -> h.getState() != Thread.State.WAITING)) {
+            assertThat(Instant.now()).isBefore(limite);
+            Thread.sleep(5);
+        }
+        seguir.countDown();
+        for (Thread hilo : hilos) {
+            hilo.join(Duration.ofSeconds(10));
+        }
+
+        assertThat(respuestas).hasSize(5);
+        Estadisticas primera = respuestas.peek();
+        assertThat(respuestas).allSatisfy(r -> assertThat(r).isSameAs(primera));
+        verificarConsultas(1, 1);
+    }
+
+    @Test
+    void disparaElCicloConYSinCacheConUnFrenoEnMemoriaYSinQueUnaFallaLlegueALaRespuesta() {
+        when(repositorio.porRol(anyInt(), any(), any())).thenReturn(CON_PARTIDAS);
+        List<Runnable> enCola = new ArrayList<>();
+        var disparos = new java.util.concurrent.atomic.AtomicInteger();
+        var servicio = new EstadisticasService(repositorio, new CacheCampeonesProperties(10, Duration.ofMinutes(10)),
+                reloj, disparos::incrementAndGet, enCola::add);
+
+        servicio.estadisticas(campeon(1));
+        servicio.estadisticas(campeon(2));      // dentro del freno: ni se intenta
+        assertThat(enCola).hasSize(1);
+        assertThat(disparos).hasValue(0);       // va a otro hilo
+
+        reloj.ahora = reloj.ahora.plus(EstadisticasService.FRENO_DISPARO);
+        servicio.estadisticas(campeon(1));      // con la respuesta en caché también dispara
+        assertThat(enCola).hasSize(2);
+        verificarConsultas(1, 1);
+        enCola.forEach(Runnable::run);
+        assertThat(disparos).hasValue(2);
+
+        var roto = new EstadisticasService(repositorio, new CacheCampeonesProperties(10, Duration.ofMinutes(10)),
+                reloj, () -> { }, tarea -> {
+                    throw new java.util.concurrent.RejectedExecutionException();
+                });
+        assertThat(roto.estadisticas(campeon(1)).partidas()).isEqualTo(2);
+    }
 }
