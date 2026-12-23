@@ -13,6 +13,10 @@ import org.junit.jupiter.api.Test;
 
 class CalculoEstadisticasTest {
 
+    private static Estadisticas calcular(Filtros filtros, Map<Rol, Conteo> porRol) {
+        return CalculoEstadisticas.calcular(filtros, porRol, new AcumuladorBloques(null));
+    }
+
     @Test
     void elWinrateVaConUnDecimalRedondeadoHaciaArribaYEsNuloSinPartidas() {
         assertThat(CalculoEstadisticas.winrate(new Conteo(3, 2))).isEqualTo(new BigDecimal("66.7"));
@@ -28,7 +32,7 @@ class CalculoEstadisticasTest {
         var todos = new Filtros(7, null, Tier.GOLD, Plataforma.LA2);
         var porRol = Map.of(Rol.UTILITY, new Conteo(5, 1), Rol.MIDDLE, new Conteo(5, 4), Rol.TOP, new Conteo(1, 1));
 
-        var resultado = CalculoEstadisticas.calcular(todos, porRol);
+        var resultado = calcular(todos, porRol);
         assertThat(resultado.rol()).isEqualTo(Rol.MIDDLE);
         assertThat(resultado.partidas()).isEqualTo(5);
         assertThat(resultado.victorias()).isEqualTo(4);
@@ -37,12 +41,12 @@ class CalculoEstadisticasTest {
         assertThat(resultado.posiciones()).extracting(Estadisticas.Posicion::rol).containsExactly(Rol.values());
         assertThat(resultado.posiciones()).extracting(Estadisticas.Posicion::partidas).containsExactly(1, 0, 5, 0, 5);
 
-        var pedido = CalculoEstadisticas.calcular(new Filtros(7, Rol.JUNGLE, null, null), porRol);
+        var pedido = calcular(new Filtros(7, Rol.JUNGLE, null, null), porRol);
         assertThat(pedido.rol()).isEqualTo(Rol.JUNGLE);
         assertThat(pedido.partidas()).isZero();
         assertThat(pedido.winrate()).isNull();
 
-        var vacio = CalculoEstadisticas.calcular(new Filtros(7, null, null, null), Map.of());
+        var vacio = calcular(new Filtros(7, null, null, null), Map.of());
         assertThat(vacio.rol()).isNull();
         assertThat(vacio.winrate()).isNull();
         assertThat(vacio.posiciones()).hasSize(5);
@@ -52,13 +56,13 @@ class CalculoEstadisticasTest {
     void sumaLasPartidasDeLasDosFuentesYDiceCuantasDelRolAplicadoVienenDeLaMuestra() {
         var porRol = Map.of(Rol.MIDDLE, new Conteo(5, 3, 2), Rol.TOP, new Conteo(4, 1, 4));
 
-        var resultado = CalculoEstadisticas.calcular(new Filtros(7, null, null, null), porRol);
+        var resultado = calcular(new Filtros(7, null, null, null), porRol);
         assertThat(resultado.rol()).isEqualTo(Rol.MIDDLE);
         assertThat(resultado.partidas()).isEqualTo(5);
         assertThat(resultado.partidasMuestra()).isEqualTo(2);
-        assertThat(CalculoEstadisticas.calcular(new Filtros(7, Rol.TOP, null, null), porRol).partidasMuestra())
+        assertThat(calcular(new Filtros(7, Rol.TOP, null, null), porRol).partidasMuestra())
                 .isEqualTo(4);
-        assertThat(CalculoEstadisticas.calcular(new Filtros(7, Rol.JUNGLE, null, null), porRol).partidasMuestra())
+        assertThat(calcular(new Filtros(7, Rol.JUNGLE, null, null), porRol).partidasMuestra())
                 .isZero();
     }
 }

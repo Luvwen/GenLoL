@@ -39,7 +39,7 @@ Se guarda el id y no un hash: los ids de Match-V5 son correlativos por plataform
 - `genlol.campeones.muestra.maximo-base` (350 MB), contra `pg_database_size`.
 - Al llegar a cualquiera no se guarda ni se piden cronologías, sale un aviso en el log y **no se borra nada**.
 
-**Medido** (`MuestraRendimientoIT`, 20.000 Partidas con 18 habilidades y 35 eventos de compra por participante): unos 7.000 bytes por Partida con índices, 132 MB la muestra llena (142 MB la base de prueba, con 8 MB vacía). La lectura filtrada del campeón más presente tarda unos 40 ms en local.
+**Medido** (`MuestraRendimientoIT`, 20.000 Partidas con 18 habilidades y 35 eventos de compra por participante): unos 7.000 bytes por Partida con índices, 132 MB la muestra llena (142 MB la base de prueba, con 8 MB vacía). Con KAN-108, el cálculo completo (conteo por Rol y lectura de las filas del campeón más presente con los cuatro bloques, incluidos los ítems, con 3.000 Partidas guardadas con build además de la muestra; sin la descarga del catálogo) tarda en local unos 560 ms sin filtros (13.000 filas) y menos de 150 ms filtrando por región (3.250 filas).
 
 ## Sesgo
 

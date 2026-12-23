@@ -3,12 +3,16 @@ package com.genlol.api.campeones;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import com.genlol.api.apex.ApexResumenService;
+import com.genlol.api.modelo.Rol;
 
 import jakarta.annotation.PreDestroy;
 
@@ -32,26 +36,30 @@ class EstadisticasService {
     private final CampeonesRepositorio repositorio;
     private final CacheConVencimiento<Filtros, Estadisticas> cache;
     private final Clock reloj;
+    private final Supplier<Optional<CatalogoItems>> catalogo;
     private final Runnable disparo;
     private final Executor ejecutor;
     private final AtomicReference<Instant> proximoDisparo = new AtomicReference<>(Instant.MIN);
 
     @Autowired
-    EstadisticasService(CampeonesRepositorio repositorio, CacheCampeonesProperties props, ApexResumenService resumen) {
-        this(repositorio, props, Clock.systemUTC(), resumen::calcularSiCorresponde,
+    EstadisticasService(CampeonesRepositorio repositorio, CacheCampeonesProperties props,
+            CatalogoItemsService catalogo, ApexResumenService resumen) {
+        this(repositorio, props, catalogo::actual, Clock.systemUTC(), resumen::calcularSiCorresponde,
                 Executors.newVirtualThreadPerTaskExecutor());
     }
 
     /** Sin disparo del ciclo. */
-    EstadisticasService(CampeonesRepositorio repositorio, CacheCampeonesProperties props, Clock reloj) {
-        this(repositorio, props, reloj, null, null);
+    EstadisticasService(CampeonesRepositorio repositorio, CacheCampeonesProperties props,
+            Supplier<Optional<CatalogoItems>> catalogo, Clock reloj) {
+        this(repositorio, props, catalogo, reloj, null, null);
     }
 
-    EstadisticasService(CampeonesRepositorio repositorio, CacheCampeonesProperties props, Clock reloj,
-            Runnable disparo, Executor ejecutor) {
+    EstadisticasService(CampeonesRepositorio repositorio, CacheCampeonesProperties props,
+            Supplier<Optional<CatalogoItems>> catalogo, Clock reloj, Runnable disparo, Executor ejecutor) {
         this.repositorio = repositorio;
         this.cache = new CacheConVencimiento<>(props.maximo(), props.ttl(), reloj);
         this.reloj = reloj;
+        this.catalogo = catalogo;
         this.disparo = disparo;
         this.ejecutor = ejecutor;
     }
@@ -63,13 +71,28 @@ class EstadisticasService {
         }
     }
 
-    /** Sin Partidas en ningún Rol no se guarda: así ids inventados no desplazan entradas útiles. */
+    /**
+     * Sin Partidas en ningún Rol no se guarda: así ids inventados no desplazan entradas útiles. Tampoco sin el
+     * catálogo de ítems, para no dejar fija una respuesta incompleta.
+     */
     Estadisticas estadisticas(Filtros filtros) {
         disparar();
-        return cache.obtener(filtros,
-                () -> CalculoEstadisticas.calcular(filtros,
-                        repositorio.porRol(filtros.campeonId(), filtros.tier(), filtros.region())),
-                e -> e.posiciones().stream().anyMatch(p -> p.partidas() > 0));
+        return cache.obtener(filtros, () -> {
+            // Antes de abrir la transacción: nunca se espera a la red con la base tomada.
+            CatalogoItems items = catalogo.get().orElse(null);
+            return repositorio.enLaMismaFoto(() -> calcular(filtros, items));
+        }, e -> e.items().completosDisponibles() && e.posiciones().stream().anyMatch(p -> p.partidas() > 0));
+    }
+
+    /** Las filas del Rol aplicado se leen solo si hay Partidas en él. */
+    private Estadisticas calcular(Filtros filtros, CatalogoItems items) {
+        Map<Rol, Conteo> porRol = repositorio.porRol(filtros.campeonId(), filtros.tier(), filtros.region());
+        Rol rol = CalculoEstadisticas.rolAplicado(filtros, porRol);
+        AcumuladorBloques bloques = new AcumuladorBloques(items);
+        if (rol != null && porRol.getOrDefault(rol, Conteo.CERO).partidas() > 0) {
+            repositorio.filas(filtros.campeonId(), rol, filtros.tier(), filtros.region(), bloques);
+        }
+        return CalculoEstadisticas.calcular(filtros, porRol, bloques);
     }
 
     /** En otro hilo y sin que ninguna falla llegue a la respuesta. */

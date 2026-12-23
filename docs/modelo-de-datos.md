@@ -371,6 +371,6 @@ los tests usan la misma versión mayor (`pg_dump` tiene que ser igual o más nue
 
 ## Estadísticas de campeón (V24, KAN-106)
 
-- **Sin tablas acumuladas**: se calculan al leer desde `participante`, `partida` y `rango_registro` (ADR 0007), unidas a la Muestra Apex (ADR 0008).
+- **Sin tablas acumuladas**: se calculan al leer desde `participante`, `participante_build` (runas, habilidades y compras, KAN-107 y KAN-108), `partida` y `rango_registro` (ADR 0007), unidas a la Muestra Apex (ADR 0008).
 - **Índice**: V24 agrega `participante_campeon_rol_idx` sobre `participante (campeon_id, rol)`. Los índices anteriores empiezan por `perfil_id` o `partida_id` y no sirven para buscar por campeón.
 - **Rollback**: el script `backend/src/main/resources/db/rollback/revert_V24__indice_participante_campeon.sql` (fuera de `db/migration`, Flyway no lo aplica solo) elimina solo ese índice. Requiere el OK explícito del usuario y la copia de seguridad previa (`scripts/backup-db.sh`); se copia a una migración nueva `V<n>__revert_indice_participante_campeon.sql` para aplicarlo.

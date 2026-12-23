@@ -8,14 +8,14 @@ import java.util.Map;
 
 import com.genlol.api.modelo.Rol;
 
-/** De los conteos por Rol a las estadísticas. Puro. */
+/** De los conteos por Rol y los bloques acumulados a las estadísticas. Puro. */
 final class CalculoEstadisticas {
 
     private CalculoEstadisticas() {
     }
 
-    static Estadisticas calcular(Filtros filtros, Map<Rol, Conteo> porRol) {
-        Rol rol = filtros.rol() != null ? filtros.rol() : masJugado(porRol);
+    static Estadisticas calcular(Filtros filtros, Map<Rol, Conteo> porRol, AcumuladorBloques bloques) {
+        Rol rol = rolAplicado(filtros, porRol);
         Conteo conteo = rol == null ? Conteo.CERO : porRol.getOrDefault(rol, Conteo.CERO);
         List<Estadisticas.Posicion> posiciones = Arrays.stream(Rol.values())
                 .map(r -> new Estadisticas.Posicion(r, porRol.getOrDefault(r, Conteo.CERO).partidas()))
@@ -23,7 +23,13 @@ final class CalculoEstadisticas {
         return new Estadisticas(filtros.campeonId(), rol, filtros.tier(),
                 filtros.region() == null ? null : filtros.region().codigo(),
                 conteo.partidas(), conteo.victorias(), winrate(conteo), conteo.muestra(),
-                posiciones);
+                posiciones, bloques.runas(), bloques.hechizos(), bloques.habilidades(),
+                bloques.items());
+    }
+
+    /** El pedido o, sin él, el más jugado; nulo sin Partidas. */
+    static Rol rolAplicado(Filtros filtros, Map<Rol, Conteo> porRol) {
+        return filtros.rol() != null ? filtros.rol() : masJugado(porRol);
     }
 
     /** El Rol con más Partidas; en empate, el primero en el orden del enum. Nulo sin Partidas. */

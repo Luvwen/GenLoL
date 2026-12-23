@@ -93,8 +93,8 @@ class CampeonesIT {
     }
 
     /** Una Partida 5v5 entera en una transacción: el trigger diferido exige los 10 Participantes al confirmar. */
-    private void sembrar(P p) {
-        tx.executeWithoutResult(estado -> {
+    private long sembrar(P p) {
+        return tx.execute(estado -> {
             long partida = jdbc.queryForObject("INSERT INTO partida (riot_id, region_codigo, cola_id, inicio, "
                     + "duracion_segundos, version_juego, es_remake) VALUES (?, ?, ?, ?, 1800, ?, ?) RETURNING id",
                     Long.class, "CAMP_" + PARTIDAS.incrementAndGet(), p.region(), p.cola(), Timestamp.from(INICIO),
@@ -103,7 +103,147 @@ class CampeonesIT {
             for (int i = 1; i < 10; i++) {
                 participante(partida, perfil("relleno-" + i), i < 5 ? 100 : 200, "TOP", 888000 + i, false, false);
             }
+            return partida;
         });
+    }
+
+    private void hechizos(long partida, int campeon, Integer uno, Integer otro) {
+        jdbc.update("UPDATE participante SET hechizo1 = ?, hechizo2 = ? WHERE partida_id = ? AND campeon_id = ?", uno,
+                otro, partida, campeon);
+    }
+
+    /** Las listas son literales de arreglo de Postgres ({@code {1,2}}); nulas = sin dato. */
+    private void build(long partida, int campeon, Integer estilo, String principales, Integer secundario,
+            String secundarias, String fragmentos, String habilidades) {
+        jdbc.update("UPDATE participante SET estilo_secundario = ? WHERE partida_id = ? AND campeon_id = ?",
+                secundario, partida, campeon);
+        jdbc.update("INSERT INTO participante_build (participante_id, estilo_principal, runas_principales, "
+                + "runas_secundarias, fragmentos, habilidades) SELECT id, CAST(? AS integer), CAST(? AS integer[]), "
+                + "CAST(? AS integer[]), CAST(? AS integer[]), CAST(? AS smallint[]) FROM participante "
+                + "WHERE partida_id = ? AND campeon_id = ?", estilo, principales, secundarias, fragmentos, habilidades,
+                partida, campeon);
+    }
+
+    /** Página, hechizos y habilidades completos, distintos según {@code variante} (1 a 9). */
+    private void completa(long partida, int campeon, int variante) {
+        hechizos(partida, campeon, 14, variante);
+        build(partida, campeon, 8000, "{" + (8000 + variante) + ",9111,9104,8014}", 8400, "{8473,8242}",
+                "{5008,5010,5001}", variante == 1 ? Q_W : E_Q);
+    }
+
+    private static final String Q_W = "{1,2,3,1,1,4,1,2,1,2,4,2,2,3,3,4,3,3}";
+    private static final String E_Q = "{3,1,2,3,3,4,3,1,3,1,4,1,1,2,2,4,2,2}";
+
+    private static List<Integer> enteros(JsonNode lista) {
+        List<Integer> valores = new ArrayList<>();
+        lista.forEach(v -> valores.add(v.isNull() ? null : v.asInt()));
+        return valores;
+    }
+
+    private static void esperarBloque(JsonNode bloque, int partidas, int victorias, int conDato) {
+        esperar(bloque, partidas, victorias);
+        assertThat(bloque.get("partidasConDato").asInt()).isEqualTo(conDato);
+    }
+
+    private static void esperarVacio(JsonNode respuesta, String bloque, String... contenido) {
+        esperarBloque(respuesta.get(bloque), 0, 0, 0);
+        assertThat(respuesta.get(bloque).get("winrate").isNull()).isTrue();
+        for (String campo : contenido) {
+            assertThat(respuesta.get(bloque).get(campo).isNull()).as(bloque + "." + campo).isTrue();
+        }
+    }
+
+    private static void esperarBloquesVacios(JsonNode respuesta) {
+        esperarVacio(respuesta, "runas", "estiloPrincipal", "principales", "estiloSecundario", "secundarias",
+                "fragmentos");
+        esperarVacio(respuesta, "hechizos", "hechizo1", "hechizo2");
+        esperarVacio(respuesta, "habilidades", "prioridad", "niveles");
+    }
+
+    @Test
+    void losBloquesDeRunasHechizosYHabilidadesRespetanElContrato() throws Exception {
+        int campeon = 620001;
+        completa(sembrar(P.de(campeon, "MIDDLE", true)), campeon, 1);
+        completa(sembrar(P.de(campeon, "MIDDLE", false)), campeon, 1);
+        completa(sembrar(P.de(campeon, "MIDDLE", true)), campeon, 7);
+        sembrar(P.de(campeon, "MIDDLE", true));                        // sin build ni hechizos
+        completa(sembrar(P.de(campeon, "TOP", true)), campeon, 9);      // otro rol
+
+        JsonNode respuesta = leer(campeon, "");
+
+        JsonNode runas = respuesta.get("runas");
+        esperarBloque(runas, 2, 1, 3);
+        assertThat(runas.get("winrate").asDouble()).isEqualTo(50.0);
+        assertThat(runas.get("estiloPrincipal").asInt()).isEqualTo(8000);
+        assertThat(enteros(runas.get("principales"))).containsExactly(8001, 9111, 9104, 8014);
+        assertThat(runas.get("estiloSecundario").asInt()).isEqualTo(8400);
+        assertThat(enteros(runas.get("secundarias"))).containsExactly(8242, 8473);
+        assertThat(enteros(runas.get("fragmentos"))).containsExactly(5008, 5010, 5001);
+
+        JsonNode hechizos = respuesta.get("hechizos");
+        esperarBloque(hechizos, 2, 1, 3);
+        assertThat(hechizos.get("hechizo1").asInt()).isEqualTo(1);
+        assertThat(hechizos.get("hechizo2").asInt()).isEqualTo(14);
+
+        JsonNode habilidades = respuesta.get("habilidades");
+        esperarBloque(habilidades, 2, 1, 3);
+        assertThat(enteros(habilidades.get("prioridad"))).containsExactly(1, 2, 3);
+        assertThat(enteros(habilidades.get("niveles")))
+                .containsExactly(1, 2, 3, 1, 1, 4, 1, 2, 1, 2, 4, 2, 2, 3, 3, 4, 3, 3);
+    }
+
+    @Test
+    void rolTierYRegionFiltranLosTresBloques() throws Exception {
+        int campeon = 620002;
+        rango("bloques-oro", SOLO, "GOLD", INICIO.minusSeconds(60));
+        rango("bloques-plata", SOLO, "SILVER", INICIO.minusSeconds(60));
+        P buena = P.de(campeon, "MIDDLE", true).de("bloques-oro");
+        completa(sembrar(buena), campeon, 7);
+        // Cada una falla un solo filtro y, sin él, ganaría por cantidad.
+        for (P otra : List.of(P.de(campeon, "TOP", false).de("bloques-oro"),
+                P.de(campeon, "MIDDLE", false).de("bloques-plata"),
+                P.de(campeon, "MIDDLE", false).de("bloques-oro").en("la1"))) {
+            completa(sembrar(otra), campeon, 1);
+            completa(sembrar(otra), campeon, 1);
+        }
+
+        JsonNode respuesta = leer(campeon, "?rol=MIDDLE&tier=GOLD&region=la2");
+
+        for (String bloque : List.of("runas", "hechizos", "habilidades")) {
+            esperarBloque(respuesta.get(bloque), 1, 1, 1);
+        }
+        assertThat(enteros(respuesta.get("runas").get("principales"))).startsWith(8007);
+        assertThat(respuesta.get("hechizos").get("hechizo1").asInt()).isEqualTo(7);
+        assertThat(enteros(respuesta.get("habilidades").get("prioridad"))).containsExactly(3, 1, 2);
+    }
+
+    @Test
+    void unaCombinacionSinPartidasTraeLosBloquesVacios() throws Exception {
+        int campeon = 620003;
+        completa(sembrar(P.de(campeon, "MIDDLE", true)), campeon, 1);
+
+        esperarBloquesVacios(leer(campeon, "?rol=JUNGLE"));
+        esperarBloquesVacios(leer(campeon, "?tier=CHALLENGER&region=kr"));
+        esperarBloquesVacios(leer(620998, ""));
+    }
+
+    @Test
+    void losBuildsDefectuososNoRompenLaRespuestaYNoCuentan() throws Exception {
+        int campeon = 620004;
+        sembrar(P.de(campeon, "MIDDLE", true));                                             // sin fila de build
+        build(sembrar(P.de(campeon, "MIDDLE", true)), campeon, null, null, null, null, null, null);
+        build(sembrar(P.de(campeon, "MIDDLE", true)), campeon, 8000, "{8005}", 8400, "{1,2,3,4,5,6}",
+                "{5008,5010,5001}", "{}");
+        build(sembrar(P.de(campeon, "MIDDLE", true)), campeon, 8000, "{1,2,3,4,5,6}", 8400, "{1}", null,
+                "{4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4}");
+        build(sembrar(P.de(campeon, "MIDDLE", true)), campeon, 8000, null, null, "{8473,8242}", "{5008,5010,5001}",
+                "{1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}");
+        hechizos(sembrar(P.de(campeon, "MIDDLE", true)), campeon, 4, null);
+
+        JsonNode respuesta = leer(campeon, "");
+
+        esperar(respuesta, 6, 6);
+        esperarBloquesVacios(respuesta);
     }
 
     private void participante(long partida, long perfil, int equipo, String rol, int campeon, boolean gano,

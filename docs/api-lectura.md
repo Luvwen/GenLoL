@@ -12,7 +12,7 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
 | `GET /perfiles/{region}/{Nombre-TAG}/personajes/{campeonId}/rasgos` | Fortalezas y Puntos débiles del jugador con un personaje (KAN-32). No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/resumen?cola=420` | Campeones más jugados y "jugaste con" de la temporada en curso (KAN-40). Sin `cola`, todas. No importa: un Perfil no guardado da 404. |
 | `GET /perfiles/{region}/{Nombre-TAG}/lp?cola=420&dias=30` | Serie de LP de Solo/Duo (420, por defecto) o Flex (440) en los últimos `dias` (solo 1, 7 o 30; por defecto 30), de la más vieja a la más nueva (KAN-40). No importa. |
-| `GET /campeones/{id}/estadisticas?rol=&tier=&region=` | Partidas, victorias, winrate y posiciones jugadas de un campeón, sobre las Partidas guardadas (KAN-106) y la Muestra Apex (KAN-111). La respuesta sale de la base, sin esperar a Riot. |
+| `GET /campeones/{id}/estadisticas?rol=&tier=&region=` | Partidas, victorias, winrate y posiciones jugadas de un campeón, con sus runas, hechizos y Prioridad de habilidades más jugados (KAN-107) y sus ítems (KAN-108), sobre las Partidas guardadas (KAN-106) y la Muestra Apex (KAN-111). Los números salen de la base, sin esperar a la API de Riot; la primera respuesta puede esperar a Data Dragon unos 5 segundos. |
 | `POST /perfiles/{region}/{Nombre-TAG}/actualizar` | La Actualización a demanda (KAN-14). |
 
 ## Reglas
@@ -88,7 +88,50 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `{id}` es el id numérico del campeón (`[1-9][0-9]{0,5}`). `rol` (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM` o `UTILITY`), `tier` (`IRON` a `CHALLENGER`) y `region` (código de plataforma: `la2`, `euw1`...) son opcionales, combinables y sin distinguir mayúsculas; ausentes o vacíos significan todos. Un valor inválido da 400 `PARAMETRO_INVALIDO` con un mensaje fijo.
   - Solo cuentan las Partidas de Ranked Solo/Duo (420) sin Remakes y con Rol, de todos los parches. Los Abandonos cuentan. El tier es el del Participante en esa Partida, con la regla de los benchmarks (KAN-81).
   - Suma dos fuentes: las Partidas guardadas y la Muestra Apex ([ADR 0008](adr/0008-muestra-apex.md)), cuyo tier es el del snapshot Solo/Duo al capturarla. Una Partida que está en las dos cuenta una vez, con los datos de la guardada.
-  - Respuesta: `campeonId`, `rol` (el aplicado: el pedido o el más jugado con esos `tier` y `region`; en empate, el primero en el orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY; null sin Partidas), `tier` (null = todos), `region` (en minúscula; null = todas), `partidas`, `victorias` y `winrate` (0 a 100, un decimal; null con 0 Partidas) del Rol aplicado, `partidasMuestra` (cuántas de esas `partidas` vienen de la Muestra Apex) y `posiciones`: siempre los 5 Roles en ese orden, cada uno con `rol` y `partidas`.
+  - Respuesta: `campeonId`, `rol` (el aplicado: el pedido o el más jugado con esos `tier` y `region`; en empate, el primero en el orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY; null sin Partidas), `tier` (null = todos), `region` (en minúscula; null = todas), `partidas`, `victorias` y `winrate` (0 a 100, un decimal; null con 0 Partidas) del Rol aplicado, `partidasMuestra` (cuántas de esas `partidas` vienen de la Muestra Apex), `posiciones` (siempre los 5 Roles en ese orden, cada uno con `rol` y `partidas`) y los bloques `runas`, `hechizos`, `habilidades` (KAN-107) e `items` (KAN-108), sobre las Partidas del Rol aplicado y con los mismos filtros y exclusiones:
+
+    ```json
+    {
+      "campeonId": 103, "rol": "MIDDLE", "tier": null, "region": "la2",
+      "partidas": 40, "victorias": 22, "winrate": 55.0, "partidasMuestra": 25,
+      "posiciones": [{"rol": "TOP", "partidas": 2}, {"rol": "JUNGLE", "partidas": 0}, {"rol": "MIDDLE", "partidas": 40},
+                     {"rol": "BOTTOM", "partidas": 0}, {"rol": "UTILITY", "partidas": 0}],
+      "runas": {"partidas": 18, "victorias": 11, "winrate": 61.1, "partidasConDato": 37,
+                "estiloPrincipal": 8100, "principales": [8112, 8139, 8138, 8106],
+                "estiloSecundario": 8200, "secundarias": [8210, 8226], "fragmentos": [5008, 5008, 5001]},
+      "hechizos": {"partidas": 31, "victorias": 17, "winrate": 54.8, "partidasConDato": 40,
+                   "hechizo1": 4, "hechizo2": 14},
+      "habilidades": {"partidas": 24, "victorias": 14, "winrate": 58.3, "partidasConDato": 30,
+                      "prioridad": [1, 3, 2],
+                      "niveles": [1, 3, 2, 1, 1, 4, 1, 3, 1, 3, 4, 3, 3, 2, 2, 4, 2, null]},
+      "items": {
+        "iniciales": {"partidas": 20, "victorias": 12, "winrate": 60.0, "partidasConDato": 36,
+                      "items": [1056, 2003, 2003]},
+        "completosDisponibles": true,
+        "core": {"partidas": 7, "victorias": 5, "winrate": 71.4, "partidasConDato": 30, "items": [6655, 3020, 4645]},
+        "opciones": [
+          {"posicion": 4, "partidasConDato": 19, "items": [{"item": 3089, "partidas": 8, "victorias": 5, "winrate": 62.5}]},
+          {"posicion": 5, "partidasConDato": 9, "items": [{"item": 3135, "partidas": 4, "victorias": 2, "winrate": 50.0}]},
+          {"posicion": 6, "partidasConDato": 0, "items": []}
+        ]
+      }
+    }
+    ```
+
+  - En cada bloque, `partidas`, `victorias` y `winrate` son los de la opción más jugada (la que se muestra) y `partidasConDato`, las Partidas con el dato completo de ese bloque. Sin ninguna, el bloque viene con `partidas`, `victorias` y `partidasConDato` en 0, y `winrate` y todo su contenido en null.
+  - `runas` es la página como una unidad. Está completa con los dos estilos, 4 `principales`, 2 `secundarias` y 3 `fragmentos`. `principales` y `fragmentos` van en su orden; `secundarias`, de menor a mayor (su orden no distingue páginas).
+  - `hechizos` es el par sin importar la tecla: `hechizo1` es el de id menor. Está completo con los dos.
+  - `habilidades`: 1 = Q, 2 = W, 3 = E, 4 = R. `prioridad` son Q, W y E en el orden en que llegaron a 5 puntos; se determina si al menos dos llegaron (la tercera se deduce) y, si no, la Partida no cuenta en este bloque. `niveles` tiene 18 posiciones (posición = nivel), cada una con la habilidad más elegida en ese nivel entre las Partidas con la `prioridad` mostrada; null donde ninguna llegó.
+  - `items` (KAN-108) sale de las compras y ventas de cada Partida, con los "deshacer" ya aplicados, ordenadas por segundo (a igual segundo, en el orden guardado). Una Partida sin eventos no cuenta en ninguna de sus partes.
+    - `iniciales`: lo comprado hasta el segundo 90 inclusive, menos lo vendido hasta ese segundo (cada venta saca una compra anterior de ese ítem; las ventas posteriores no importan). Se conservan los repetidos, va ordenado por id y no incluye las baratijas (3340, 3363 y 3364). Si no queda nada, la Partida no cuenta en iniciales.
+    - Ítem completo, según el `item.json` de Data Dragon: está en el mapa 11, tiene componentes (`from`), no tiene las etiquetas `Consumable` ni `Trinket`, no es una mejora del ítem inicial de apoyo (`GoldPer` en él y en alguno de sus componentes) y, además, no se convierte en nada comprable (`into` vacío, o solo transformaciones) o es una bota mejorada (`Boots`). No lo es si viene, directa o indirectamente, de otro ítem completo: las botas de nivel 3 no ocupan otra posición. Puede ser completo un ítem que hoy no se compra, por las Partidas de parches viejos.
+    - Cada ítem completo cuenta una vez por Partida, en su primera compra, aunque después se venda o se recompre. Un ítem que no está en el catálogo vigente se saltea sin error, así que en esa Partida los siguientes corren una posición.
+    - `core`: los 3 primeros completos, en orden de compra. Con menos de 3 la Partida no cuenta.
+    - `opciones`: posiciones 4, 5 y 6, sobre todas las Partidas que llegaron a esa posición (no solo las del core mostrado, porque la muestra es chica). `partidasConDato` son esas Partidas, e `items`, los 3 más jugados (o menos) sin los del core mostrado, con sus `partidas`, `victorias` y `winrate`. Por eso la suma puede ser menor que `partidasConDato`.
+    - **No disponible contra sin Partidas**: sin catálogo, `completosDisponibles` es false y `core` y `opciones` vienen en null (los `iniciales` se calculan igual). Con catálogo y sin Partidas, `completosDisponibles` es true, `core` viene en cero con `winrate` e `items` en null y las 3 posiciones con `partidasConDato` 0 e `items` vacío.
+    - **Catálogo**: se descarga de Data Dragon (`es_MX`, última versión) con el primer pedido y queda en memoria 24 horas (`genlol.campeones.items`). Sin copia, la respuesta puede esperar esa descarga unos 5 segundos; con una copia vencida se usa la anterior y se refresca en segundo plano. Después de un fallo no se reintenta durante 60 segundos. Una respuesta con `completosDisponibles` en false no se guarda en la caché.
+  - Empates, en los bloques, en cada nivel y en cada posición de `opciones`: más partidas, después más victorias y después los ids menores, comparados en orden lexicográfico (runas: `estiloPrincipal`, `principales`, `estiloSecundario`, `secundarias`, `fragmentos`; hechizos: `hechizo1`, `hechizo2`; habilidades: `prioridad`; nivel: la habilidad; iniciales, core y opciones: los ítems en el orden mostrado).
+  - Una Partida guardada sin build cuenta para `hechizos` pero no para `runas` ni `habilidades`, aunque esté también en la Muestra Apex. Un build incompleto no da error: no cuenta en su bloque.
   - Un campeón o una combinación sin Partidas responde 200 con ceros. No se exponen PUUID, Riot ID ni ids de Perfil o Partida.
   - Se calcula al leer y se guarda en memoria 10 minutos: una Partida recién importada puede tardar ese rato en verse.
   - Un pedido con filtros válidos puede disparar en segundo plano el ciclo del Resumen Apex, que alimenta la muestra: como mucho un intento cada 10 segundos por instancia y un ciclo por minuto en total. No cambia la respuesta ni su tiempo.

@@ -117,6 +117,15 @@ genlol:
     cache:
       maximo: 500
       ttl: 10m
+    # Catálogo de ítems (KAN-108): Data Dragon, para saber cuáles son completos. Se descarga con el primer pedido de
+    # estadísticas y queda en memoria; sin él, la respuesta sale sin core ni opciones. No usa la clave de Riot.
+    items:
+      url-base: https://ddragon.leagueoflegends.com
+      vigencia: 24h
+      # Plazo de la descarga entera (versiones e ítems) y, sin copia, lo que puede esperar un pedido.
+      plazo: 5s
+      espera-tras-fallo: 60s
+      tope: 5MB
     # Muestra Apex (KAN-111, ADR 0008): guarda las Partidas de Solo/Duo que ya descarga el ciclo del Resumen Apex y
     # pide la cronología de cada una nueva. Sin roles-campeones no hay ciclo, así que tampoco muestra.
     muestra:

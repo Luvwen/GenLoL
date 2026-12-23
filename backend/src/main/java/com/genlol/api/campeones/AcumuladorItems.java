@@ -1,0 +1,120 @@
+package com.genlol.api.campeones;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.IntStream;
+
+/**
+ * Los ítems (KAN-108), desde los eventos de compra y venta de cada Partida (los "deshacer" ya vienen aplicados).
+ * Una Partida sin eventos no cuenta.
+ * <ul>
+ * <li>Iniciales: lo comprado hasta el segundo 90, menos lo vendido hasta ese segundo. Con repetidos, ordenado por
+ * id y sin las baratijas. Si no queda nada, la Partida no cuenta en iniciales.</li>
+ * <li>Completos: cada uno cuenta una vez, en su primera compra, aunque después se venda o se recompre. Un ítem que
+ * no está en el catálogo se saltea, así que los siguientes corren una posición.</li>
+ * <li>Core: los 3 primeros completos, en orden de compra. Con menos, la Partida no cuenta.</li>
+ * <li>Opciones: en las posiciones 4, 5 y 6, sobre todas las Partidas que llegaron a esa posición, los 3 más
+ * jugados sin contar los del core que se muestra.</li>
+ * </ul>
+ */
+final class AcumuladorItems {
+
+    /** Hasta este segundo, inclusive, una compra o venta es de los iniciales. */
+    static final int SEGUNDOS_INICIALES = 90;
+
+    /** Centinela, Alteración de Visión Lejana y Lente del Oráculo. Fijas: los iniciales no usan el catálogo. */
+    static final Set<Integer> BARATIJAS = Set.of(3340, 3363, 3364);
+
+    private static final int TAMANO_CORE = 3;
+    private static final int PRIMERA_OPCION = 4;
+    private static final int ULTIMA_OPCION = 6;
+    private static final int OPCIONES_POR_POSICION = 3;
+
+    /** Nulo sin catálogo: solo se calculan los iniciales. */
+    private final CatalogoItems catalogo;
+    private final Recuento iniciales = new Recuento();
+    private final Recuento core = new Recuento();
+    private final List<Recuento> opciones = IntStream.rangeClosed(PRIMERA_OPCION, ULTIMA_OPCION)
+            .mapToObj(posicion -> new Recuento()).toList();
+
+    AcumuladorItems(CatalogoItems catalogo) {
+        this.catalogo = catalogo;
+    }
+
+    void agregar(FilaCampeon fila) {
+        if (fila.eventos() == null || fila.eventos().isEmpty()) {
+            return;
+        }
+        // Orden estable: a igual segundo vale el orden guardado.
+        List<FilaCampeon.Evento> eventos = new ArrayList<>(fila.eventos());
+        eventos.sort(Comparator.comparingInt(FilaCampeon.Evento::segundo));
+        sumarIniciales(eventos, fila.gano());
+        if (catalogo != null) {
+            sumarCompletos(eventos, fila.gano());
+        }
+    }
+
+    private void sumarIniciales(List<FilaCampeon.Evento> eventos, boolean gano) {
+        List<Integer> items = new ArrayList<>();
+        for (FilaCampeon.Evento evento : eventos) {
+            if (evento.segundo() > SEGUNDOS_INICIALES) {
+                break;
+            }
+            if (BARATIJAS.contains(evento.item())) {
+                continue;
+            }
+            if (evento.venta()) {
+                items.remove(Integer.valueOf(evento.item()));
+            } else {
+                items.add(evento.item());
+            }
+        }
+        if (!items.isEmpty()) {
+            items.sort(null);
+            iniciales.sumar(items, gano);
+        }
+    }
+
+    private void sumarCompletos(List<FilaCampeon.Evento> eventos, boolean gano) {
+        var comprados = new LinkedHashSet<Integer>();
+        for (FilaCampeon.Evento evento : eventos) {
+            if (!evento.venta() && catalogo.completo(evento.item())) {
+                comprados.add(evento.item());
+            }
+        }
+        List<Integer> completos = List.copyOf(comprados);
+        if (completos.size() >= TAMANO_CORE) {
+            core.sumar(completos.subList(0, TAMANO_CORE), gano);
+        }
+        for (int posicion = PRIMERA_OPCION; posicion <= Math.min(ULTIMA_OPCION, completos.size()); posicion++) {
+            opciones.get(posicion - PRIMERA_OPCION).sumar(List.of(completos.get(posicion - 1)), gano);
+        }
+    }
+
+    Estadisticas.Items resultado() {
+        Estadisticas.ConjuntoItems mostrados = conjunto(iniciales);
+        if (catalogo == null) {
+            return new Estadisticas.Items(mostrados, false, null, null);
+        }
+        Estadisticas.ConjuntoItems elCore = conjunto(core);
+        Set<Integer> delCore = elCore.items() == null ? Set.of() : Set.copyOf(elCore.items());
+        List<Estadisticas.OpcionesDePosicion> porPosicion = IntStream.range(0, opciones.size())
+                .mapToObj(i -> new Estadisticas.OpcionesDePosicion(PRIMERA_OPCION + i, opciones.get(i).total(),
+                        opciones.get(i).masJugadas(OPCIONES_POR_POSICION, delCore).stream()
+                                .map(o -> new Estadisticas.OpcionItem(o.ids().getFirst(), o.conteo().partidas(),
+                                        o.conteo().victorias(), CalculoEstadisticas.winrate(o.conteo())))
+                                .toList()))
+                .toList();
+        return new Estadisticas.Items(mostrados, true, elCore, porPosicion);
+    }
+
+    private static Estadisticas.ConjuntoItems conjunto(Recuento recuento) {
+        Recuento.Opcion opcion = recuento.masJugada();
+        Conteo conteo = opcion == null ? Conteo.CERO : opcion.conteo();
+        return new Estadisticas.ConjuntoItems(conteo.partidas(), conteo.victorias(),
+                CalculoEstadisticas.winrate(conteo), recuento.total(), opcion == null ? null : opcion.ids());
+    }
+}
