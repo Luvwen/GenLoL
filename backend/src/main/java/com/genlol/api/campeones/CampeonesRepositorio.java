@@ -48,8 +48,10 @@ class CampeonesRepositorio {
 
     /** Solo Ranked Solo/Duo sin Remakes. Los Abandonos cuentan y entran todos los parches. */
     private static final String DONDE_GUARDADAS = """
-             WHERE p.campeon_id = :campeon AND p.rol IS NOT NULL AND pa.cola_id = 420 AND NOT pa.es_remake
+             WHERE pa.cola_id = 420 AND NOT pa.es_remake
             """;
+
+    private static final String DEL_CAMPEON = " AND p.campeon_id = :campeon AND p.rol IS NOT NULL\n";
 
     private static final String POR_REGION = " AND pa.region_codigo = :region\n";
 
@@ -70,12 +72,16 @@ class CampeonesRepositorio {
             """;
 
     /** La muestra ya viene filtrada a Solo/Duo sin Remakes; las que están guardadas no se cuentan dos veces. */
+    private static final String DONDE_MUESTRA = """
+             WHERE NOT EXISTS (SELECT 1 FROM partida g WHERE g.riot_id = m.riot_id)
+            """;
+
     private static final String MUESTRA = """
               FROM muestra_participante mp
               JOIN muestra_partida m ON m.id = mp.muestra_partida_id
-             WHERE mp.campeon_id = :campeon AND mp.rol IS NOT NULL
-               AND NOT EXISTS (SELECT 1 FROM partida g WHERE g.riot_id = m.riot_id)
-            """;
+            """ + DONDE_MUESTRA;
+
+    private static final String MUESTRA_DEL_CAMPEON = " AND mp.campeon_id = :campeon AND mp.rol IS NOT NULL\n";
 
     private static final String MUESTRA_POR_REGION = " AND m.region_codigo = :region\n";
 
@@ -110,11 +116,11 @@ class CampeonesRepositorio {
     Map<Rol, Conteo> porRol(int campeonId, Tier tier, Plataforma region) {
         String sql = "SELECT rol, count(*) AS partidas, count(*) FILTER (WHERE gano) AS victorias,\n"
                 + "       count(*) FILTER (WHERE de_muestra) AS muestra\n  FROM (\n"
-                + "SELECT p.rol, p.gano, false AS de_muestra\n" + GUARDADAS + dondeGuardadas(tier, region)
+                + "SELECT p.rol, p.gano, false AS de_muestra\n" + GUARDADAS + dondeGuardadas(tier, region) + DEL_CAMPEON
                 + " UNION ALL\nSELECT mp.rol, mp.gano, true\n" + MUESTRA + filtrosDeMuestra(tier, region)
-                + ") t GROUP BY rol";
+                + MUESTRA_DEL_CAMPEON + ") t GROUP BY rol";
         Map<Rol, Conteo> porRol = new EnumMap<>(Rol.class);
-        lectura.sql(sql).params(parametros(campeonId, tier, region)).query(rs -> {
+        lectura.sql(sql).params(delCampeon(campeonId, tier, region)).query(rs -> {
             porRol.put(Rol.valueOf(rs.getString("rol")), new Conteo(rs.getInt("partidas"), rs.getInt("victorias"),
                     rs.getInt("muestra")));
         });
@@ -133,13 +139,13 @@ class CampeonesRepositorio {
                 SELECT p.gano, p.hechizo1, p.hechizo2, b.estilo_principal, b.runas_principales, p.estilo_secundario,
                        b.runas_secundarias, b.fragmentos, b.habilidades, b.evento_segundos, b.evento_items,
                        b.evento_ventas
-                """ + GUARDADAS + CON_BUILD + dondeGuardadas(tier, region) + " AND p.rol = :rol\n" + """
+                """ + GUARDADAS + CON_BUILD + dondeGuardadas(tier, region) + DEL_CAMPEON + " AND p.rol = :rol\n" + """
                  UNION ALL
                 SELECT mp.gano, mp.hechizo1, mp.hechizo2, mp.estilo_principal, mp.runas_principales,
                        mp.estilo_secundario, mp.runas_secundarias, mp.fragmentos, mp.habilidades, mp.evento_segundos,
                        mp.evento_items, mp.evento_ventas
-                """ + MUESTRA + filtrosDeMuestra(tier, region) + " AND mp.rol = :rol\n";
-        Map<String, Object> parametros = parametros(campeonId, tier, region);
+                """ + MUESTRA + filtrosDeMuestra(tier, region) + MUESTRA_DEL_CAMPEON + " AND mp.rol = :rol\n";
+        Map<String, Object> parametros = delCampeon(campeonId, tier, region);
         parametros.put("rol", rol.name());
         long limite = System.nanoTime() + Duration.ofSeconds(TIMEOUT_LECTURA_SEGUNDOS).toNanos();
         lectura.sql(sql).params(parametros).query(rs -> {
@@ -150,6 +156,52 @@ class CampeonesRepositorio {
         });
     }
 
+    /**
+     * Lo que comparten todos los campeones para el pick rate y el ban rate (KAN-114): recorre las dos fuentes
+     * enteras, con las exclusiones de {@link #porRol} y en una sola foto, así que nunca se elige más de lo que se
+     * jugó. Con {@code tier} no se leen los baneos: son de la Partida y no de un Participante.
+     */
+    Universo universo(Tier tier, Plataforma region) {
+        return enLaMismaFoto(() -> {
+            Map<String, Object> parametros = parametros(tier, region);
+            Map<Integer, Map<Rol, Integer>> elegidos = new HashMap<>();
+            int participaciones = 0;
+            for (Eleccion e : lectura.sql("SELECT campeon_id, rol, count(*) AS veces\n  FROM (\n"
+                    + "SELECT p.campeon_id, p.rol\n" + GUARDADAS + dondeGuardadas(tier, region)
+                    + " UNION ALL\nSELECT mp.campeon_id, mp.rol\n" + MUESTRA + filtrosDeMuestra(tier, region)
+                    + ") t GROUP BY campeon_id, rol").params(parametros)
+                    .query((rs, n) -> new Eleccion(rs.getInt("campeon_id"), rs.getString("rol"), rs.getInt("veces")))
+                    .list()) {
+                participaciones += e.veces();
+                if (e.rol() != null) {
+                    elegidos.computeIfAbsent(e.campeon(), c -> new EnumMap<>(Rol.class))
+                            .put(Rol.valueOf(e.rol()), e.veces());
+                }
+            }
+            if (tier != null) {
+                return Universo.conTier(participaciones, elegidos);
+            }
+            String partidas = "SELECT pa.baneos FROM partida pa" + dondeGuardadas(null, region)
+                    + " UNION ALL\nSELECT m.baneos FROM muestra_partida m" + DONDE_MUESTRA
+                    + filtrosDeMuestra(null, region);
+            Map<Integer, Integer> baneados = new HashMap<>();
+            lectura.sql("SELECT campeon, count(*) AS veces FROM (\n" + partidas
+                    + ") t CROSS JOIN LATERAL unnest(t.baneos) AS campeon GROUP BY campeon").params(parametros)
+                    .query(rs -> {
+                        baneados.put(rs.getInt("campeon"), rs.getInt("veces"));
+                    });
+            return lectura.sql("SELECT count(*) AS partidas, count(baneos) AS con_dato FROM (\n" + partidas + ") t")
+                    .params(parametros)
+                    .query((rs, n) -> Universo.sinTier(rs.getInt("partidas"), elegidos, rs.getInt("con_dato"),
+                            baneados))
+                    .single();
+        });
+    }
+
+    /** Cuántas veces se jugó un campeón en un Rol; {@code rol} nulo si Riot no lo informó. */
+    private record Eleccion(int campeon, String rol, int veces) {
+    }
+
     private static String dondeGuardadas(Tier tier, Plataforma region) {
         return DONDE_GUARDADAS + (region == null ? "" : POR_REGION) + (tier == null ? "" : POR_TIER);
     }
@@ -158,9 +210,14 @@ class CampeonesRepositorio {
         return (region == null ? "" : MUESTRA_POR_REGION) + (tier == null ? "" : MUESTRA_POR_TIER);
     }
 
-    private static Map<String, Object> parametros(int campeonId, Tier tier, Plataforma region) {
-        Map<String, Object> parametros = new HashMap<>();
+    private static Map<String, Object> delCampeon(int campeonId, Tier tier, Plataforma region) {
+        Map<String, Object> parametros = parametros(tier, region);
         parametros.put("campeon", campeonId);
+        return parametros;
+    }
+
+    private static Map<String, Object> parametros(Tier tier, Plataforma region) {
+        Map<String, Object> parametros = new HashMap<>();
         if (region != null) {
             parametros.put("region", region.codigo());
         }

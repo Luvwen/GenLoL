@@ -16,12 +16,14 @@ record PartidaImportada(
         List<Jugador> jugadores,
         /** Objetivos por equipo (KAN-45); vacía si Riot no los manda. */
         List<ObjetivosEquipo> equipos,
+        /** Campeones baneados (KAN-114): nula si no se sabe, vacía si nadie baneó. */
+        List<Integer> baneos,
         /** Orden de compra y habilidades por PUUID (KAN-69); vacío si no se obtuvo la cronología. */
         Map<String, OrdenDeBuild> ordenes) {
 
     PartidaImportada conOrdenes(Map<String, OrdenDeBuild> otros) {
         return new PartidaImportada(riotId, regionCodigo, colaId, inicio, duracionSegundos, versionJuego, esRemake,
-                jugadores, equipos, otros);
+                jugadores, equipos, baneos, otros);
     }
 
     record Jugador(

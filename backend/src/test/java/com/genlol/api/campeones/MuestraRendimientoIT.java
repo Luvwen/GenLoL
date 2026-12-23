@@ -47,9 +47,10 @@ class MuestraRendimientoIT {
                     .load().migrate();
             var jdbc = new JdbcTemplate(datos);
             long vacia = jdbc.queryForObject("SELECT pg_database_size(current_database())", Long.class);
-            jdbc.update("INSERT INTO muestra_partida (riot_id, region_codigo, dia, parche) "
+            jdbc.update("INSERT INTO muestra_partida (riot_id, region_codigo, dia, parche, baneos) "
                     + "SELECT 'LA2_' || (1500000000 + n), (ARRAY['la1','la2','na1','br1'])[n % 4 + 1], "
-                    + "DATE '2026-12-01' + n % 20, '16.24' FROM generate_series(1, ?) n", PARTIDAS);
+                    + "DATE '2026-12-01' + n % 20, '16.24', "
+                    + "(SELECT array_agg(1 + (n + b * 17) % 170) FROM generate_series(1, 10) b) FROM generate_series(1, ?) n", PARTIDAS);
             // El campeón 1 está en la mitad de las Partidas: el caso más pesado de la lectura.
             jdbc.update("""
                     INSERT INTO muestra_participante
@@ -72,7 +73,22 @@ class MuestraRendimientoIT {
             var tm = new DataSourceTransactionManager(datos);
             sembrarGuardadas(jdbc, new TransactionTemplate(tm));
             jdbc.execute("VACUUM ANALYZE");
-            var servicio = new EstadisticasService(new CampeonesRepositorio(jdbc, tm),
+            var repositorio = new CampeonesRepositorio(jdbc, tm);
+            Duration peorUniverso = Duration.ZERO;
+            for (Tier tier : new Tier[] {null, Tier.MASTER}) {
+                for (Plataforma region : new Plataforma[] {null, Plataforma.LA2}) {
+                    long inicio = System.nanoTime();
+                    Universo universo = repositorio.universo(tier, region);
+                    Duration duracion = Duration.ofNanos(System.nanoTime() - inicio);
+                    assertThat(universo.elegido(1, com.genlol.api.modelo.Rol.TOP)).isPositive();
+                    assertThat(universo.baneados().isEmpty()).isEqualTo(tier != null);
+                    log.info("Universo con la muestra llena: tier={} región={} base={} cálculo={} ms", tier, region,
+                            universo.base(), duracion.toMillis());
+                    peorUniverso = duracion.compareTo(peorUniverso) > 0 ? duracion : peorUniverso;
+                }
+            }
+            assertThat(peorUniverso).isLessThan(Duration.ofSeconds(2));
+            var servicio = new EstadisticasService(repositorio,
                     new CacheCampeonesProperties(10, Duration.ofMinutes(10)), () -> Optional.of(catalogo()),
                     Clock.systemUTC());
             Duration peor = Duration.ZERO;

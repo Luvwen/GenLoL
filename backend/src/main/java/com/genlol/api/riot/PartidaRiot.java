@@ -21,7 +21,7 @@ public record PartidaRiot(Metadata metadata, Info info) {
             long gameDuration,
             String gameVersion,
             List<Participante> participants,
-            // Objetivos por equipo (KAN-45): como JsonNode, se valida en ObjetivosEquipo.
+            // Objetivos (KAN-45) y baneos (KAN-114) por equipo: como JsonNode, se validan en ObjetivosEquipo y Baneos.
             JsonNode teams) {
 
         /** Sin equipos: para armar Partidas en tests. */

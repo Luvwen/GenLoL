@@ -304,6 +304,15 @@ class CampeonesIT {
         esperar(respuesta, 2, 1);
         assertThat(respuesta.get("campeonId").asInt()).isEqualTo(610001);
         assertThat(posiciones(respuesta)).containsExactly(0, 0, 2, 0, 0);
+        // La base compartida y su caché no dan números fijos: acá, solo la forma (los números, en PresenciaIT).
+        assertThat(respuesta.get("pickRate").isNumber()).isTrue();
+        assertThat(respuesta.get("basePickRate").asInt()).isPositive();
+        assertThat(respuesta.has("presencia")).isFalse();
+        JsonNode conTier = leer(610001, "?tier=GOLD");
+        for (String nulo : List.of("banRate", "partidasConBaneo", "partidasConDatoDeBaneos")) {
+            assertThat(conTier.get(nulo).isNull()).as(nulo).isTrue();
+        }
+        assertThat(conTier.get("motivoSinBanRate").asString()).isEqualTo("FILTRO_DE_RANGO");
     }
 
     @Test

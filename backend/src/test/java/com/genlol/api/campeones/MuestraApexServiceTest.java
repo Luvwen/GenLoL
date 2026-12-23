@@ -59,7 +59,7 @@ class MuestraApexServiceTest {
     @BeforeEach
     void conLugarYSinCupo() {
         when(repositorio.hayLugar(anyInt(), anyLong())).thenReturn(true);
-        when(repositorio.guardar(anyString(), anyString(), any(), any(), any(), anyInt()))
+        when(repositorio.guardar(anyString(), anyString(), any(), any(), any(), any(), anyInt()))
                 .thenReturn(MuestraRepositorio.Guardado.GUARDADA);
         when(riot.cronologiaSiHayCupo(anyString(), any())).thenReturn(Optional.empty());
     }
@@ -71,7 +71,7 @@ class MuestraApexServiceTest {
     @SuppressWarnings("unchecked")
     private List<MuestraRepositorio.Fila> filas(String id) {
         ArgumentCaptor<List<MuestraRepositorio.Fila>> filas = ArgumentCaptor.forClass(List.class);
-        verify(repositorio).guardar(eq(id), eq("la2"), any(), any(), filas.capture(), eq(100));
+        verify(repositorio).guardar(eq(id), eq("la2"), any(), any(), any(), filas.capture(), eq(100));
         return filas.getValue();
     }
 
@@ -80,7 +80,7 @@ class MuestraApexServiceTest {
     }
 
     private void guardadas(int veces) {
-        verify(repositorio, times(veces)).guardar(anyString(), anyString(), any(), any(), any(), anyInt());
+        verify(repositorio, times(veces)).guardar(anyString(), anyString(), any(), any(), any(), any(), anyInt());
     }
 
     @Test
@@ -95,7 +95,7 @@ class MuestraApexServiceTest {
                 descargada("LA2_7", detalle("LA2_99", 100))), true);
 
         guardadas(1);
-        verify(repositorio).guardar(eq("LA2_1"), eq("la2"), eq(LocalDate.of(2025, 12, 17)), eq("16.24"), any(),
+        verify(repositorio).guardar(eq("LA2_1"), eq("la2"), eq(LocalDate.of(2025, 12, 17)), eq("16.24"), any(), any(),
                 eq(100));
         verify(riot, times(1)).cronologiaSiHayCupo(anyString(), any());
     }
@@ -186,7 +186,7 @@ class MuestraApexServiceTest {
 
     @Test
     void unaFallaAlGuardarNoSaleNiFrenaLasDemasYSeRegistraSinDatos(CapturedOutput salida) {
-        when(repositorio.guardar(eq("LA2_2"), anyString(), any(), any(), any(), anyInt()))
+        when(repositorio.guardar(eq("LA2_2"), anyString(), any(), any(), any(), any(), anyInt()))
                 .thenThrow(new DataIntegrityViolationException("INSERT ... LA2_2 " + puuid("LA2_2", 0)));
 
         assertThatCode(() -> servicio(true).recibir(LA2, tres(), true)).doesNotThrowAnyException();
@@ -209,7 +209,7 @@ class MuestraApexServiceTest {
         orden.verify(repositorio).hayLugar(100, DataSize.ofMegabytes(350).toBytes());
         orden.verify(repositorio).existentes(anyCollection());
         orden.verify(riot).cronologiaSiHayCupo("LA2_1", LA2);
-        orden.verify(repositorio).guardar(anyString(), anyString(), any(), any(), any(), anyInt());
+        orden.verify(repositorio).guardar(anyString(), anyString(), any(), any(), any(), any(), anyInt());
     }
 
     @Test
@@ -260,7 +260,7 @@ class MuestraApexServiceTest {
         guardadas(1);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<MuestraRepositorio.Fila>> filas = ArgumentCaptor.forClass(List.class);
-        verify(repositorio).guardar(eq("LA1_1"), eq("la1"), any(), any(), filas.capture(), eq(100));
+        verify(repositorio).guardar(eq("LA1_1"), eq("la1"), any(), any(), any(), filas.capture(), eq(100));
         assertThat(filas.getValue().get(0).tier()).isEqualTo("MASTER");
         verify(riot, times(1)).cronologiaSiHayCupo(anyString(), any());
         verify(riot).cronologiaSiHayCupo("LA1_1", Plataforma.LA1);

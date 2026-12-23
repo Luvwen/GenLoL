@@ -48,6 +48,14 @@ _Avoid_: sync, refresh, sincronización
 Cuántas Partidas y victorias tiene un campeón, por Rol, y sus runas, hechizos, Prioridad de habilidades e ítems más jugados, en las Partidas de Ranked Solo/Duo (sin Remakes) guardadas en GenLoL más las de la Muestra Apex, con filtros de tier y región. Describen nuestra muestra, no todo el juego.
 _Avoid_: tier list, meta, winrate global
 
+**Pick rate**:
+Qué porcentaje de las Partidas de las Estadísticas de campeón tiene a ese campeón en un Rol. Con filtro de Tier se mide sobre las participaciones de ese Tier, en la misma escala.
+_Avoid_: popularidad, tasa de selección
+
+**Ban rate**:
+En qué porcentaje de las Partidas con dato de baneos se baneó a un campeón, sin importar el Rol. Las Partidas anteriores a la captura no tienen ese dato, que no es lo mismo que no tener baneos.
+_Avoid_: tasa de bloqueo
+
 **Prioridad de habilidades**:
 El orden en que un campeón lleva Q, W y E al máximo (5 puntos) en una Partida. Se conoce si al menos dos llegaron; la tercera se deduce.
 _Avoid_: orden de habilidades (es la subida nivel por nivel), skill order, maxeo

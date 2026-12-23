@@ -88,12 +88,14 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
   - `{id}` es el id numérico del campeón (`[1-9][0-9]{0,5}`). `rol` (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM` o `UTILITY`), `tier` (`IRON` a `CHALLENGER`) y `region` (código de plataforma: `la2`, `euw1`...) son opcionales, combinables y sin distinguir mayúsculas; ausentes o vacíos significan todos. Un valor inválido da 400 `PARAMETRO_INVALIDO` con un mensaje fijo.
   - Solo cuentan las Partidas de Ranked Solo/Duo (420) sin Remakes y con Rol, de todos los parches. Los Abandonos cuentan. El tier es el del Participante en esa Partida, con la regla de los benchmarks (KAN-81).
   - Suma dos fuentes: las Partidas guardadas y la Muestra Apex ([ADR 0008](adr/0008-muestra-apex.md)), cuyo tier es el del snapshot Solo/Duo al capturarla. Una Partida que está en las dos cuenta una vez, con los datos de la guardada.
-  - Respuesta: `campeonId`, `rol` (el aplicado: el pedido o el más jugado con esos `tier` y `region`; en empate, el primero en el orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY; null sin Partidas), `tier` (null = todos), `region` (en minúscula; null = todas), `partidas`, `victorias` y `winrate` (0 a 100, un decimal; null con 0 Partidas) del Rol aplicado, `partidasMuestra` (cuántas de esas `partidas` vienen de la Muestra Apex), `posiciones` (siempre los 5 Roles en ese orden, cada uno con `rol` y `partidas`) y los bloques `runas`, `hechizos`, `habilidades` (KAN-107) e `items` (KAN-108), sobre las Partidas del Rol aplicado y con los mismos filtros y exclusiones:
+  - Respuesta: `campeonId`, `rol` (el aplicado: el pedido o el más jugado con esos `tier` y `region`; en empate, el primero en el orden TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY; null sin Partidas), `tier` (null = todos), `region` (en minúscula; null = todas), `partidas`, `victorias` y `winrate` (0 a 100, un decimal; null con 0 Partidas) del Rol aplicado, `partidasMuestra` (cuántas de esas `partidas` vienen de la Muestra Apex), el pick rate y el ban rate (KAN-114, ver abajo), `posiciones` (siempre los 5 Roles en ese orden, cada uno con `rol` y `partidas`) y los bloques `runas`, `hechizos`, `habilidades` (KAN-107) e `items` (KAN-108), sobre las Partidas del Rol aplicado y con los mismos filtros y exclusiones:
 
     ```json
     {
       "campeonId": 103, "rol": "MIDDLE", "tier": null, "region": "la2",
       "partidas": 40, "victorias": 22, "winrate": 55.0, "partidasMuestra": 25,
+      "pickRate": 8.0, "basePickRate": 500,
+      "banRate": 12.5, "partidasConBaneo": 25, "partidasConDatoDeBaneos": 200, "motivoSinBanRate": null,
       "posiciones": [{"rol": "TOP", "partidas": 2}, {"rol": "JUNGLE", "partidas": 0}, {"rol": "MIDDLE", "partidas": 40},
                      {"rol": "BOTTOM", "partidas": 0}, {"rol": "UTILITY", "partidas": 0}],
       "runas": {"partidas": 18, "victorias": 11, "winrate": 61.1, "partidasConDato": 37,
@@ -122,6 +124,12 @@ Solo lectura y sin login. El contrato completo se publica en `/v3/api-docs` (Ope
     }
     ```
 
+  - **Pick rate y ban rate** (KAN-114), de 0 a 100 con un decimal, sobre todas las Partidas de Solo/Duo sin Remakes de las dos fuentes (cada una, una vez) y con el filtro de `region`:
+    - `pickRate`: Partidas del campeón en el Rol aplicado sobre `basePickRate`, el total de Partidas. 0.0 si no se jugó; null con base 0.
+    - Con filtro de `tier`, `basePickRate` son las participaciones con ese tier (también las que no tienen Rol) y `pickRate`, las del campeón en el Rol aplicado sobre la décima parte de la base: así la escala es la misma que sin filtro. Con muy pocas participaciones la cuenta puede pasar de 100 y se limita a 100.0; `basePickRate` dice de qué tamaño es la muestra.
+    - `banRate`: `partidasConBaneo` (Partidas con el campeón baneado; si lo banearon los dos equipos cuenta una vez) sobre `partidasConDatoDeBaneos`, las Partidas de las que se saben los baneos. No depende del Rol. 0.0 si hay dato y nunca se baneó.
+    - Los baneos se guardan desde KAN-114: las Partidas anteriores no tienen dato y no entran en la base. Sin ninguna con dato, `banRate` es null, las dos cantidades 0 y `motivoSinBanRate` es `SIN_DATOS`. Con filtro de `tier` los tres son null y el motivo es `FILTRO_DE_RANGO`: los baneos son de la Partida, no de un Participante. En los demás casos el motivo es null.
+    - Salen de un agregado común a todos los campeones, por `tier` y `region`, que se guarda en memoria 10 minutos aparte del resto: `partidas` y `pickRate` pueden diferir en ese rato.
   - En cada bloque, `partidas`, `victorias` y `winrate` son los de la opción más jugada (la que se muestra) y `partidasConDato`, las Partidas con el dato completo de ese bloque. Sin ninguna, el bloque viene con `partidas`, `victorias` y `partidasConDato` en 0, y `winrate` y todo su contenido en null.
   - `runas` es la página como una unidad. Está completa con los dos estilos, 4 `principales`, 2 `secundarias` y 3 `fragmentos`. `principales` y `fragmentos` van en su orden; `secundarias`, de menor a mayor (su orden no distingue páginas).
   - `hechizos` es el par sin importar la tecla: `hechizo1` es el de id menor. Está completo con los dos.
