@@ -25,9 +25,10 @@ class CampeonesController {
 
     /**
      * {@code GET /campeones/{id}/estadisticas?rol=MIDDLE&tier=GOLD&region=la2}: partidas, victorias y winrate
-     * del campeón en Ranked Solo/Duo, sobre las Partidas guardadas y la Muestra Apex. Todos los filtros son
-     * opcionales; sin {@code rol} se aplica la posición más jugada. La respuesta sale solo de la base y no espera a
-     * Riot; con filtros válidos, el pedido puede disparar en segundo plano el ciclo que alimenta la muestra.
+     * del campeón en Ranked Solo/Duo, más sus runas, hechizos y prioridad de habilidades más jugados, sobre las
+     * Partidas guardadas y la Muestra Apex. Todos los filtros son opcionales; sin {@code rol} se aplica la
+     * posición más jugada. La respuesta sale solo de la base y no espera a Riot; con filtros válidos, el pedido
+     * puede disparar en segundo plano el ciclo que alimenta la muestra.
      */
     @ApiResponses({
             @ApiResponse(responseCode = "200"),

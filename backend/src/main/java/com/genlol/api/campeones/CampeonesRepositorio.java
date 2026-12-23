@@ -1,19 +1,31 @@
 package com.genlol.api.campeones;
 
+import java.sql.Array;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.genlol.api.benchmark.Tier;
 import com.genlol.api.modelo.Rol;
 import com.genlol.api.riot.Plataforma;
 
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Agregado de un campeón sobre las Partidas guardadas (índice {@code participante_campeon_rol_idx}, V24) y la
+ * Lecturas de un campeón sobre las Partidas guardadas (índice {@code participante_campeon_rol_idx}, V24) y la
  * Muestra Apex (V25, KAN-111). Una Partida que está en las dos cuenta solo como guardada.
  */
 @Repository
@@ -22,11 +34,19 @@ class CampeonesRepositorio {
     /** Es una lectura pública: si tarda más que esto, se corta. */
     private static final int TIMEOUT_LECTURA_SEGUNDOS = 2;
 
-    /** Solo Ranked Solo/Duo sin Remakes. Los Abandonos cuentan y entran todos los parches. */
+    /** Filas que se traen por viaje al leer las del campeón: no quedan todas en memoria. */
+    private static final int FILAS_POR_VIAJE = 500;
+
     private static final String GUARDADAS = """
-            SELECT p.rol, p.gano, false AS de_muestra
               FROM participante p
               JOIN partida pa ON pa.id = p.partida_id
+            """;
+
+    /** Una Partida sin build sigue contando. */
+    private static final String CON_BUILD = " LEFT JOIN participante_build b ON b.participante_id = p.id\n";
+
+    /** Solo Ranked Solo/Duo sin Remakes. Los Abandonos cuentan y entran todos los parches. */
+    private static final String DONDE_GUARDADAS = """
              WHERE p.campeon_id = :campeon AND p.rol IS NOT NULL AND pa.cola_id = 420 AND NOT pa.es_remake
             """;
 
@@ -50,8 +70,6 @@ class CampeonesRepositorio {
 
     /** La muestra ya viene filtrada a Solo/Duo sin Remakes; las que están guardadas no se cuentan dos veces. */
     private static final String MUESTRA = """
-             UNION ALL
-            SELECT mp.rol, mp.gano, true
               FROM muestra_participante mp
               JOIN muestra_partida m ON m.id = mp.muestra_partida_id
              WHERE mp.campeon_id = :campeon AND mp.rol IS NOT NULL
@@ -63,22 +81,81 @@ class CampeonesRepositorio {
     private static final String MUESTRA_POR_TIER = " AND mp.tier_codigo = :tier\n";
 
     private final JdbcClient lectura;
+    private final TransactionTemplate foto;
 
-    CampeonesRepositorio(JdbcTemplate plantilla) {
+    CampeonesRepositorio(JdbcTemplate plantilla, PlatformTransactionManager tm) {
         JdbcTemplate conTimeout = new JdbcTemplate(plantilla.getDataSource());
         conTimeout.setQueryTimeout(TIMEOUT_LECTURA_SEGUNDOS);
+        // Solo tiene efecto dentro de una transacción: con autocommit, pgjdbc trae todo de una vez.
+        conTimeout.setFetchSize(FILAS_POR_VIAJE);
         this.lectura = JdbcClient.create(conTimeout);
+        this.foto = new TransactionTemplate(tm);
+        foto.setReadOnly(true);
+        foto.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    }
+
+    /**
+     * Ejecuta {@code consultas} en una transacción de solo lectura REPEATABLE READ: todas ven lo mismo. La base corta
+     * además cada viaje, también los siguientes de un cursor, que el timeout de la consulta no cubre.
+     */
+    <T> T enLaMismaFoto(Supplier<T> consultas) {
+        return foto.execute(estado -> {
+            lectura.sql("SET LOCAL statement_timeout = '" + TIMEOUT_LECTURA_SEGUNDOS + "s'").update();
+            return consultas.get();
+        });
     }
 
     /** Partidas y victorias por Rol; los Roles sin Partidas no vienen. {@code tier} y {@code region} nulos = todos. */
     Map<Rol, Conteo> porRol(int campeonId, Tier tier, Plataforma region) {
-        String sql = """
-                SELECT rol, count(*) AS partidas, count(*) FILTER (WHERE gano) AS victorias,
-                       count(*) FILTER (WHERE de_muestra) AS muestra
-                  FROM (
-                """ + GUARDADAS + (region == null ? "" : POR_REGION) + (tier == null ? "" : POR_TIER)
-                + MUESTRA + (region == null ? "" : MUESTRA_POR_REGION) + (tier == null ? "" : MUESTRA_POR_TIER)
+        String sql = "SELECT rol, count(*) AS partidas, count(*) FILTER (WHERE gano) AS victorias,\n"
+                + "       count(*) FILTER (WHERE de_muestra) AS muestra\n  FROM (\n"
+                + "SELECT p.rol, p.gano, false AS de_muestra\n" + GUARDADAS + dondeGuardadas(tier, region)
+                + " UNION ALL\nSELECT mp.rol, mp.gano, true\n" + MUESTRA + filtrosDeMuestra(tier, region)
                 + ") t GROUP BY rol";
+        Map<Rol, Conteo> porRol = new EnumMap<>(Rol.class);
+        lectura.sql(sql).params(parametros(campeonId, tier, region)).query(rs -> {
+            porRol.put(Rol.valueOf(rs.getString("rol")), new Conteo(rs.getInt("partidas"), rs.getInt("victorias"),
+                    rs.getInt("muestra")));
+        });
+        return porRol;
+    }
+
+    /**
+     * Entrega una a una las Partidas del campeón en {@code rol}, con los filtros y exclusiones de {@link #porRol}.
+     * Para que lleguen de a tandas se llama dentro de {@link #enLaMismaFoto}. Cada viaje tiene
+     * su timeout y la lectura entera, un tope que se mira en cada fila: en el peor caso suma un viaje más.
+     *
+     * @throws QueryTimeoutException si la lectura pasa de {@value #TIMEOUT_LECTURA_SEGUNDOS} segundos
+     */
+    void filas(int campeonId, Rol rol, Tier tier, Plataforma region, Consumer<FilaCampeon> consumidor) {
+        String sql = """
+                SELECT p.gano, p.hechizo1, p.hechizo2, b.estilo_principal, b.runas_principales, p.estilo_secundario,
+                       b.runas_secundarias, b.fragmentos, b.habilidades
+                """ + GUARDADAS + CON_BUILD + dondeGuardadas(tier, region) + " AND p.rol = :rol\n" + """
+                 UNION ALL
+                SELECT mp.gano, mp.hechizo1, mp.hechizo2, mp.estilo_principal, mp.runas_principales,
+                       mp.estilo_secundario, mp.runas_secundarias, mp.fragmentos, mp.habilidades
+                """ + MUESTRA + filtrosDeMuestra(tier, region) + " AND mp.rol = :rol\n";
+        Map<String, Object> parametros = parametros(campeonId, tier, region);
+        parametros.put("rol", rol.name());
+        long limite = System.nanoTime() + Duration.ofSeconds(TIMEOUT_LECTURA_SEGUNDOS).toNanos();
+        lectura.sql(sql).params(parametros).query(rs -> {
+            if (System.nanoTime() - limite > 0) {
+                throw new QueryTimeoutException("La lectura de las Partidas del campeón superó el tiempo máximo");
+            }
+            consumidor.accept(fila(rs));
+        });
+    }
+
+    private static String dondeGuardadas(Tier tier, Plataforma region) {
+        return DONDE_GUARDADAS + (region == null ? "" : POR_REGION) + (tier == null ? "" : POR_TIER);
+    }
+
+    private static String filtrosDeMuestra(Tier tier, Plataforma region) {
+        return (region == null ? "" : MUESTRA_POR_REGION) + (tier == null ? "" : MUESTRA_POR_TIER);
+    }
+
+    private static Map<String, Object> parametros(int campeonId, Tier tier, Plataforma region) {
         Map<String, Object> parametros = new HashMap<>();
         parametros.put("campeon", campeonId);
         if (region != null) {
@@ -87,11 +164,26 @@ class CampeonesRepositorio {
         if (tier != null) {
             parametros.put("tier", tier.name());
         }
-        Map<Rol, Conteo> porRol = new EnumMap<>(Rol.class);
-        lectura.sql(sql).params(parametros).query(rs -> {
-            porRol.put(Rol.valueOf(rs.getString("rol")), new Conteo(rs.getInt("partidas"), rs.getInt("victorias"),
-                    rs.getInt("muestra")));
-        });
-        return porRol;
+        return parametros;
+    }
+
+    private static FilaCampeon fila(ResultSet rs) throws SQLException {
+        return new FilaCampeon(rs.getBoolean("gano"), entero(rs, "hechizo1"), entero(rs, "hechizo2"),
+                entero(rs, "estilo_principal"), lista(rs, "runas_principales"), entero(rs, "estilo_secundario"),
+                lista(rs, "runas_secundarias"), lista(rs, "fragmentos"), lista(rs, "habilidades"));
+    }
+
+    private static Integer entero(ResultSet rs, String columna) throws SQLException {
+        int valor = rs.getInt(columna);
+        return rs.wasNull() ? null : valor;
+    }
+
+    /** Nula sin dato. Los CHECK de la base no dejan elementos nulos ni más de una dimensión. */
+    private static List<Integer> lista(ResultSet rs, String columna) throws SQLException {
+        Array arreglo = rs.getArray(columna);
+        if (arreglo == null) {
+            return null;
+        }
+        return Arrays.stream((Object[]) arreglo.getArray()).map(valor -> ((Number) valor).intValue()).toList();
     }
 }

@@ -20,11 +20,21 @@ Las muestras chicas no se ocultan: se muestran con su cantidad de Partidas y un 
 
 ## Cálculo al leer, con caché
 
-Cada pedido agrega sobre `participante` por campeón (índice `participante_campeon_rol_idx`, V24), con un tope de 2 segundos por consulta. El resultado se guarda en memoria 10 minutos (hasta 500 combinaciones de campeón, Rol, tier y región, `genlol.campeones.cache`), con un solo cálculo en vuelo por combinación. Los errores no se guardan, ni los resultados sin ninguna Partida. El endpoint tiene además un tope por IP.
+Cada pedido que no está en la caché hace hasta dos lecturas sobre las Partidas del campeón (índice `participante_campeon_rol_idx`, V24, y el de la muestra): un conteo agrupado por Rol y, si el Rol aplicado tiene Partidas, sus filas para los bloques (ver abajo). Cada una tiene un tope de 2 segundos. El resultado se guarda en memoria 10 minutos (hasta 500 combinaciones de campeón, Rol, tier y región, `genlol.campeones.cache`), con un solo cálculo en vuelo por combinación. Los errores no se guardan, ni los resultados sin ninguna Partida. El endpoint tiene además un tope por IP.
 
-No hay tablas acumuladas: a diferencia de `rasgo_media` o de los benchmarks, el volumen actual se agrega en milisegundos, y un acumulado obligaría a un backfill y a restar al borrar Partidas. **Cuándo revisarlo**: si la consulta se acerca a los 2 segundos, si sus errores aparecen en los logs o si hacen falta cortes (por parche, matchups) que hagan el agregado mucho más caro. Ahí se pasa a tablas acumuladas al guardar cada Partida.
+No hay tablas acumuladas: a diferencia de `rasgo_media` o de los benchmarks, el volumen actual se calcula en menos de un segundo, y un acumulado obligaría a un backfill y a restar al borrar Partidas. **Cuándo revisarlo**: si la consulta se acerca a los 2 segundos, si sus errores aparecen en los logs o si hacen falta cortes (por parche, matchups) que hagan el agregado mucho más caro. Ahí se pasa a tablas acumuladas al guardar cada Partida.
 
 Con varias instancias, cada una tendría su caché: los números podrían diferir hasta 10 minutos entre ellas.
+
+## Runas, hechizos y habilidades (KAN-107)
+
+Los tres bloques salen de una sola segunda consulta, con las filas del campeón en el Rol aplicado y los mismos filtros, exclusiones y deduplicación que el conteo. Se recorren en tandas de 500 (cursor) y se acumulan una a una, sin guardarlas: la memoria depende de cuántas opciones distintas hay, no de cuántas Partidas. Las dos consultas van en una misma transacción de solo lectura `REPEATABLE READ`, así ven las mismas Partidas. El timeout de la consulta no cubre los viajes siguientes del cursor, por eso la transacción fija además un `statement_timeout` de 2 segundos, que la base aplica a cada viaje, y la lectura de filas se corta al pasar los 2 segundos en total. Ese total se mira al llegar cada fila: si el último viaje se traba, la lectura puede tardar hasta unos 4 segundos.
+
+Agregar en la base se descartó: la prioridad de habilidades exige recorrer cada lista en orden y los empates, comparar listas; en SQL serían tres agregaciones más, difíciles de leer y de probar sin base.
+
+**Prioridad de habilidades**: es el orden en que Q, W y E llegan a 5 puntos (contando el momento del quinto). Con dos al máximo la tercera se deduce; con menos, la Partida no cuenta en el bloque, porque no se puede saber qué se iba a priorizar. Las Partidas cortas quedan fuera. La regla supone tres habilidades básicas de 5 puntos: en campeones con otra progresión puede excluir Partidas o no describirlos bien.
+
+Las reglas de cada bloque, los nulos y los desempates están en `docs/api-lectura.md`.
 
 ## Alternativas descartadas
 
