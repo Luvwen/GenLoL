@@ -43,12 +43,28 @@ export type Posicion = 4 | 5 | 6
 /** Las opciones para el 4.º, 5.º o 6.º objeto; `datos` null es no disponible. */
 export type OpcionesPosicion = { posicion: Posicion; datos: { partidasConDato: number; items: OpcionItem[] } | null }
 
+/** Sobre `base` partidas (o participaciones, con filtro de rango); `valor` es null solo sin base. */
+export type PickRate = { valor: number | null; base: number }
+export type SinBanRate = 'SIN_DATOS' | 'FILTRO_DE_RANGO'
+export type BanRate = { valor: number; baneos: number; conDato: number } | { motivo: SinBanRate }
+
+export const LETRAS = ['S', 'A', 'B', 'C', 'D'] as const
+export type Letra = (typeof LETRAS)[number]
+export type SinCategoria = 'MUESTRA_INSUFICIENTE' | 'POCOS_COMPARABLES' | 'NO_DISPONIBLE'
+/** La letra frente a los demás campeones de la posición, o por qué no hay (KAN-116). */
+export type Categoria = { letra: Letra; puntaje: number; comparados: number; usaBanRate: boolean } | { motivo: SinCategoria }
+
 export type EstadisticasCampeon = {
   rol: string | null
   partidas: number
   victorias: number
   winrate: number | null
   partidasMuestra: number
+  /** null: no disponible. */
+  pickRate: PickRate | null
+  /** null: no disponible. */
+  banRate: BanRate | null
+  categoria: Categoria
   runas: Bloque<Runas> | null
   hechizos: Bloque<Hechizos> | null
   habilidades: Bloque<Habilidades> | null
@@ -155,6 +171,27 @@ const opciones = (v: unknown): OpcionesPosicion[] | null =>
       }))
     : null
 
+function pickRate({ pickRate: valor, basePickRate: base }: Objeto): PickRate | null {
+  if (!esCantidad(base)) return null
+  if (base === 0) return { valor: null, base }
+  return esWinrate(valor) ? { valor, base } : null
+}
+
+function banRate({ banRate: valor, partidasConBaneo: baneos, partidasConDatoDeBaneos: conDato, motivoSinBanRate: motivo }: Objeto): BanRate | null {
+  if (motivo === 'SIN_DATOS' || motivo === 'FILTRO_DE_RANGO') return { motivo }
+  if (!esWinrate(valor) || !esEntero(conDato, 1, Number.MAX_SAFE_INTEGER) || !esEntero(baneos, 0, conDato)) return null
+  return { valor, baneos, conDato }
+}
+
+function categoria(v: unknown): Categoria {
+  if (!esObjeto(v)) return { motivo: 'NO_DISPONIBLE' }
+  const { motivo, puntaje, campeonesComparados: comparados } = v
+  if (motivo === 'MUESTRA_INSUFICIENTE' || motivo === 'POCOS_COMPARABLES') return { motivo }
+  const letra = LETRAS.find((l) => l === v.letra)
+  if (!letra || !esWinrate(puntaje) || !esEntero(comparados, 1, Number.MAX_SAFE_INTEGER)) return { motivo: 'NO_DISPONIBLE' }
+  return { letra, puntaje, comparados, usaBanRate: v.usaBanRate === true }
+}
+
 /** El cuerpo ya revisado; null si no es el de las estadísticas de ese campeón. */
 export function leerEstadisticas(cuerpo: unknown, campeonId: number): EstadisticasCampeon | null {
   if (!esObjeto(cuerpo) || cuerpo.campeonId !== campeonId) return null
@@ -166,6 +203,9 @@ export function leerEstadisticas(cuerpo: unknown, campeonId: number): Estadistic
   return {
     ...cuenta,
     partidasMuestra,
+    pickRate: pickRate(cuerpo),
+    banRate: banRate(cuerpo),
+    categoria: categoria(cuerpo.categoria),
     rol: typeof rol === 'string' && ROLES.has(rol) ? rol : null,
     runas: bloque(cuerpo.runas, runas),
     hechizos: bloque(cuerpo.hechizos, hechizos),

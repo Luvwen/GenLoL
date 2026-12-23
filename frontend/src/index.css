@@ -3945,6 +3945,137 @@
     }
   }
 
+  /* Categoría, pick rate y ban rate (KAN-116). Angosta: un renglón por cifra; ancha: tres columnas. */
+  .ficha-medidas {
+    flex: 1 0 100%;
+    min-width: 0;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-medio);
+    background: color-mix(in srgb, var(--superficie) 94%, transparent);
+  }
+
+  .ficha-medidas__lista {
+    display: grid;
+    margin: 0;
+  }
+
+  .ficha-medidas__medida {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--espacio-3);
+    min-width: 0;
+    padding: var(--espacio-2) var(--espacio-3);
+
+    & + & {
+      border-block-start: 1px solid var(--borde);
+    }
+
+    & dt {
+      color: var(--texto-suave);
+      font-size: var(--texto-sm);
+    }
+
+    & dd {
+      margin: 0;
+    }
+  }
+
+  .ficha-medidas__valor {
+    display: flex;
+    align-items: center;
+    gap: var(--espacio-2);
+    min-height: 2.25rem;
+    font-size: var(--texto-lg);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ficha-medidas__sin {
+    font-size: var(--texto-md);
+  }
+
+  .ficha-medidas__puntaje {
+    color: var(--texto-suave);
+    font-size: var(--texto-sm);
+    font-weight: 400;
+  }
+
+  .ficha-medidas__nota {
+    grid-column: 1 / -1;
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
+  }
+
+  .ficha-medidas__letra {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 2px solid currentColor;
+    border-radius: var(--radio-chico);
+    color: var(--texto-suave);
+    line-height: 1;
+  }
+
+  .ficha-medidas__letra--s {
+    color: var(--nivel-8);
+  }
+
+  .ficha-medidas__letra--a {
+    color: var(--nivel-6);
+  }
+
+  .ficha-medidas__letra--b {
+    color: var(--nivel-5);
+  }
+
+  .ficha-medidas__letra--d {
+    color: var(--nivel-1);
+  }
+
+  .ficha-medidas__pie {
+    display: grid;
+    gap: var(--espacio-1);
+    padding: var(--espacio-2) var(--espacio-3);
+    border-block-start: 1px solid var(--borde);
+    color: var(--texto-suave);
+    font-size: var(--texto-xs);
+  }
+
+  .ficha-medidas__ayuda {
+    & summary {
+      width: fit-content;
+      padding-block: var(--espacio-1);
+      color: var(--acento-fuerte);
+      cursor: pointer;
+    }
+
+    & p {
+      max-width: 48rem;
+      margin-block-start: var(--espacio-1);
+      color: var(--texto);
+      font-size: var(--texto-sm);
+    }
+  }
+
+  @container ficha (min-width: 42rem) {
+    .ficha-medidas__lista {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .ficha-medidas__medida {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      padding: var(--espacio-3);
+
+      & + & {
+        border-block-start: 0;
+        border-inline-start: 1px solid var(--borde);
+      }
+    }
+  }
+
   .ficha-resumen {
     display: flex;
     flex-wrap: wrap;

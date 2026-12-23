@@ -9,6 +9,7 @@ import { useCatalogoCampeones, useEstadoCatalogo } from '../componentes/Campeon'
 import { MuestraChica, Winrate } from '../componentes/CifrasCampeon'
 import { Cargando, ErrorEstado } from '../componentes/Estados'
 import { FiltrosCampeon } from '../componentes/FiltrosCampeon'
+import { MedidasCampeon } from '../componentes/MedidasCampeon'
 import { partesRango, TIERS_RIOT } from '../componentes/InsigniaRango'
 import { ProveedorRecursos } from '../componentes/Recursos'
 import { EncabezadoHabilidad, useHabilidadesCampeon } from '../componentes/TablaHabilidades'
@@ -142,6 +143,7 @@ function Ficha({ id }: { id: number }) {
           <Cifra etiqueta={t('campeon.guardadas')}>{datos ? formatoNumero(datos.partidas - datos.partidasMuestra, idioma) : SIN_VALOR}</Cifra>
           <Cifra etiqueta={t('campeon.muestraApex')}>{datos ? formatoNumero(datos.partidasMuestra, idioma) : SIN_VALOR}</Cifra>
         </dl>
+        <MedidasCampeon datos={datos} conRango={tier !== undefined} />
       </header>
 
       <FiltrosCampeon rol={marcado} tier={tier} region={region} onCambio={cambiarFiltro} />
